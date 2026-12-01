@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button'
 import {
   copiarReporteCostos, getReporteCostos, getTokenReporteCostos, linkReporteCostos, mesEnCursoIso, mesLargo,
 } from '@/lib/reporte-costos'
+import { getExplicacionAnio } from '@/lib/costos-explicacion'
 
 const MINUTA_KEY = 'costos-minuta-borrador'
 
@@ -45,8 +46,11 @@ export function InformeMensualCostos({ mesFiltro = null, onMes }: {
   const copiar = async () => {
     setOcupado(true); setMsg(null)
     try {
-      const [data, token] = await Promise.all([getReporteCostos(mes), getTokenReporteCostos()])
-      setMsg(await copiarReporteCostos(data, token, minuta))
+      // La explicación del acumulado del año (01-12) va siempre; si falla, el correo sale sin ella.
+      const [data, token, explicacion] = await Promise.all([
+        getReporteCostos(mes), getTokenReporteCostos(), getExplicacionAnio(false, 'oc').catch(() => null),
+      ])
+      setMsg(await copiarReporteCostos(data, token, minuta, explicacion))
     } catch (e) {
       setMsg(`No se pudo armar el informe: ${(e as Error).message}`)
     } finally {
