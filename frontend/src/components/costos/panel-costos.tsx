@@ -19,6 +19,7 @@ import {
 import { PanelFaenas } from '@/components/costos/panel-faenas'
 import { ParetoModal, type PasoPareto } from '@/components/costos/pareto-modal'
 import { FuenteCostosContext, NOMBRE_FUENTE } from '@/components/costos/fuente'
+import { ExplicacionAnio } from '@/components/costos/explicacion-anio'
 import { mesLargo } from '@/lib/reporte-costos'
 import {
   AREAS_OPERACION, NOMBRE_AREA, getCostoComparado, getPanelCostos,
@@ -123,6 +124,7 @@ export function PanelCostosOperacion({ titulo, descripcion, despues, mes = null,
         <Card><CardContent className="p-6 text-sm text-red-700">{(error as Error).message}</CardContent></Card>
       )}
       {comparado && comparado.anios.length > 0 && <BandaComparada c={comparado} conAdmin={conAdmin} />}
+      {!mes && comparado && comparado.anios.length > 0 && <ExplicacionAnio conAdmin={conAdmin} fuente={fuente} />}
       {data && <Contenido data={data} fuente={fuente} onPareto={setPareto} />}
       {despues}
 

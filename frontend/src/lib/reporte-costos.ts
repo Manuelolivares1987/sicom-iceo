@@ -1,6 +1,7 @@
 import { supabase } from '@/lib/supabase'
 import { emailShell, seccionTitulo, tablaAbrir, tablaCerrar, celda, tx, MARCA, FUENTE, type ChipResumen } from '@/lib/email/plantilla'
 import { fmtClp, fmtMM, fmtPct, variacionPct } from '@/lib/costos-operacion'
+import { fechaCorta, type Cambio, type ExplicacionAnio } from '@/lib/costos-explicacion'
 
 // ============================================================================
 // Informe mensual de costos (MIG617) — para el dueño, corto a propósito
@@ -164,7 +165,39 @@ function minutaHtml(minuta: string): string {
     <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="width:100%">${filas}</table>`
 }
 
-export function buildCostosEmailHtml(r: ReporteCostos, link: string, minuta = ''): string {
+/**
+ * «¿Por qué cambió la variación del año?» (Manuel 01-12-2026): conclusiones,
+ * acumulado al cierre de cada mes y proveedores que más cambiaron en el último
+ * mes cerrado. Mismos datos que el bloque del panel.
+ */
+function explicacionHtml(e: ExplicacionAnio | null | undefined): string {
+  if (!e || !e.evolucion.length) return ''
+  const der = 'text-align:right;white-space:nowrap'
+  const vari = (v: number | null) => v == null ? '—'
+    : `<b>${tx(`${v > 0 ? '▲' : '▼'} ${fmtPct(Math.abs(v))}`, v > 0 ? MARCA.rojo : MARCA.verde, 'font-weight:700')}</b>`
+  const dif = (v: number) => `<b>${tx(`${v > 0 ? '+' : '−'}${fmtMM(Math.abs(v))}`, v > 0 ? MARCA.rojo : MARCA.verde, 'font-weight:700')}</b>`
+  const bullets = e.conclusiones.map((c) => `<tr><td width="18" valign="top" style="${FUENTE};font-size:14px;line-height:20px;color:#1f2937;padding:2px 0">${tx('•', '#1f2937', 'font-size:14px')}</td>
+      <td style="${FUENTE};font-size:14px;line-height:20px;color:#1f2937;padding:2px 0">${tx(esc(c), '#1f2937', 'font-size:14px')}</td></tr>`).join('')
+  // Del año: los últimos 5 cortes alcanzan para ver el movimiento.
+  const evo = e.evolucion.slice(-5).map((f, i, xs) => {
+    const z = i % 2 === 1
+    const b = (h: string) => (i === xs.length - 1 ? `<b>${h}</b>` : h)
+    return `<tr>${celda(b(esc(fechaCorta(f.corte))), z)}${celda(b(fmtMM(f.actual)), z, der)}${celda(b(fmtMM(f.anterior)), z, der)}${celda(vari(f.pct), z, der)}</tr>`
+  }).join('')
+  const cambios = (xs: Cambio[]) => xs.map((c, i) => {
+    const z = i % 2 === 1
+    return `<tr>${celda(esc(c.nombre), z)}${celda(fmtMM(c.anterior), z, der)}${celda(fmtMM(c.actual), z, der)}${celda(dif(c.dif), z, der)}</tr>`
+  }).join('')
+  const nm = e.mesCerrado ? mesLargo(e.mesCerrado).split(' ')[0] : null
+  return `${seccionTitulo(`Acumulado ${e.anio} vs ${e.anio - 1}: por qué cambió la variación`, MARCA.verdeOscuro, MARCA.verdeClaro)}
+    <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="width:100%">${bullets}</table>
+    <div style="height:10px;line-height:10px;font-size:1px">&nbsp;</div>
+    ${tablaAbrir(['Acumulado al', String(e.anio), String(e.anio - 1), 'Variación'], [1, 2, 3])}${evo}${tablaCerrar}
+    ${nm && e.proveedores.length ? `<div style="height:10px;line-height:10px;font-size:1px">&nbsp;</div>
+    ${tablaAbrir([`Proveedores que más cambiaron en ${nm}`, String(e.anio - 1), String(e.anio), 'Diferencia'], [1, 2, 3])}${cambios(e.proveedores)}${tablaCerrar}` : ''}`
+}
+
+export function buildCostosEmailHtml(r: ReporteCostos, link: string, minuta = '', explicacion: ExplicacionAnio | null = null): string {
   const k = r.kpi
   const mes = mesLargo(r.mes)
   const ant = mesLargo(r.mes_anterior)
@@ -223,6 +256,7 @@ export function buildCostosEmailHtml(r: ReporteCostos, link: string, minuta = ''
     ${tablaAbrir(['Familia', 'Gasto', '% del mes', 'vs. mes ant.'], [1, 2, 3])}${familias}${resto(r.familias.n, r.familias.items.length, r.familias.resto, 4)}${tablaCerrar}
     ${r.centros_costo.items.length ? `${seccionTitulo('Centros de costo (fuera de los equipos)', MARCA.verdeOscuro, MARCA.verdeClaro)}
     ${tablaAbrir(['Centro de costo', 'Gasto', 'vs. mes ant.'], [1, 2])}${ccs}${resto(r.centros_costo.n, r.centros_costo.items.length, r.centros_costo.resto, 3)}${tablaCerrar}` : ''}
+    ${explicacionHtml(explicacion)}
     ${minutaHtml(minuta)}`
 
   return emailShell({
@@ -239,7 +273,7 @@ export function buildCostosEmailHtml(r: ReporteCostos, link: string, minuta = ''
 }
 
 /** Arma el correo y lo deja en el portapapeles con formato, para pegar en Outlook. */
-export async function copiarReporteCostos(r: ReporteCostos, token: string | null, minuta = ''): Promise<string> {
+export async function copiarReporteCostos(r: ReporteCostos, token: string | null, minuta = '', explicacion: ExplicacionAnio | null = null): Promise<string> {
   // El botón del correo abre el panel completo de SICOM (Manuel: «que pueda ir al
   // gráfico que aparece en SICOM y ver los paretos y todo»).
   const link = linkPanelCostos(window.location.origin, token)
@@ -250,7 +284,7 @@ export async function copiarReporteCostos(r: ReporteCostos, token: string | null
   const lugarMinuta = minuta.trim() ? '' : `
     <p style="font-family:Calibri,Arial,sans-serif;font-size:11pt;margin:12px 0 0"><b>Minuta de la reunión:</b></p>
     <p style="font-family:Calibri,Arial,sans-serif;font-size:11pt;margin:0">Escriba aquí la minuta…</p>`
-  const html = `${buildCostosEmailHtml(r, link, minuta)}${lugarMinuta}
+  const html = `${buildCostosEmailHtml(r, link, minuta, explicacion)}${lugarMinuta}
     <p style="font-family:Calibri,Arial,sans-serif;font-size:11pt;margin:0">&nbsp;</p>`
   try {
     await navigator.clipboard.write([new ClipboardItem({
