@@ -171,7 +171,7 @@ export function ChatCopilotoSso({ compacto = false }: { compacto?: boolean }) {
           </button>
         </div>
         <p className="mt-2 flex items-center gap-1 text-[10px] text-gray-500">
-          <ShieldAlert className="h-3 w-3" aria-hidden="true" /> Apoyo al experto SSO y al ADC, no los reemplaza. Base: Campus Centinela al 26-11-2026.
+          <ShieldAlert className="h-3 w-3" aria-hidden="true" /> Apoyo al experto SSO y al ADC, no los reemplaza. Base: Campus Centinela al 01-12-2026.
         </p>
       </div>
 
