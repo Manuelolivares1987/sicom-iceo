@@ -1,7 +1,7 @@
 'use client'
 
 import Link from 'next/link'
-import { Briefcase, DollarSign, Fuel } from 'lucide-react'
+import { Briefcase, DollarSign, Fuel, Truck } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useRequireAuth } from '@/hooks/use-require-auth'
 import { FiabilidadAnalisis } from '@/components/fiabilidad/fiabilidad-analisis'
@@ -30,6 +30,11 @@ export default function ComercialPage() {
           <Link href="/dashboard/comercial/ventas-combustible">
             <Button size="sm" className="bg-pillado-orange-600 hover:bg-pillado-orange-700">
               <DollarSign className="h-4 w-4 mr-1" /> Ventas combustible (cobrar)
+            </Button>
+          </Link>
+          <Link href="/dashboard/comercial/cotizaciones-equipos">
+            <Button variant="outline" size="sm">
+              <Truck className="h-4 w-4 mr-1" /> Cotizaciones de equipos
             </Button>
           </Link>
           <Link href="/dashboard/comercial/combustible-consolidado">
