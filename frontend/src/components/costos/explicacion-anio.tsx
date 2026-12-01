@@ -34,9 +34,9 @@ function TablaCambios({ titulo, filas, anio }: { titulo: string; filas: Cambio[]
           {filas.map((c) => (
             <tr key={c.clave} className="border-t border-gray-100">
               <td className="py-1 pr-2">{c.nombre}</td>
-              <td className="px-2 py-1 text-right">{fmtMM(c.anterior)}</td>
-              <td className="px-2 py-1 text-right">{fmtMM(c.actual)}</td>
-              <td className="py-1 pl-2 text-right"><Dif v={c.dif} /></td>
+              <td className="whitespace-nowrap px-2 py-1 text-right">{fmtMM(c.anterior)}</td>
+              <td className="whitespace-nowrap px-2 py-1 text-right">{fmtMM(c.actual)}</td>
+              <td className="whitespace-nowrap py-1 pl-2 text-right"><Dif v={c.dif} /></td>
             </tr>
           ))}
         </tbody>
@@ -89,9 +89,9 @@ export function ExplicacionAnio({ conAdmin, fuente }: { conAdmin: boolean; fuent
                     {e.evolucion.map((f, i) => (
                       <tr key={f.corte} className={`border-t border-gray-100 ${i === e.evolucion.length - 1 ? 'font-semibold' : ''}`}>
                         <td className="py-1 pr-2">{fechaCorta(f.corte)}</td>
-                        <td className="px-2 py-1 text-right">{fmtMM(f.actual)}</td>
-                        <td className="px-2 py-1 text-right">{fmtMM(f.anterior)}</td>
-                        <td className="py-1 pl-2 text-right"><Variacion v={f.pct} /></td>
+                        <td className="whitespace-nowrap px-2 py-1 text-right">{fmtMM(f.actual)}</td>
+                        <td className="whitespace-nowrap px-2 py-1 text-right">{fmtMM(f.anterior)}</td>
+                        <td className="whitespace-nowrap py-1 pl-2 text-right"><Variacion v={f.pct} /></td>
                       </tr>
                     ))}
                   </tbody>
