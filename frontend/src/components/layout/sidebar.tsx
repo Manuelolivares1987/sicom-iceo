@@ -356,6 +356,8 @@ const navGroups: NavGroup[] = [
       { label: 'Contratos', href: '/dashboard/contratos', icon: FileText, module: 'contratos' },
       { label: 'Comercial', href: '/dashboard/comercial', icon: Briefcase, module: 'comercial' },
       { label: 'Consolidado Combustible', href: '/dashboard/comercial/combustible-consolidado', icon: Fuel, module: 'comercial', badge: 'Nuevo' },
+      // [MIG736] Cotizaciones de camiones y estanques para licitaciones.
+      { label: 'Cotizaciones de equipos', href: '/dashboard/comercial/cotizaciones-equipos', icon: Truck, module: 'comercial', badge: 'Nuevo' },
     ],
   },
   // Bodega — UNA sola entrada. El Panel Bodega centraliza TODAS las acciones
