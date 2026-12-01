@@ -118,31 +118,3 @@ export async function urlFirmada(path: string, descarga?: string): Promise<strin
   if (error || !data) throw new Error(error?.message ?? 'No se pudo abrir el archivo')
   return data.signedUrl
 }
-
-export async function descargarZip(
-  archivos: { storage_path: string | null; nombre: string; carpeta: string }[],
-  nombreZip: string,
-  onProgreso?: (hechos: number, total: number) => void,
-) {
-  const JSZip = (await import('jszip')).default
-  const zip = new JSZip()
-  const usados = new Set<string>()
-  let n = 0
-  for (const a of archivos) {
-    onProgreso?.(++n, archivos.length)
-    if (!a.storage_path) continue
-    const { data, error } = await supabase.storage.from(BUCKET_COTIZ).download(a.storage_path)
-    if (error || !data) continue
-    let destino = `${a.carpeta}/${a.nombre}`
-    for (let k = 2; usados.has(destino); k++) destino = `${a.carpeta}/(${k}) ${a.nombre}`
-    usados.add(destino)
-    zip.file(destino, data)
-  }
-  const blob = await zip.generateAsync({ type: 'blob' })
-  const url = URL.createObjectURL(blob)
-  const link = document.createElement('a')
-  link.href = url
-  link.download = nombreZip
-  link.click()
-  setTimeout(() => URL.revokeObjectURL(url), 5000)
-}
