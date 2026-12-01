@@ -1,7 +1,7 @@
 'use client'
 
-// [MIG737] Administración del portal externo de cotizaciones: quién puede
-// entrar (correo autorizado + código al correo) y quién entró.
+// [MIG737/738] Administración del portal externo de cotizaciones: usuarios con
+// contraseña (la escribe quien administra; se guarda solo el hash) y quién entró.
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Check, Copy, Loader2, UserPlus } from 'lucide-react'
@@ -9,10 +9,10 @@ import { Button } from '@/components/ui/button'
 import { Modal } from '@/components/ui/modal'
 import { supabase } from '@/lib/supabase'
 
-type Autorizado = { id: string; email: string; nombre: string | null; area: string | null; activo: boolean }
+type Autorizado = { id: string; email: string; nombre: string | null; area: string | null; activo: boolean; clave_cambiada_at: string | null }
 type Ingreso = { id: string; email: string; created_at: string; ultimo_uso_at: string | null; descargas: number }
 
-const AREAS = ['Gerencia', 'Comercial', 'Administración', 'Finanzas', 'Operaciones', 'Otra']
+const AREAS = ['Cuenta compartida', 'Gerencia', 'Comercial', 'Administración', 'Finanzas', 'Operaciones', 'Otra']
 export const URL_PORTAL = 'https://pilladoiceo.netlify.app/portal-cotizaciones/'
 const fmt = (iso: string | null) => (iso ? new Date(iso).toLocaleString('es-CL', { dateStyle: 'short', timeStyle: 'short' }) : '—')
 
@@ -20,7 +20,10 @@ export function PortalExternoAdmin({ open, onClose }: { open: boolean; onClose: 
   const qc = useQueryClient()
   const [email, setEmail] = useState('')
   const [nombre, setNombre] = useState('')
-  const [area, setArea] = useState('Gerencia')
+  const [area, setArea] = useState('Cuenta compartida')
+  const [clave, setClave] = useState('')
+  const [clave2, setClave2] = useState('')
+  const [ok, setOk] = useState<string | null>(null)
   const [copiado, setCopiado] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -28,7 +31,7 @@ export function PortalExternoAdmin({ open, onClose }: { open: boolean; onClose: 
     queryKey: ['cotiz-portal-aut'],
     enabled: open,
     queryFn: async () => {
-      const { data, error } = await supabase.from('cotiz_portal_autorizados').select('id, email, nombre, area, activo').order('area').order('email')
+      const { data, error } = await supabase.from('cotiz_portal_autorizados').select('id, email, nombre, area, activo, clave_cambiada_at').order('area').order('email')
       if (error) throw error
       return (data ?? []) as Autorizado[]
     },
@@ -47,12 +50,18 @@ export function PortalExternoAdmin({ open, onClose }: { open: boolean; onClose: 
   const agregar = useMutation({
     mutationFn: async () => {
       const e = email.trim().toLowerCase()
-      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e)) throw new Error('Escriba un correo válido.')
-      const { error } = await supabase.from('cotiz_portal_autorizados')
-        .upsert({ email: e, nombre: nombre.trim() || null, area, activo: true, updated_at: new Date().toISOString() }, { onConflict: 'email' })
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e)) throw new Error('El usuario debe tener forma de correo, por ejemplo cotizacion@pillado.cl.')
+      if (clave.length < 8) throw new Error('La contraseña debe tener al menos 8 caracteres.')
+      if (clave !== clave2) throw new Error('Las dos contraseñas no coinciden.')
+      const { error } = await supabase.rpc('rpc_cotiz_portal_fijar_clave', { p_email: e, p_clave: clave, p_nombre: nombre.trim() || null, p_area: area })
       if (error) throw error
+      return e
     },
-    onSuccess: () => { setEmail(''); setNombre(''); setError(null); void qc.invalidateQueries({ queryKey: ['cotiz-portal-aut'] }) },
+    onSuccess: (e) => {
+      setOk(`Listo: ${e} puede entrar con la contraseña que escribió.`)
+      setEmail(''); setNombre(''); setClave(''); setClave2(''); setError(null)
+      void qc.invalidateQueries({ queryKey: ['cotiz-portal-aut'] })
+    },
     onError: (e: Error) => setError(e.message),
   })
   const alternar = useMutation({
@@ -67,7 +76,7 @@ export function PortalExternoAdmin({ open, onClose }: { open: boolean; onClose: 
   return (
     <Modal open={open} onClose={onClose} title="Portal externo de cotizaciones" className="max-w-2xl">
       <div className="space-y-4 text-sm text-gray-700">
-        <p>Para quienes no tienen cuenta SICOM (gerencia, administración, finanzas…). Entran con su correo: les llega un código de 6 dígitos y la sesión dura 12 horas. Ven lo mismo que esta página, sin poder cargar ni cambiar nada.</p>
+        <p>Para quienes no tienen cuenta SICOM (gerencia, administración, finanzas…). Entran con usuario y contraseña del portal; la sesión dura 12 horas. Ven lo mismo que esta página, sin poder cargar ni cambiar nada. La contraseña se guarda cifrada: si se olvida, se escribe una nueva aquí.</p>
 
         <div className="flex flex-wrap items-center gap-2 rounded-lg border border-purple-200 bg-purple-50 px-3 py-2">
           <code className="break-all text-purple-900">{URL_PORTAL}</code>
@@ -77,13 +86,13 @@ export function PortalExternoAdmin({ open, onClose }: { open: boolean; onClose: 
           </Button>
         </div>
 
-        <form className="grid gap-2 sm:grid-cols-[1fr_1fr_auto_auto]" onSubmit={(e) => { e.preventDefault(); agregar.mutate() }}>
-          <label className="text-xs text-gray-600">Correo
-            <input type="email" required value={email} onChange={(e) => setEmail(e.target.value)} placeholder="nombre@empresa.cl"
+        <form className="grid gap-2 sm:grid-cols-2" onSubmit={(e) => { e.preventDefault(); agregar.mutate() }}>
+          <label className="text-xs text-gray-600">Usuario
+            <input type="email" required value={email} onChange={(e) => setEmail(e.target.value)} placeholder="cotizacion@pillado.cl"
                    className="mt-0.5 block w-full rounded-md border border-gray-300 px-2 py-1.5 text-sm" />
           </label>
           <label className="text-xs text-gray-600">Nombre
-            <input value={nombre} onChange={(e) => setNombre(e.target.value)} placeholder="Nombre y apellido"
+            <input value={nombre} onChange={(e) => setNombre(e.target.value)} placeholder="Ej.: Gerencia y finanzas"
                    className="mt-0.5 block w-full rounded-md border border-gray-300 px-2 py-1.5 text-sm" />
           </label>
           <label className="text-xs text-gray-600">Área
@@ -91,22 +100,31 @@ export function PortalExternoAdmin({ open, onClose }: { open: boolean; onClose: 
               {AREAS.map((a) => <option key={a}>{a}</option>)}
             </select>
           </label>
-          <Button type="submit" size="sm" disabled={agregar.isPending} className="self-end bg-purple-600 hover:bg-purple-700">
-            {agregar.isPending ? <Loader2 className="mr-1 h-4 w-4 animate-spin" aria-hidden="true" /> : <UserPlus className="mr-1 h-4 w-4" aria-hidden="true" />} Autorizar
+          <label className="text-xs text-gray-600">Contraseña (mínimo 8)
+            <input type="password" required autoComplete="new-password" value={clave} onChange={(e) => setClave(e.target.value)}
+                   className="mt-0.5 block w-full rounded-md border border-gray-300 px-2 py-1.5 text-sm" />
+          </label>
+          <label className="text-xs text-gray-600">Repetir contraseña
+            <input type="password" required autoComplete="new-password" value={clave2} onChange={(e) => setClave2(e.target.value)}
+                   className="mt-0.5 block w-full rounded-md border border-gray-300 px-2 py-1.5 text-sm" />
+          </label>
+          <Button type="submit" size="sm" disabled={agregar.isPending} className="self-end bg-purple-600 hover:bg-purple-700 sm:col-start-2">
+            {agregar.isPending ? <Loader2 className="mr-1 h-4 w-4 animate-spin" aria-hidden="true" /> : <UserPlus className="mr-1 h-4 w-4" aria-hidden="true" />} Crear usuario o cambiar contraseña
           </Button>
         </form>
         {error && <p className="rounded bg-red-50 p-2 text-red-700">{error}</p>}
+        {ok && !error && <p className="rounded bg-emerald-50 p-2 text-emerald-800">{ok}</p>}
 
         <div>
-          <h3 className="mb-1 text-xs font-semibold uppercase text-gray-500">Autorizados</h3>
+          <h3 className="mb-1 text-xs font-semibold uppercase text-gray-500">Usuarios del portal</h3>
           {autQ.isLoading && <p className="text-gray-500">Cargando…</p>}
-          {autQ.data?.length === 0 && <p className="text-gray-500">Todavía no hay correos autorizados.</p>}
+          {autQ.data?.length === 0 && <p className="text-gray-500">Todavía no hay usuarios.</p>}
           <ul className="divide-y divide-gray-100 rounded border border-gray-200">
             {(autQ.data ?? []).map((a) => (
               <li key={a.id} className={`flex flex-wrap items-center gap-2 px-3 py-2 ${a.activo ? '' : 'opacity-60'}`}>
                 <div className="min-w-0 flex-1">
                   <p className="break-all font-medium text-gray-900">{a.email}</p>
-                  <p className="text-xs text-gray-500">{[a.nombre, a.area].filter(Boolean).join(' · ') || '—'}{a.activo ? '' : ' · sin acceso'}</p>
+                  <p className="text-xs text-gray-500">{[a.nombre, a.area].filter(Boolean).join(' · ') || '—'}{a.clave_cambiada_at ? ` · contraseña del ${fmt(a.clave_cambiada_at)}` : ' · sin contraseña (no puede entrar)'}{a.activo ? '' : ' · sin acceso'}</p>
                 </div>
                 <Button size="sm" variant="outline" disabled={alternar.isPending} onClick={() => alternar.mutate(a)}>
                   {a.activo ? 'Quitar acceso' : 'Devolver acceso'}

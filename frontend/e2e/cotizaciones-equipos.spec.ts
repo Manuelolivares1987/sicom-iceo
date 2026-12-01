@@ -76,30 +76,28 @@ test('cotizaciones: sin el permiso comercial no se ven', async ({ page, fake, co
   await expect(page.getByText(/no tiene acceso a las cotizaciones/)).toBeVisible()
 })
 
-test('portal externo: correo, código y comparación sin cuenta SICOM', async ({ page, erroresJs }) => {
+test('portal externo: usuario y contraseña, comparación sin cuenta SICOM', async ({ page, erroresJs }) => {
   const llamadas: string[] = []
   await page.route('**/api/portal-cotizaciones/**', async (route) => {
     const ruta = new URL(route.request().url()).pathname
     llamadas.push(ruta)
     const json = (b: unknown, status = 200) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(b) })
-    if (ruta.includes('/codigo')) return json({ ok: true, mensaje: 'Si el correo está autorizado, le llegará un código.' })
-    if (ruta.includes('/verificar')) {
-      const b = route.request().postDataJSON() as { codigo: string }
-      return b.codigo === '123456'
-        ? json({ token: 't'.repeat(43), email: 'gerencia@ejemplo.cl', nombre: 'Gerencia Demo', expira_at: '2099-01-01T00:00:00Z' })
-        : json({ error: 'Código incorrecto o vencido. Pida uno nuevo.' }, 401)
+    if (ruta.includes('/ingresar')) {
+      const b = route.request().postDataJSON() as { usuario: string; clave: string }
+      return b.clave === 'clave-de-prueba'
+        ? json({ token: 't'.repeat(43), email: b.usuario, nombre: 'Gerencia Demo', expira_at: '2099-01-01T00:00:00Z' })
+        : json({ error: 'Usuario o contraseña incorrectos.' }, 401)
     }
     if (ruta.includes('/datos')) return json({ ofertas: OFERTAS, archivos: ARCHIVOS.map((a) => ({ ...a, storage_path: 'si' })) })
     return json({ url: 'about:blank' })
   })
   await page.setViewportSize({ width: 1366, height: 900 })
   await page.goto('/portal-cotizaciones/')
-  await page.getByLabel('Correo corporativo').fill('gerencia@ejemplo.cl')
-  await page.getByRole('button', { name: /Enviarme un código/ }).click()
-  await page.getByLabel(/Código de 6 dígitos/).fill('000000')
+  await page.getByLabel('Usuario').fill('cuenta@ejemplo.cl')
+  await page.getByLabel('Contraseña').fill('equivocada')
   await page.getByRole('button', { name: 'Entrar' }).click()
-  await expect(page.getByText('Código incorrecto o vencido')).toBeVisible()
-  await page.getByLabel(/Código de 6 dígitos/).fill('123456')
+  await expect(page.getByText('Usuario o contraseña incorrectos.')).toBeVisible()
+  await page.getByLabel('Contraseña').fill('clave-de-prueba')
   await page.getByRole('button', { name: 'Entrar' }).click()
 
   await expect(page.getByText('Gerencia Demo')).toBeVisible()
@@ -115,7 +113,7 @@ test('portal externo: correo, código y comparación sin cuenta SICOM', async ({
   await page.reload()
   await expect(page.getByText('Gerencia Demo')).toBeVisible()
   await page.getByRole('button', { name: 'Salir' }).click()
-  await expect(page.getByLabel('Correo corporativo')).toBeVisible()
-  expect(llamadas.some((l) => l.endsWith('/codigo/'))).toBe(true)
+  await expect(page.getByLabel('Usuario')).toBeVisible()
+  expect(llamadas.some((l) => l.endsWith('/ingresar/'))).toBe(true)
   expect(erroresJs).toEqual([])
 })
