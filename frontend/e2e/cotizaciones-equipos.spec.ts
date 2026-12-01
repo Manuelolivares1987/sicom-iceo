@@ -75,3 +75,47 @@ test('cotizaciones: sin el permiso comercial no se ven', async ({ page, fake, co
   await page.goto('/dashboard/comercial/cotizaciones-equipos/')
   await expect(page.getByText(/no tiene acceso a las cotizaciones/)).toBeVisible()
 })
+
+test('portal externo: correo, código y comparación sin cuenta SICOM', async ({ page, erroresJs }) => {
+  const llamadas: string[] = []
+  await page.route('**/api/portal-cotizaciones/**', async (route) => {
+    const ruta = new URL(route.request().url()).pathname
+    llamadas.push(ruta)
+    const json = (b: unknown, status = 200) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(b) })
+    if (ruta.includes('/codigo')) return json({ ok: true, mensaje: 'Si el correo está autorizado, le llegará un código.' })
+    if (ruta.includes('/verificar')) {
+      const b = route.request().postDataJSON() as { codigo: string }
+      return b.codigo === '123456'
+        ? json({ token: 't'.repeat(43), email: 'gerencia@ejemplo.cl', nombre: 'Gerencia Demo', expira_at: '2099-01-01T00:00:00Z' })
+        : json({ error: 'Código incorrecto o vencido. Pida uno nuevo.' }, 401)
+    }
+    if (ruta.includes('/datos')) return json({ ofertas: OFERTAS, archivos: ARCHIVOS.map((a) => ({ ...a, storage_path: 'si' })) })
+    return json({ url: 'about:blank' })
+  })
+  await page.setViewportSize({ width: 1366, height: 900 })
+  await page.goto('/portal-cotizaciones/')
+  await page.getByLabel('Correo corporativo').fill('gerencia@ejemplo.cl')
+  await page.getByRole('button', { name: /Enviarme un código/ }).click()
+  await page.getByLabel(/Código de 6 dígitos/).fill('000000')
+  await page.getByRole('button', { name: 'Entrar' }).click()
+  await expect(page.getByText('Código incorrecto o vencido')).toBeVisible()
+  await page.getByLabel(/Código de 6 dígitos/).fill('123456')
+  await page.getByRole('button', { name: 'Entrar' }).click()
+
+  await expect(page.getByText('Gerencia Demo')).toBeVisible()
+  await page.getByLabel('Comparar Camión Demo A 6x4 de Proveedor Uno').check()
+  await page.getByLabel('Comparar Camión Demo B 6x4 de Proveedor Dos').check()
+  await page.getByRole('button', { name: 'Comparar', exact: true }).click()
+  await expect(page.getByText('Menor', { exact: true })).toBeVisible()
+  // El portal es de solo lectura.
+  await expect(page.getByRole('button', { name: /Cargar carpeta/ })).toHaveCount(0)
+  await page.screenshot({ path: 'test-results/portal-cotizaciones.png', fullPage: true })
+
+  // La sesión queda guardada: al recargar sigue adentro.
+  await page.reload()
+  await expect(page.getByText('Gerencia Demo')).toBeVisible()
+  await page.getByRole('button', { name: 'Salir' }).click()
+  await expect(page.getByLabel('Correo corporativo')).toBeVisible()
+  expect(llamadas.some((l) => l.endsWith('/codigo/'))).toBe(true)
+  expect(erroresJs).toEqual([])
+})
