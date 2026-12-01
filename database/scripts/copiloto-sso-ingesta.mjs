@@ -39,6 +39,12 @@ const META = {
   '10': { titulo: 'Cursos que Centinela asigna al equipo de Pillado (Calama) y su estado al 26-11-2026', escaneado: false },
   '11': { titulo: 'EDC adicionales: Fatiga y Somnolencia, Energía Hidráulica, Energía Neumática, Partes Móviles, Soluciones Ácidas y Sustancias Peligrosas, Elementos Combustibles, Espacios Confinados y Libro de Vehículos Livianos', escaneado: false },
   '12': { titulo: 'Cursos Centinela: ART 360, ART Planificado, RECSS e Introducción a las EDC', escaneado: false },
+  '13': { titulo: 'Guía maestra: RECSS, acreditación y subida a faena (plataformas, carpeta de arranque, preguntas RECSS Fase 2, checklist antes de subir)', escaneado: false },
+  '14': { titulo: 'Cursos e-learning de Campus Centinela: contenido completo (37 cursos EDC y transversales)', escaneado: false },
+  '15': { titulo: 'Estándar Requisitos Básicos a Vehículos y Equipos CEN-ES-GSS-JPI-003 v9 (09-08-2023)', escaneado: false },
+  '16': { titulo: 'Glosario de Causas SSO AMSA (Tabla de Causas Estandarizadas para investigaciones)', escaneado: false },
+  '17': { titulo: 'Reglamento Eléctrico de Minera Centinela CEN-RG-GSS-007 v3 (31-08-2025)', escaneado: false },
+  '18': { titulo: 'EDC Manejo de Elementos Combustibles en Equipos Móviles Mineros: bowtie, controles críticos y eventos no deseados', escaneado: false },
 }
 
 // Texto de la interfaz del e-learning (cursos 12): no aporta y ensucia la búsqueda.
