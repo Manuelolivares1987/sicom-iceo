@@ -6,9 +6,6 @@ import crypto from 'crypto'
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
 
 export const SESION_HORAS = 12
-export const CODIGO_MINUTOS = 10
-export const MAX_INTENTOS = 5
-export const MAX_CODIGOS_HORA = 5
 
 export const sha256 = (s: string) => crypto.createHash('sha256').update(s).digest('hex')
 export const normalizarEmail = (s: unknown) => String(s ?? '').trim().toLowerCase()
@@ -32,10 +29,6 @@ export async function validarSesion(admin: SupabaseClient, token: unknown): Prom
   if (!aut) return null
   await admin.from('cotiz_portal_sesiones').update({ ultimo_uso_at: new Date().toISOString() }).eq('id', data.id)
   return { id: data.id, email: data.email }
-}
-
-export function codigoAleatorio(): string {
-  return String(crypto.randomInt(0, 1_000_000)).padStart(6, '0')
 }
 
 export function tokenAleatorio(): string {
