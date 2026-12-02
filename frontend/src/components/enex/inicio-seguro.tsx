@@ -155,15 +155,21 @@ export function InicioSeguroPanel({ prog, inicio, onCambio }: {
     ? b.sinBloqueoMotivo.trim().length >= 10
     : b.bloqueos.length > 0 && b.bloqueos.every((x) => x.punto.trim() && x.fotoBloqueo && x.fotoCero)
 
-  const faltantes = [
-    !b.tarea.trim() && 'qué tarea se hará',
-    b.cuadrilla.length === 0 && 'la cuadrilla',
-    b.art.trim().length < 30 && 'la ART',
-    b.cuadrilla.some((id) => !b.leyoArt.includes(id)) && 'que toda la cuadrilla lea la ART',
-    b.edc.length === 0 && 'las EDC que aplican',
-    sinResponder.length > 0 && `${sinResponder.length} control(es) crítico(s) sin responder`,
-    !bloqueosOk && (b.sinBloqueo ? 'el motivo de por qué no hay bloqueo' : 'los bloqueos con sus 2 fotos'),
-  ].filter(Boolean) as string[]
+  // Cada faltante sabe en qué sección está: el botón nunca queda mudo (02-12:
+  // Roberto tocaba «Pedir visto bueno» apagado y no pasaba nada).
+  const pendientes = ([
+    !b.tarea.trim() && { s: 1, t: 'qué tarea se hará' },
+    b.cuadrilla.length === 0 && { s: 2, t: 'la cuadrilla' },
+    b.edc.length === 0 && { s: 3, t: 'las EDC que aplican' },
+    sinResponder.length > 0 && { s: 3, t: `${sinResponder.length} control(es) crítico(s) sin responder` },
+    b.art.trim().length < 30 && { s: 4, t: b.art.trim() ? `la ART (escribe al menos 30 letras, van ${b.art.trim().length})` : 'la ART (escríbela o usa «Armar con el copiloto»)' },
+    b.cuadrilla.some((id) => !b.leyoArt.includes(id)) && { s: 4, t: 'que toda la cuadrilla lea la ART' },
+    !bloqueosOk && { s: 5, t: b.sinBloqueo ? `el motivo de por qué no hay bloqueo (al menos 10 letras${b.sinBloqueoMotivo.trim() ? `, van ${b.sinBloqueoMotivo.trim().length}` : ''})` : 'los bloqueos con sus 2 fotos' },
+  ].filter(Boolean)) as { s: number; t: string }[]
+  const faltantes = pendientes.map((x) => x.t)
+  const [intentado, setIntentado] = useState(false)
+  const conFalta = (n: number) => intentado && pendientes.some((x) => x.s === n)
+  const cajaDe = (n: number) => `${conFalta(n) ? 'rounded-xl border-2 border-red-400 bg-red-50/40 p-3' : 'rounded-xl border border-gray-200 bg-white p-3'} scroll-mt-4`
 
   // ── ART asistida por el Copiloto Prevención ───────────────────────────────
   const [armandoArt, setArmandoArt] = useState(false)
@@ -203,7 +209,12 @@ export function InicioSeguroPanel({ prog, inicio, onCambio }: {
   }
 
   async function enviar() {
-    if (faltantes.length) { toast.error(`Falta: ${faltantes[0]}`); return }
+    if (pendientes.length) {
+      setIntentado(true)
+      toast.error(`Antes de pedir el visto bueno falta: ${faltantes.join(' · ')}`)
+      document.getElementById(`inicio-seccion-${pendientes[0].s}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+      return
+    }
     if (algunNo) return
     if (!online) { toast.error('Sin señal. Todo queda guardado: busca señal para pedir el visto bueno.'); return }
     setEnviando(true)
@@ -255,7 +266,6 @@ export function InicioSeguroPanel({ prog, inicio, onCambio }: {
     </div>
   )
 
-  const caja = 'rounded-xl border border-gray-200 bg-white p-3'
   const titulo = 'text-sm font-bold text-gray-900'
   return (
     <div className="space-y-3" data-testid="inicio-seguro">
@@ -277,14 +287,14 @@ export function InicioSeguroPanel({ prog, inicio, onCambio }: {
         </div>
       )}
 
-      <section className={caja}>
+      <section id="inicio-seccion-1" className={cajaDe(1)}>
         <h2 className={titulo}>1. ¿Qué se va a hacer?</h2>
         <textarea value={b.tarea} onChange={(e) => set({ tarea: e.target.value })} rows={2}
                   aria-label="Tarea a realizar" placeholder="Ej. Cambio de filtro en bomba 2 de sala de bombas…"
                   className="mt-2 w-full rounded-lg border border-gray-300 px-3 py-2 text-sm" />
       </section>
 
-      <section className={caja}>
+      <section id="inicio-seccion-2" className={cajaDe(2)}>
         <h2 className={`${titulo} flex items-center gap-1.5`}><Users className="h-4 w-4" aria-hidden="true" /> 2. Cuadrilla</h2>
         {personas.length === 0 && <p className="mt-1 text-xs text-gray-600">{online ? 'Cargando…' : 'Sin señal y sin lista guardada: ábrelo una vez con señal.'}</p>}
         <div className="mt-2 space-y-1">
@@ -312,7 +322,7 @@ export function InicioSeguroPanel({ prog, inicio, onCambio }: {
         )}
       </section>
 
-      <section className={caja}>
+      <section id="inicio-seccion-3" className={cajaDe(3)}>
         <h2 className={titulo}>3. Controles críticos (EDC Centinela)</h2>
         <p className="text-xs text-gray-600">Marca las EDC que aplican a esta tarea.</p>
         <div className="mt-2 space-y-1">
@@ -356,7 +366,7 @@ export function InicioSeguroPanel({ prog, inicio, onCambio }: {
         )}
       </section>
 
-      <section className={caja}>
+      <section id="inicio-seccion-4" className={cajaDe(4)}>
         <div className="flex items-center justify-between gap-2">
           <h2 className={titulo}>4. ART</h2>
           <button type="button" onClick={armarArt} disabled={armandoArt || !online}
@@ -382,7 +392,7 @@ export function InicioSeguroPanel({ prog, inicio, onCambio }: {
         )}
       </section>
 
-      <section className={caja}>
+      <section id="inicio-seccion-5" className={cajaDe(5)}>
         <h2 className={`${titulo} flex items-center gap-1.5`}><Lock className="h-4 w-4" aria-hidden="true" /> 5. Bloqueos y energía cero</h2>
         <label className="mt-2 flex min-h-11 items-center gap-2 text-sm">
           <input type="checkbox" className="h-5 w-5" checked={b.sinBloqueo} onChange={(e) => set({ sinBloqueo: e.target.checked })} />
@@ -427,11 +437,11 @@ export function InicioSeguroPanel({ prog, inicio, onCambio }: {
       </section>
 
       {faltantes.length > 0 && !algunNo && (
-        <p className="text-xs text-gray-600">Falta: {faltantes.join(' · ')}</p>
+        <p className={`text-xs ${intentado ? 'font-semibold text-red-700' : 'text-gray-600'}`}>Falta: {faltantes.join(' · ')}</p>
       )}
       {!online && <p className="flex items-center gap-1 text-xs text-amber-700"><WifiOff className="h-3.5 w-3.5" aria-hidden="true" /> Sin señal: todo queda guardado en el teléfono. Para pedir el visto bueno hace falta señal.</p>}
-      <button type="button" onClick={enviar} disabled={enviando || algunNo || faltantes.length > 0 || (rechazado && inicio?.client_uuid === b.clientUuid)}
-              className="flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-blue-600 px-3 text-sm font-bold text-white disabled:opacity-40">
+      <button type="button" onClick={enviar} disabled={enviando || algunNo || (rechazado && inicio?.client_uuid === b.clientUuid)}
+              className={`flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-blue-600 px-3 text-sm font-bold text-white disabled:opacity-40 ${faltantes.length ? 'opacity-60' : ''}`}>
         {enviando ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <ShieldCheck className="h-4 w-4" aria-hidden="true" />} Pedir visto bueno a Hersaly
       </button>
     </div>
