@@ -40,6 +40,8 @@ ALTER TABLE sso_documentos ENABLE ROW LEVEL SECURITY;
 ALTER TABLE sso_chunks     ENABLE ROW LEVEL SECURITY;
 -- Sin políticas: solo el servidor (service role) lee.
 
+-- 02-12: el texto completo de BeSafe (códigos BS-…, ~13 mil fragmentos sin
+-- depurar) pesa 0,7: si un resumen depurado (01-18, BS) responde, sale antes.
 -- Búsqueda: primero con todas las palabras; si no llena, completa con
 -- cualquiera de ellas (las que no calzaron con todas).
 CREATE OR REPLACE FUNCTION buscar_sso(p_query TEXT, p_limite INTEGER DEFAULT 8)
@@ -53,7 +55,7 @@ DECLARE
 BEGIN
     RETURN QUERY
     SELECT c.id, d.codigo, d.titulo, d.escaneado, c.seccion, c.contenido,
-           ts_rank_cd(c.tsv, v_and)::REAL
+           (ts_rank_cd(c.tsv, v_and) * CASE WHEN d.codigo LIKE 'BS-%' THEN 0.7 ELSE 1 END)::REAL
       FROM sso_chunks c JOIN sso_documentos d ON d.id = c.documento_id
      WHERE c.tsv @@ v_and
      ORDER BY 7 DESC LIMIT p_limite;
@@ -64,7 +66,7 @@ BEGIN
               array_to_string(regexp_split_to_array(btrim(p_query), '\s+'), ' or '));
     RETURN QUERY
     SELECT c.id, d.codigo, d.titulo, d.escaneado, c.seccion, c.contenido,
-           (ts_rank_cd(c.tsv, v_or) * 0.6)::REAL
+           (ts_rank_cd(c.tsv, v_or) * 0.6 * CASE WHEN d.codigo LIKE 'BS-%' THEN 0.7 ELSE 1 END)::REAL
       FROM sso_chunks c JOIN sso_documentos d ON d.id = c.documento_id
      WHERE c.tsv @@ v_or AND NOT (c.tsv @@ v_and)
      ORDER BY 7 DESC LIMIT p_limite - v_n;

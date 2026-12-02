@@ -45,7 +45,17 @@ const META = {
   '16': { titulo: 'Glosario de Causas SSO AMSA (Tabla de Causas Estandarizadas para investigaciones)', escaneado: false },
   '17': { titulo: 'Reglamento Eléctrico de Minera Centinela CEN-RG-GSS-007 v3 (31-08-2025)', escaneado: false },
   '18': { titulo: 'EDC Manejo de Elementos Combustibles en Equipos Móviles Mineros: bowtie, controles críticos y eventos no deseados', escaneado: false },
+  // 02-12: el resumen de BeSafe también se llama «18_…»; va con código propio
+  // para no pisar al 18 de combustibles. Manda sobre 01-17 (versiones nuevas).
+  'BS': { titulo: 'Centro Documental BeSafe: versiones vigentes (RECSS v4, Investigación v2, Aislamiento y Bloqueo v4, Requisitos SSO v3), reuniones e informes obligatorios y controles críticos vigentes', escaneado: false },
 }
+
+// Código por archivo cuando el prefijo no alcanza.
+const CODIGO_ARCHIVO = { '18_BeSafe_Centro_Documental_Actualizaciones_2025-2026.md': 'BS' }
+
+// BeSafe_Corpus/: texto completo de los documentos del Centro Documental, un
+// archivo por sección del portal. Cada «## DOCUMENTO: ruta» queda como sección.
+const BESAFE_DIR = 'BeSafe_Corpus'
 
 // Texto de la interfaz del e-learning (cursos 12): no aporta y ensucia la búsqueda.
 const BASURA = /^(Paralelogramo \d+|Punto caliente.*|Multiplicar \d+|arrow ícono \d+|check ícono \d+|Haz clic.*|Desplazar hasta abajo|Debes .* antes de enviar\.|Respuesta no válida|Aceptar|Continuar|Ingresar nombre|Escribe tu nombre.*|¿Quieres continuar donde te quedaste\?|Advertencia|Mensaje de advertencia|```(text)?)$/
@@ -100,10 +110,23 @@ function leerEnv() {
 
 const archivos = fs.readdirSync(DIR).filter((f) => /^(0[1-9]|1[0-9])_.*\.md$/.test(f)).sort()
 const docs = archivos.map((archivo) => {
-  const codigo = archivo.slice(0, 2)
+  const codigo = CODIGO_ARCHIVO[archivo] ?? archivo.slice(0, 2)
   const texto = fs.readFileSync(path.join(DIR, archivo), 'utf8')
   return { codigo, archivo, ...META[codigo], sha256: crypto.createHash('sha256').update(texto).digest('hex'), piezas: cortar(texto) }
 })
+const dirBesafe = path.join(DIR, BESAFE_DIR)
+if (fs.existsSync(dirBesafe)) {
+  for (const f of fs.readdirSync(dirBesafe).filter((x) => /^BeSafe_.*\.md$/.test(x)).sort()) {
+    const texto = fs.readFileSync(path.join(dirBesafe, f), 'utf8').replace(/├│/g, 'ó')   // una sección vino con «ó» mal codificada
+    const nombre = f.replace(/^BeSafe_|\.md$/g, '')
+    const titulo = (/^#\s+(.*)$/m.exec(texto)?.[1] ?? `BeSafe Centinela – ${nombre.replace(/_/g, ' ')}`).trim()
+    const piezas = cortar(texto).map((p) => ({ ...p, seccion: p.seccion?.replace(/^[^›]*›\s*/, '').replace(/DOCUMENTO:\s*/g, '').replace(/\.(pdf|docx?|xlsx?|pptx?)/gi, '') ?? null }))
+    docs.push({ codigo: `BS-${nombre.toUpperCase()}`, archivo: `${BESAFE_DIR}/${f}`, titulo, escaneado: false,
+      sha256: crypto.createHash('sha256').update(texto).digest('hex'), piezas })
+  }
+}
+const faltaTitulo = docs.filter((d) => !d.titulo)
+if (faltaTitulo.length) { console.error('Sin título en META:', faltaTitulo.map((d) => d.archivo).join(', ')); process.exit(1) }
 
 if (flag('--dry-run')) {
   for (const d of docs) {
