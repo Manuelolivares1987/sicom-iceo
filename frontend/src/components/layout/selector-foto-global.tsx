@@ -27,8 +27,10 @@ export function SelectorFotoGlobal() {
   useEffect(() => {
     const alClic = (e: MouseEvent) => {
       const el = e.target
-      if (!(el instanceof HTMLInputElement) || el.type !== 'file' || !el.hasAttribute('capture')) return
+      if (!(el instanceof HTMLInputElement) || el.type !== 'file') return
+      // La marca se limpia siempre (en la galería el input va sin capture).
       if (el.dataset[PASAR] === '1') { delete el.dataset[PASAR]; return }
+      if (!el.hasAttribute('capture')) return
       if (el.dataset.camaraDirecta === '1') return
       e.preventDefault()
       e.stopPropagation()
