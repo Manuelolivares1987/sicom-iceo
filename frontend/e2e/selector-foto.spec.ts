@@ -29,6 +29,7 @@ test('una foto pedida con cámara también se puede elegir de la galería', asyn
     page.getByRole('button', { name: 'Elegir de la galería' }).click(),
   ])
   expect(elegir.element()).toBeTruthy()
+  await elegir.setFiles([]) // cerrar el selector: mientras siga abierto no se abre otro
   await expect(selector).toBeHidden()
   await expect(input).toHaveAttribute('capture', 'environment')
 
@@ -38,7 +39,7 @@ test('una foto pedida con cámara también se puede elegir de la galería', asyn
     page.waitForEvent('filechooser'),
     page.getByRole('button', { name: 'Tomar foto' }).click(),
   ])
-  expect(camara).toBeTruthy()
+  await camara.setFiles([])
 
   // Cancelar no abre nada.
   await page.getByText('Foto de prueba').click()
@@ -48,7 +49,7 @@ test('una foto pedida con cámara también se puede elegir de la galería', asyn
   // data-camara-directa: sin selector.
   await page.evaluate(() => document.getElementById('foto-prueba')!.setAttribute('data-camara-directa', '1'))
   const [directo] = await Promise.all([page.waitForEvent('filechooser'), page.getByText('Foto de prueba').click()])
-  expect(directo).toBeTruthy()
+  await directo.setFiles([])
   await expect(selector).toBeHidden()
   expect(erroresJs).toEqual([])
 })
