@@ -57,7 +57,10 @@ test('Inicio seguro: sin visto bueno no se ve la pauta; con visto bueno aparece 
   await expect(page.getByTestId('inicio-seguro')).toBeVisible({ timeout: 30_000 })
   await expect(page.getByText('Cambiar filtro de bomba')).toHaveCount(0)
   const pedir = page.getByRole('button', { name: /Pedir visto bueno/ })
-  await expect(pedir).toBeDisabled()
+  // Incompleto: el botón responde (no queda mudo), dice qué falta y no envía nada.
+  await pedir.click()
+  await expect(page.getByText(/Antes de pedir el visto bueno falta: qué tarea se hará/)).toBeVisible()
+  expect(srv.fila()).toBeFalsy()
 
   await page.getByPlaceholder(/Cambio de filtro/).fill('Cambio de filtro en bomba 1')
   await page.getByText('Técnico Uno', { exact: true }).click()
