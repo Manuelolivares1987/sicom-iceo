@@ -117,7 +117,7 @@ function FotoBoton({ blobId, etiqueta, onFoto, onQuitar }: {
     <div className="flex h-24 flex-col gap-1">
       <label className="flex flex-1 cursor-pointer flex-col items-center justify-center gap-0.5 rounded-lg border-2 border-dashed border-amber-400 bg-amber-50 text-center text-[11px] font-semibold text-amber-800">
         <Camera className="h-5 w-5" aria-hidden="true" /> {etiqueta}
-        <input type="file" accept="image/*" capture="environment" className="sr-only" onChange={elegir} />
+        <input type="file" accept="image/*" capture="environment" data-camara-directa="1" className="sr-only" onChange={elegir} />
       </label>
       <label className="flex min-h-[32px] cursor-pointer items-center justify-center gap-1 rounded-lg border border-amber-300 bg-white text-[11px] font-semibold text-amber-800">
         <ImageIcon className="h-3.5 w-3.5" aria-hidden="true" /> Galería

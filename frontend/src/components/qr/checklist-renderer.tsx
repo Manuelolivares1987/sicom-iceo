@@ -59,6 +59,7 @@ function FotoPicker({
         type="file"
         accept="image/*"
         capture={soloCamara ? 'environment' : undefined}
+        data-camara-directa={soloCamara ? '1' : undefined}
         onChange={handleChange}
         className="hidden"
       />
