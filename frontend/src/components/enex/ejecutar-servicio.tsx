@@ -37,7 +37,9 @@ import { useNetworkStatus } from '@/hooks/use-calama-offline'
 import { useExigirSesion } from '@/hooks/use-exigir-sesion'
 import { SinSesionOffline } from '@/components/enex/sin-sesion-offline'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { InicioSeguroPanel, BarraDetener, RetiroBloqueos, retiroCapturado, useInicioSeguro } from '@/components/enex/inicio-seguro'
+import {
+  InicioSeguroPanel, BarraDetener, RetiroBloqueos, retiroCapturado, useInicioSeguro, inicioSeguroOpcional, useOmitirInicio,
+} from '@/components/enex/inicio-seguro'
 
 function dataUrlToBlob(dataUrl: string): Blob {
   const [meta, b64] = dataUrl.split(',')
@@ -134,7 +136,11 @@ export function EjecutarServicio({ progId }: { progId: string }) {
   // [MIG735] Inicio seguro: sin visto bueno de prevención no se toca la pauta.
   const { data: inicio, isLoading: buscandoInicio, refetch: refetchInicio } = useInicioSeguro(prog?.programacion_id)
   const requiereInicio = !!prog && !prog.cumplida
-  const puedeTrabajar = !requiereInicio || inicio?.estado === 'aprobado' || inicio?.estado === 'cerrado'
+  // En Lomas Bayas y Spence el operador puede saltarlo con un clic (Manuel 02-12-2026).
+  const inicioOpcional = !!prog && inicioSeguroOpcional(prog.faena)
+  const [inicioOmitido, setInicioOmitido] = useOmitirInicio(prog?.programacion_id)
+  const saltoInicio = inicioOpcional && inicioOmitido && inicio?.estado !== 'aprobado'
+  const puedeTrabajar = !requiereInicio || inicio?.estado === 'aprobado' || inicio?.estado === 'cerrado' || (inicioOpcional && inicioOmitido)
   const refrescarInicio = useCallback(() => { void refetchInicio() }, [refetchInicio])
   const { data: items = [], isLoading } = useQuery({
     queryKey: ['enex-pauta-items', prog?.pauta_id], queryFn: () => getPautaItemsOffline(prog!.pauta_id!),
@@ -654,8 +660,23 @@ export function EjecutarServicio({ progId }: { progId: string }) {
       {!puedeTrabajar ? (
         buscandoInicio
           ? <div className="flex justify-center py-6"><Spinner /></div>
-          : <InicioSeguroPanel prog={prog} inicio={inicio ?? null} onCambio={refrescarInicio} />
+          : (<>
+            {inicioOpcional && (
+              <button type="button" onClick={() => setInicioOmitido(true)}
+                      className="min-h-[44px] w-full rounded-lg border-2 border-amber-400 bg-amber-50 px-3 py-2 text-sm font-semibold text-amber-800">
+                Saltar el inicio seguro e ir a la pauta
+                <span className="block text-xs font-normal text-amber-700">En {prog.faena} es opcional.</span>
+              </button>
+            )}
+            <InicioSeguroPanel prog={prog} inicio={inicio ?? null} onCambio={refrescarInicio} />
+          </>)
       ) : (<>
+      {requiereInicio && saltoInicio && (
+        <div className="flex items-center justify-between gap-2 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800">
+          <span>Inicio seguro saltado hoy.</span>
+          <button type="button" onClick={() => setInicioOmitido(false)} className="min-h-[36px] font-semibold underline">Hacerlo ahora</button>
+        </div>
+      )}
       <input value={otNumero} onChange={(e) => setOtNumero(e.target.value)} placeholder="N° OT (mandante)"
              className="w-full rounded-lg border border-gray-200 px-3 py-2 text-sm" />
 

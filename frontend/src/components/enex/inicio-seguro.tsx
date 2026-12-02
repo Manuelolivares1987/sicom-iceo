@@ -54,6 +54,21 @@ const borradorVacio = (): Borrador => ({
   bloqueos: [{ energia: 'electrica', punto: '' }], sinBloqueo: false, sinBloqueoMotivo: '',
 })
 
+/**
+ * Faenas donde el Inicio Seguro es opcional (Manuel 02-12-2026): en Lomas Bayas
+ * y Spence el operador puede saltarlo con un clic. En Centinela sigue obligatorio.
+ */
+export const inicioSeguroOpcional = (faena: string | null | undefined) => /lomas bayas|spence/i.test(faena ?? '')
+
+/** «Saltar el inicio seguro» de hoy para este servicio (queda en el teléfono, también sin señal). */
+export function useOmitirInicio(programacionId: string | undefined) {
+  const clave = `inicio-seguro-omitido:${programacionId}:${hoy()}`
+  const [omitido, setOmitido] = useState(false)
+  useEffect(() => { setOmitido(!!programacionId && leer<boolean>(clave) === true) }, [clave, programacionId])
+  const cambiar = useCallback((v: boolean) => { if (v) escribir(clave, true); else borrar(clave); setOmitido(v) }, [clave])
+  return [omitido, cambiar] as const
+}
+
 /** Estado del Inicio Seguro de hoy para este servicio (lo consulta cada 15 s mientras espera). */
 export function useInicioSeguro(programacionId: string | undefined) {
   const online = useNetworkStatus()
