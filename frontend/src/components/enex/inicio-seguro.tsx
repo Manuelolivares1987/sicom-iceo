@@ -12,10 +12,10 @@
 // localStorage) hasta que haya señal para pedir el visto bueno.
 // ============================================================================
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import {
-  Camera, CheckCircle2, Clock, Hand, Loader2, Lock, LockOpen, ShieldAlert, ShieldCheck, Sparkles, Trash2, Users, WifiOff, XCircle,
+  Camera, CheckCircle2, Clock, Hand, Image as ImageIcon, Loader2, Lock, LockOpen, ShieldAlert, ShieldCheck, Sparkles, Trash2, Users, WifiOff, XCircle,
 } from 'lucide-react'
 import { useToast } from '@/contexts/toast-context'
 import { useNetworkStatus } from '@/hooks/use-calama-offline'
@@ -111,12 +111,19 @@ function FotoBoton({ blobId, etiqueta, onFoto, onQuitar }: {
       </button>
     </div>
   )
+  const elegir = (e: ChangeEvent<HTMLInputElement>) => { const f = e.target.files?.[0]; if (f) onFoto(f); e.target.value = '' }
+  // Cámara o galería (Manuel 02-12): la foto no tiene que ser del instante.
   return (
-    <label className="flex h-24 cursor-pointer flex-col items-center justify-center gap-1 rounded-lg border-2 border-dashed border-amber-400 bg-amber-50 text-center text-[11px] font-semibold text-amber-800">
-      <Camera className="h-5 w-5" aria-hidden="true" /> {etiqueta}
-      <input type="file" accept="image/*" capture="environment" className="sr-only"
-             onChange={(e) => { const f = e.target.files?.[0]; if (f) onFoto(f); e.target.value = '' }} />
-    </label>
+    <div className="flex h-24 flex-col gap-1">
+      <label className="flex flex-1 cursor-pointer flex-col items-center justify-center gap-0.5 rounded-lg border-2 border-dashed border-amber-400 bg-amber-50 text-center text-[11px] font-semibold text-amber-800">
+        <Camera className="h-5 w-5" aria-hidden="true" /> {etiqueta}
+        <input type="file" accept="image/*" capture="environment" className="sr-only" onChange={elegir} />
+      </label>
+      <label className="flex min-h-[32px] cursor-pointer items-center justify-center gap-1 rounded-lg border border-amber-300 bg-white text-[11px] font-semibold text-amber-800">
+        <ImageIcon className="h-3.5 w-3.5" aria-hidden="true" /> Galería
+        <input type="file" accept="image/*" className="sr-only" aria-label={`${etiqueta} desde la galería`} onChange={elegir} />
+      </label>
+    </div>
   )
 }
 

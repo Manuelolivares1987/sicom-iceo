@@ -84,7 +84,8 @@ test('Inicio seguro: sin visto bueno no se ve la pauta; con visto bueno aparece 
   await page.getByLabel('Energía', { exact: true }).selectOption('hidraulica')
   await page.getByLabel('Punto de bloqueo').fill('Válvula de bola bomba 1')
   await page.locator('label', { hasText: 'Candado y tarjeta' }).locator('input[type="file"]').setInputFiles(FOTO)
-  await page.locator('label', { hasText: 'Energía cero (medición)' }).locator('input[type="file"]').setInputFiles(FOTO)
+  // La segunda desde la galería (no tiene que ser del instante).
+  await page.getByLabel('Energía cero (medición) desde la galería').setInputFiles(FOTO)
   await expect(page.getByAltText('Candado y tarjeta')).toBeVisible()
   await expect(page.getByAltText('Energía cero (medición)')).toBeVisible()
 
