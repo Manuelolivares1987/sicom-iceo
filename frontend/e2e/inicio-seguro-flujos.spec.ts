@@ -212,7 +212,7 @@ test('Cierre: exige foto del retiro de bloqueos y la registra', async ({ page, c
   await expect(page.getByText('Falta la foto del retiro de bloqueos antes de cerrar').first()).toBeVisible()
   expect(fake.tablas.ejecuciones_enex).toHaveLength(0)
 
-  await page.getByTestId('retiro-bloqueos').locator('input[type="file"]').setInputFiles(FOTO)
+  await page.getByTestId('retiro-bloqueos').getByLabel('Bloqueo retirado desde la galería').setInputFiles(FOTO)
   await expect(page.getByAltText('Bloqueo retirado')).toBeVisible()
   await captura(page, '08-retiro-de-bloqueos')
   await page.getByRole('button', { name: /Cerrar \(cumplida\)/ }).click()
