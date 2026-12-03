@@ -1047,10 +1047,27 @@ export type EnexReporte = {
     } | null
   } | null
   pauta: { codigo: string | null; nombre: string; tipo_servicio: string | null; version: number | null } | null
+  programacion_id?: string | null
+}
+
+/** Lo que el informe muestra del inicio seguro (MIG735): quién trabajó y con qué resguardos. */
+export type EnexReporteSeguridad = {
+  estado: string
+  tarea: string | null
+  cuadrilla: { nombre: string }[]
+  art: string | null
+  bloqueos: number
+  retiros: number
+  sin_bloqueo_motivo: string | null
+  controles: number
+  solicitado_at: string | null
+  decidido_at: string | null
+  aprobador: string | null
 }
 
 export async function getEjecucionReporte(id: string): Promise<{
   reporte: EnexReporte | null; items: EnexReporteItem[]; requerimientos: EnexRequerimiento[]
+  seguridad: EnexReporteSeguridad | null
 }> {
   const { data, error } = await supabase
     .from('enex_ejecuciones')
@@ -1062,7 +1079,7 @@ export async function getEjecucionReporte(id: string): Promise<{
     .eq('id', id)
     .maybeSingle()
   if (error) throw error
-  if (!data) return { reporte: null, items: [], requerimientos: [] }
+  if (!data) return { reporte: null, items: [], requerimientos: [], seguridad: null }
   const { data: items, error: e2 } = await supabase
     .from('enex_ejecucion_items')
     .select(`id, resultado, valor_medicion, dentro_tolerancia, foto_url, observacion,
@@ -1079,8 +1096,49 @@ export async function getEjecucionReporte(id: string): Promise<{
 
   // [MIG287] Los comentarios y requerimientos son parte del documento firmable.
   const requerimientos = await getRequerimientos(id)
+  const seguridad = await getSeguridadReporte((data as { programacion_id?: string | null }).programacion_id ?? null)
 
-  return { reporte: data as unknown as EnexReporte, items: ejecutados, requerimientos }
+  return { reporte: data as unknown as EnexReporte, items: ejecutados, requerimientos, seguridad }
+}
+
+/**
+ * [03-12-2026] El inicio seguro del servicio, para el informe: la cuadrilla con
+ * nombre (antes el informe solo decía «Supervisor Terreno» y tres RUT), la ART
+ * y el control de energías aprobado. Nunca rompe el informe: si no hay inicio
+ * seguro o RLS no lo deja leer, la sección simplemente no sale.
+ */
+async function getSeguridadReporte(programacionId: string | null): Promise<EnexReporteSeguridad | null> {
+  if (!programacionId) return null
+  try {
+    const { data } = await supabase
+      .from('enex_inicio_seguro')
+      .select('estado, tarea, cuadrilla, art, bloqueos, retiro_bloqueos, sin_bloqueo_motivo, psgcc, solicitado_at, decidido_at, decidido_por')
+      .eq('programacion_id', programacionId)
+      .order('created_at', { ascending: false })
+      .limit(1)
+      .maybeSingle()
+    if (!data) return null
+    const r = data as {
+      estado: string; tarea: string | null; cuadrilla: { nombre?: string }[] | null
+      art: { texto?: string } | null; bloqueos: unknown[] | null; retiro_bloqueos: unknown[] | null
+      sin_bloqueo_motivo: string | null; psgcc: unknown[] | null
+      solicitado_at: string | null; decidido_at: string | null; decidido_por: string | null
+    }
+    let aprobador: string | null = null
+    if (r.decidido_por) {
+      const { data: p } = await supabase.from('usuarios_perfil')
+        .select('nombre_completo').eq('id', r.decidido_por).maybeSingle()
+      aprobador = (p as { nombre_completo?: string } | null)?.nombre_completo ?? null
+    }
+    return {
+      estado: r.estado, tarea: r.tarea,
+      cuadrilla: (r.cuadrilla ?? []).filter((c) => c?.nombre).map((c) => ({ nombre: c.nombre! })),
+      art: r.art?.texto ?? null,
+      bloqueos: r.bloqueos?.length ?? 0, retiros: r.retiro_bloqueos?.length ?? 0,
+      sin_bloqueo_motivo: r.sin_bloqueo_motivo, controles: r.psgcc?.length ?? 0,
+      solicitado_at: r.solicitado_at, decidido_at: r.decidido_at, aprobador,
+    }
+  } catch { return null }
 }
 
 // ── [MIG588] Editar el informe completo desde la web ────────────────────────

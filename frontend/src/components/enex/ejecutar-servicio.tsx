@@ -102,8 +102,13 @@ function faltaDato(it: EnexPautaItem, st: Estado): boolean {
   if (!trabajado(st)) return false
   if (it.tipo_campo === 'medicion') return !st.valor
   if (it.tipo_campo === 'texto') return !st.obs?.trim()
-  return !st.resultado
+  if (!st.resultado) return true
+  // [03-12-2026] Un NO OK sin decir qué se encontró deja el hallazgo en blanco
+  // en el informe («Sin detalle registrado»): se exige la descripción.
+  return esHallazgo(st) && !st.obs?.trim()
 }
+
+const esHallazgo = (st: Estado): boolean => st.resultado === 'no_ok' || st.resultado === 'no'
 
 function hhmmss(seg: number): string {
   const h = Math.floor(seg / 3600), m = Math.floor((seg % 3600) / 60), s = seg % 60
@@ -476,8 +481,11 @@ export function EjecutarServicio({ progId }: { progId: string }) {
       return
     }
     if (conFirmaMandante && faltanDato.length > 0) {
-      toast.error(`${faltanDato.length} actividad(es) con evidencia pero sin marcar. ` +
-                  `La primera: ${faltanDato[0].descripcion.slice(0, 40)}…`)
+      const st0 = estado[faltanDato[0].id] ?? vacio()
+      toast.error(esHallazgo(st0) && !st0.obs?.trim()
+        ? `Describe qué encontraste en «${faltanDato[0].descripcion.slice(0, 40)}»: un NO OK sin detalle sale en blanco en el informe`
+        : `${faltanDato.length} actividad(es) con evidencia pero sin marcar. ` +
+          `La primera: ${faltanDato[0].descripcion.slice(0, 40)}…`)
       irAlItem(faltanDato[0])
       return
     }
@@ -645,7 +653,9 @@ export function EjecutarServicio({ progId }: { progId: string }) {
           <ClipboardList className="mt-0.5 h-4 w-4 flex-shrink-0" />
           <span className="flex-1">
             {soloPlan
-              ? <>Estás viendo las <b>{codigosPlan.length} actividades del plan de hoy</b> ({codigosPlan.join(', ')}).</>
+              ? <>Estás viendo las <b>{codigosPlan.length} actividades del plan de hoy</b> ({codigosPlan.join(', ')}).
+                  {' '}¿Revisaste o hiciste algo más (fugas, carretes, bombas…)? Toca «Ver toda la pauta» y márcalo:
+                  lo que no se marca no sale en el informe.</>
               : <>Viendo la pauta completa. El plan de hoy son {codigosPlan.length} actividades.</>}
           </span>
           <button onClick={() => setSoloPlan((v) => !v)}
@@ -821,6 +831,16 @@ export function EjecutarServicio({ progId }: { progId: string }) {
                       {it.tipo_campo === 'texto' && (
                         <input value={st.obs ?? ''} onChange={(e) => upd(it.id, { obs: e.target.value })} placeholder="Anotar…"
                                className="w-full rounded-lg border border-gray-200 px-3 py-2 text-sm" />
+                      )}
+                      {/* [03-12-2026] Observación por actividad: lo que se encontró
+                          va junto a su actividad en el informe, no perdido en la
+                          observación general. En un NO OK es obligatoria. */}
+                      {it.tipo_campo !== 'texto' && (st.resultado || st.valor || st.obs) && st.resultado !== 'na' && (
+                        <textarea value={st.obs ?? ''} rows={2}
+                                  onChange={(e) => upd(it.id, { obs: e.target.value })}
+                                  aria-label={`Observación de ${it.descripcion}`}
+                                  placeholder={esHallazgo(st) ? '¿Qué encontraste? Ej.: fuga en ducto de 15W40, unión del carrete 2 (obligatorio)' : 'Observación (opcional): qué se hizo o qué se vio'}
+                                  className={`mt-2 w-full rounded-lg border px-3 py-2 text-sm ${esHallazgo(st) && !st.obs?.trim() ? 'border-red-400 bg-red-50' : 'border-gray-200'}`} />
                       )}
 
                       {/* Antes y después: obligatorio en lo que se trabaja */}
