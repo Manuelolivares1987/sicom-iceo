@@ -78,7 +78,8 @@ describe('informe ENEX', () => {
       solicitado_at: '2026-12-03T13:23:30Z', decidido_at: '2026-12-03T13:31:08Z', aprobador: 'Aprobadora',
     }
     const buf = await renderToBuffer(
-      <OtMantenimiento reporte={{ ...reporte, observacion: 'Fuga en ducto 15W40' }} items={conRegistro} logoUrl={PX} seguridad={seguridad} />)
+      <OtMantenimiento reporte={{ ...reporte, observacion: 'Fuga en ducto 15W40', tecnico_nombre: 'Supervisor Terreno Calama ENEX' }}
+        items={conRegistro} logoUrl={PX} seguridad={seguridad} />)
     const texto = buf.toString('latin1')
     expect(buf.length).toBeGreaterThan(1000)
     // El anexo (página propia) existe aunque el único respaldo sea el registro general.

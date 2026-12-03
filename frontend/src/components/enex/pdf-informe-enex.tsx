@@ -358,7 +358,7 @@ export function CertificadoCalibracion({ reporte, items, logoUrl, reqs = [] }: D
           <View style={S.firmaCol}>
             {reporte.firma_tecnico_url ? <Image src={reporte.firma_tecnico_url} style={S.firmaImg} /> : <View style={{ height: 42 }} />}
             <View style={S.firmaLinea}>
-              <Text style={S.firmaNombre}>{reporte.tecnico_nombre ?? reporte.ejecutor ?? ''}</Text>
+              <Text style={S.firmaNombre}>{sinMandante(reporte.tecnico_nombre ?? reporte.ejecutor ?? '')}</Text>
               <Text style={S.firmaCargo}>Verificación realizada por{'\n'}Nombre / Cargo / Firma</Text>
             </View>
           </View>
@@ -416,6 +416,9 @@ function dictamenDe(noOk: number, observaciones: boolean, reqs: number): Dictame
     fondo: '#dcfce7', borde: '#15803d', color: '#166534',
   }
 }
+
+const sinMandante = (nombre: string): string =>
+  nombre.replace(/(ENEX|ESM)/gi, '').replace(/\s{2,}/g, ' ').replace(/[\s·\-–/]+$/, '').trim()
 
 const esMalo = (i: EnexReporteItem) => i.resultado === 'no_ok' || i.resultado === 'no' || i.dentro_tolerancia === false
 
@@ -483,7 +486,10 @@ export function OtMantenimiento({ reporte, items, logoUrl, reqs = [], seguridad 
 
   const ruts = txt(items, 'DS.RUT_TEC')
   const cuadrilla = seguridad?.cuadrilla.map((c) => c.nombre).join(' · ') ?? ''
-  const responsable = reporte.tecnico_nombre ?? reporte.ejecutor ?? ''
+  // [03-12-2026] El pie de firma de Pillado habla solo de Pillado: la cuenta
+  // genérica de terreno se llama «Supervisor Terreno Calama ENEX», y ese «ENEX»
+  // quedaba bajo la firma de nuestro técnico como si fuera del mandante.
+  const responsable = sinMandante(reporte.tecnico_nombre ?? reporte.ejecutor ?? '')
   const docId = `ENEX-${reporte.id.slice(0, 8).toUpperCase()}`
   const pauta = `${reporte.pauta?.codigo ?? ''} ${reporte.pauta?.nombre ?? ''}${reporte.pauta?.version ? ' · v' + reporte.pauta.version : ''}`.trim()
 
@@ -663,7 +669,7 @@ export function OtMantenimiento({ reporte, items, logoUrl, reqs = [], seguridad 
             {reporte.firma_tecnico_url ? <Image src={reporte.firma_tecnico_url} style={S.firmaImg} /> : <View style={{ height: 42 }} />}
             <View style={S.firmaLinea}>
               <Text style={S.firmaNombre}>{responsable}</Text>
-              <Text style={S.firmaCargo}>RESPONSABLE EN TERRENO · PILLADO</Text>
+              <Text style={S.firmaCargo}>RESPONSABLE EN TERRENO · PILLADO Y CÍA. LTDA.</Text>
               {reporte.fin_at ? <Text style={S.firmaCargo}>{fmtFecha(reporte.fin_at)} {fmtHora(reporte.fin_at)} hrs</Text> : null}
             </View>
           </View>
