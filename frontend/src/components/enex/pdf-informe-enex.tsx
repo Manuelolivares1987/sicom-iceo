@@ -12,7 +12,7 @@ import { Document, Page, Text, View, StyleSheet, Image, pdf } from '@react-pdf/r
 import { supabase } from '@/lib/supabase'
 import {
   getEjecucionReporte,
-  type EnexReporte, type EnexReporteItem, type EnexRequerimiento,
+  type EnexReporte, type EnexReporteItem, type EnexRequerimiento, type EnexReporteSeguridad,
 } from '@/lib/services/enex'
 
 const S = StyleSheet.create({
@@ -28,16 +28,16 @@ const S = StyleSheet.create({
   metaCell: { padding: 3, fontSize: 7 },
   sectionTitle: {
     backgroundColor: '#e5e7eb', fontWeight: 'bold', fontSize: 9,
-    padding: 3, borderWidth: 0.5, borderColor: '#111', textAlign: 'center', marginTop: 8,
+    padding: 3, borderWidth: 0.5, borderColor: '#111', textAlign: 'center', marginTop: 6,
   },
   row: { flexDirection: 'row', borderBottomWidth: 0.5, borderLeftWidth: 0.5, borderRightWidth: 0.5, borderColor: '#444' },
   cellLabel: { width: '38%', padding: 3, fontSize: 8, color: '#374151', borderRightWidth: 0.5, borderRightColor: '#444' },
   cellValue: { flex: 1, padding: 3, fontSize: 8, fontWeight: 'bold' },
   th: { padding: 3, fontSize: 8, fontWeight: 'bold', backgroundColor: '#f3f4f6', borderRightWidth: 0.5, borderRightColor: '#444', textAlign: 'center' },
   td: { padding: 3, fontSize: 8, borderRightWidth: 0.5, borderRightColor: '#444', textAlign: 'center' },
-  firmasRow: { flexDirection: 'row', marginTop: 24 },
+  firmasRow: { flexDirection: 'row', marginTop: 8 },
   firmaCol: { flex: 1, alignItems: 'center', marginHorizontal: 6 },
-  firmaImg: { height: 42, width: 120, objectFit: 'contain' },
+  firmaImg: { height: 38, width: 120, objectFit: 'contain' },
   firmaLinea: { borderTopWidth: 1, borderTopColor: '#111', width: '100%', marginTop: 2, paddingTop: 3, alignItems: 'center' },
   firmaNombre: { fontSize: 8, fontWeight: 'bold' },
   firmaCargo: { fontSize: 7, color: '#4b5563' },
@@ -52,7 +52,7 @@ const S = StyleSheet.create({
     flex: 1, borderWidth: 0.5, borderColor: '#444', padding: 4, marginRight: 3,
     alignItems: 'center', backgroundColor: '#f9fafb',
   },
-  kpiNum: { fontSize: 13, fontWeight: 'bold' },
+  kpiNum: { fontSize: 12, fontWeight: 'bold' },
   kpiLbl: { fontSize: 6.5, color: '#4b5563', textAlign: 'center', marginTop: 1 },
 
   // ── Anexo antes/después ──
@@ -71,7 +71,7 @@ const S = StyleSheet.create({
   adTagDespues: { backgroundColor: '#dcfce7', color: '#166534' },
   adFoto: { width: 74, height: 56, objectFit: 'cover', borderWidth: 0.5, borderColor: '#9ca3af' },
   adFotoCell: { width: 78, marginBottom: 3, alignItems: 'center' },
-  adFotoLbl: { fontSize: 5.5, color: '#6b7280', marginTop: 0.5 },
+  adFotoLbl: { fontSize: 6.5, color: '#6b7280', marginTop: 0.5 },
   adVacio: { fontSize: 7, color: '#9ca3af', fontStyle: 'italic', textAlign: 'center', paddingVertical: 10 },
   adObs: {
     fontSize: 7.5, color: '#374151', paddingHorizontal: 4, paddingVertical: 3,
@@ -137,6 +137,8 @@ type Datos = {
   reporte: EnexReporte; items: EnexReporteItem[]; logoUrl: string
   // [MIG287] Lo que se le pide al mandante y va impreso en lo que él firma.
   reqs?: EnexRequerimiento[]
+  // [03-12-2026] Inicio seguro del servicio: cuadrilla, ART, energías, visto bueno.
+  seguridad?: EnexReporteSeguridad | null
 }
 
 // ── Comentarios y requerimientos al mandante (MIG287) ───────────────────────
@@ -201,6 +203,9 @@ function FichaAntesDespues({ it, n }: { it: EnexReporteItem; n: number }) {
     ? `${it.valor_medicion} ${it.item?.unidad ?? ''}`
     : (ESTADO_TXT[it.resultado ?? ''] ?? 'SIN ESTADO')
   const malo = it.resultado === 'no_ok' || it.resultado === 'no' || it.dentro_tolerancia === false
+  // Fotos legibles: una sola ocupa la columna; dos a cuatro, de a dos; más, de a tres.
+  const mx = Math.max(antes.length, despues.length)
+  const tam = mx <= 1 ? { w: 258, h: 194 } : mx <= 4 ? { w: 126, h: 95 } : { w: 82, h: 62 }
 
   return (
     <View wrap={!cabeEntera}>
@@ -222,8 +227,8 @@ function FichaAntesDespues({ it, n }: { it: EnexReporteItem; n: number }) {
             ) : (
               <View style={S.fotosWrap}>
                 {fotos.map((u, k) => (
-                  <View key={k} style={S.adFotoCell}>
-                    <Image src={u} style={S.adFoto} />
+                  <View key={k} style={[S.adFotoCell, { width: tam.w + 4 }]}>
+                    <Image src={u} style={[S.adFoto, { width: tam.w, height: tam.h }]} />
                     <Text style={S.adFotoLbl}>{pre}{k + 1}</Text>
                   </View>
                 ))}
@@ -382,49 +387,122 @@ export function CertificadoCalibracion({ reporte, items, logoUrl, reqs = [] }: D
 }
 
 // ── OT MANTENIMIENTO INTERMEDIO (formato Kizeo del mandante) ────────────────
-export function OtMantenimiento({ reporte, items, logoUrl, reqs = [] }: Datos) {
+// [03-12-2026] Reescrita al estándar de un informe técnico de servicio: el
+// primer informe de Roberto (Lomas 1 - Rack 2) salió «pobre». Decía 9
+// actividades intervenidas cuando 8 eran N/A, tenía horas que no cuadraban con la
+// duración, ponía tres RUT en lugar de los nombres de la cuadrilla y escondía
+// las fugas que el técnico sí anotó al final de la página. Ahora el orden es el
+// que lee un supervisor:
+//   dictamen → identificación → resumen → seguridad → hallazgos →
+//   actividades → conclusión → firmas → anexo fotográfico.
+// Nada se inventa: todo sale de lo que se registró en terreno.
+
+type Dictamen = { titulo: string; detalle: string; fondo: string; borde: string; color: string }
+
+function dictamenDe(noOk: number, observaciones: boolean, reqs: number): Dictamen {
+  if (noOk > 0) return {
+    titulo: 'CON HALLAZGOS NO CONFORMES',
+    detalle: `${noOk} actividad${noOk !== 1 ? 'es' : ''} no conforme${noOk !== 1 ? 's' : ''}: requiere${noOk !== 1 ? 'n' : ''} acción correctiva (ver sección 4).`,
+    fondo: '#fee2e2', borde: '#b91c1c', color: '#991b1b',
+  }
+  if (observaciones || reqs > 0) return {
+    titulo: 'CONFORME CON OBSERVACIONES',
+    detalle: 'Las actividades intervenidas quedaron conformes. Hay observaciones del técnico o requerimientos al mandante (ver sección 4).',
+    fondo: '#fef3c7', borde: '#b45309', color: '#92400e',
+  }
+  return {
+    titulo: 'CONFORME',
+    detalle: 'Todas las actividades intervenidas quedaron conformes según la pauta aplicada.',
+    fondo: '#dcfce7', borde: '#15803d', color: '#166534',
+  }
+}
+
+const esMalo = (i: EnexReporteItem) => i.resultado === 'no_ok' || i.resultado === 'no' || i.dentro_tolerancia === false
+
+/** Intervenida = tiene resultado distinto de N/A, una medición o una anotación. */
+const intervenida = (i: EnexReporteItem) =>
+  (!!i.resultado && i.resultado !== 'na') || i.valor_medicion != null || !!i.observacion?.trim()
+
+function Seccion({ n, titulo, color }: { n: number; titulo: string; color?: string }) {
+  return <Text style={[S.sectionTitle, color ? { backgroundColor: color } : {}]}>{n}. {titulo}</Text>
+}
+
+export function OtMantenimiento({ reporte, items, logoUrl, reqs = [], seguridad = null }: Datos) {
   const inst = reporte.programacion?.instalacion
-  // Bloques de pauta (excluye datos de servicio y registro fotográfico)
+  // [03-12-2026] El bloque «9. Registro fotográfico» (FOT.*) guarda sus fotos en
+  // fotos_antes/fotos_despues, y como no es actividad de pauta el informe las
+  // botaba: Roberto sacó 20 fotos el 03-12 y el PDF mostró 3. Ahora van todas al
+  // registro fotográfico del servicio.
+  const fotos = [
+    ...items.filter((i) => i.foto_url).map((i) => i.foto_url!),
+    ...items.filter((i) => (i.item?.codigo ?? '').startsWith('FOT.'))
+      .flatMap((i) => [...(i.fotos_antes ?? []), ...(i.fotos_despues ?? [])]),
+    ...(reporte.evidencia_urls ?? []),
+  ]
+  const actividades = items.filter(esActividad)
+  // [MIG265] La ficha del anexo se numera una sola vez y la tabla la cita.
+  const conAntesDespues = actividades.filter((i) => nAntes(i) > 0 || nDespues(i) > 0)
+  const fichaDe = new Map(conAntesDespues.map((i, k) => [i.id, k + 1]))
+
+  // Lo intervenido va en la tabla; lo que no aplicó se lista en una línea. Una
+  // N/A con fotos se muestra igual: el mandante tiene que poder ver esa evidencia.
+  const enTabla = actividades.filter((i) => intervenida(i) || fichaDe.has(i.id))
+  const noAplicaron = actividades.filter((i) => !enTabla.includes(i))
   const bloques: { bloque: string; items: EnexReporteItem[] }[] = []
-  for (const it of items) {
-    if (!esActividad(it)) continue
+  for (const it of enTabla) {
     const b = it.item?.bloque ?? ''
     let g = bloques.find((x) => x.bloque === b)
     if (!g) { g = { bloque: b, items: [] }; bloques.push(g) }
     g.items.push(it)
   }
-  const fotos = [
-    ...items.filter((i) => i.foto_url).map((i) => i.foto_url!),
-    ...(reporte.evidencia_urls ?? []),
-  ]
-  // [MIG265] Evidencia del antes/después por actividad: es lo que el mandante
-  // pide para dar el trabajo por hecho. Antes no salía en el informe.
-  const conAntesDespues = items.filter((i) => esActividad(i) && (nAntes(i) > 0 || nDespues(i) > 0))
-  // La ficha del anexo se numera una sola vez y la tabla de la pauta la cita,
-  // para que el mandante salte de la actividad a su evidencia.
-  const fichaDe = new Map(conAntesDespues.map((i, k) => [i.id, k + 1]))
 
-  const actividades = items.filter(esActividad)
+  const intervenidas = actividades.filter(intervenida)
+  const noConformes = intervenidas.filter(esMalo)
   const cta = {
-    ejecutadas: actividades.length,
-    ok: actividades.filter((i) => i.resultado === 'ok' || i.resultado === 'si').length,
-    noOk: actividades.filter((i) => i.resultado === 'no_ok' || i.resultado === 'no' || i.dentro_tolerancia === false).length,
+    intervenidas: intervenidas.length,
+    ok: intervenidas.filter((i) => !esMalo(i)).length,
+    noOk: noConformes.length,
     na: actividades.filter((i) => i.resultado === 'na').length,
     antes: actividades.reduce((s, i) => s + nAntes(i), 0),
     despues: actividades.reduce((s, i) => s + nDespues(i), 0),
   }
-  const noConformes = actividades.filter(
-    (i) => i.resultado === 'no_ok' || i.resultado === 'no' || i.dentro_tolerancia === false)
+  const totalFotos = cta.antes + cta.despues + fotos.length
   // Trabajadas sin las dos caras de la evidencia: el mandante puede objetarlas.
-  const evidenciaIncompleta = actividades.filter(
-    (i) => i.resultado && i.resultado !== 'na' && (nAntes(i) === 0 || nDespues(i) === 0))
+  const evidenciaIncompleta = intervenidas.filter((i) => nAntes(i) === 0 || nDespues(i) === 0)
+  const pedidos = reqs.filter((r) => r.tipo === 'requerimiento')
+  const obsGeneral = reporte.observacion?.trim() ?? ''
+  const dict = dictamenDe(cta.noOk, !!obsGeneral, reqs.length)
 
-  const horaIni = txt(items, 'DS.HORA_INI') || fmtHora(reporte.inicio_at)
-  const horaFin = txt(items, 'DS.HORA_FIN') || fmtHora(reporte.fin_at)
+  // Horario: el declarado por el técnico y el que midió la app, los dos a la
+  // vista. Antes salía «09:00 a 11:00» con «50 min» al lado y no cuadraba.
+  const declIni = txt(items, 'DS.HORA_INI'), declFin = txt(items, 'DS.HORA_FIN')
+  const appIni = fmtHora(reporte.inicio_at), appFin = fmtHora(reporte.fin_at)
   const duracion = fmtDuracion(reporte.duracion_segundos)
+  const horario = declIni || declFin ? `${declIni || '—'} a ${declFin || '—'} hrs` : appIni ? `${appIni} a ${appFin || '—'} hrs` : ''
+  const registroApp = appIni ? `${appIni} a ${appFin || '—'} hrs${duracion ? ` · ${duracion} de trabajo registrado` : ''}` : duracion
+
+  const ruts = txt(items, 'DS.RUT_TEC')
+  const cuadrilla = seguridad?.cuadrilla.map((c) => c.nombre).join(' · ') ?? ''
+  const responsable = reporte.tecnico_nombre ?? reporte.ejecutor ?? ''
+  const docId = `ENEX-${reporte.id.slice(0, 8).toUpperCase()}`
+  const pauta = `${reporte.pauta?.codigo ?? ''} ${reporte.pauta?.nombre ?? ''}${reporte.pauta?.version ? ' · v' + reporte.pauta.version : ''}`.trim()
+
+  // Próximos pasos: solo lo que se desprende de lo registrado.
+  const pasos: string[] = []
+  if (cta.noOk > 0) pasos.push(`Programar la corrección de ${cta.noOk === 1 ? 'el hallazgo no conforme' : `los ${cta.noOk} hallazgos no conformes`} de la sección 4.`)
+  if (obsGeneral) pasos.push('Definir con el mandante la acción sobre las observaciones del técnico de la sección 4.')
+  if (pedidos.length > 0) pasos.push(`${pedidos.length} requerimiento(s) quedan a resolución de ESM / ENEX.`)
+  if (evidenciaIncompleta.length > 0) pasos.push(`${evidenciaIncompleta.length} actividad(es) intervenida(s) quedaron sin foto del antes o del después.`)
+  if (pasos.length === 0) pasos.push('Sin acciones pendientes: las actividades intervenidas quedaron conformes.')
+
+  const fila = (l: string, v: string, i: number) => (
+    <View key={l} style={[S.row, i === 0 ? { borderTopWidth: 0.5, borderTopColor: '#444' } : {}]}>
+      <Text style={S.cellLabel}>{l}</Text><Text style={S.cellValue}>{v || '—'}</Text>
+    </View>
+  )
 
   return (
-    <Document>
+    <Document title={`Informe ${docId} · ${inst?.nombre ?? ''}`} author="Pillado y Cía. Ltda." subject="OT Mantenimiento intermedio ENEX / ESM">
       <Page size="LETTER" style={S.page}>
         <View style={S.headerRow}>
           <View style={S.logoBox}>{logoUrl ? <Image src={logoUrl} style={S.logo} /> : <Text>PILLADO</Text>}</View>
@@ -434,92 +512,116 @@ export function OtMantenimiento({ reporte, items, logoUrl, reqs = [] }: Datos) {
           </View>
           <View style={S.metaBox}>
             <View style={S.metaRow}><Text style={[S.metaCell, { width: 45, fontWeight: 'bold' }]}>Fecha</Text><Text style={S.metaCell}>{fmtFecha(reporte.fecha_ejecucion)}</Text></View>
-            <View style={S.metaRow}><Text style={[S.metaCell, { width: 45, fontWeight: 'bold' }]}>N° OT</Text><Text style={S.metaCell}>{reporte.ot_numero ?? '—'}</Text></View>
+            <View style={S.metaRow}><Text style={[S.metaCell, { width: 45, fontWeight: 'bold' }]}>N° OT</Text><Text style={S.metaCell}>{reporte.ot_numero || 'No informada'}</Text></View>
+            <View style={S.metaRow}><Text style={[S.metaCell, { width: 45, fontWeight: 'bold' }]}>Doc.</Text><Text style={S.metaCell}>{docId}</Text></View>
           </View>
         </View>
 
-        <Text style={S.sectionTitle}>MANTENIMIENTO INTERMEDIO {inst?.faena?.nombre?.toUpperCase() ?? ''}</Text>
-        {[
-          ['DIVISIÓN', inst?.faena?.nombre ?? ''],
-          ['CLIENTE', 'ESM / ENEX'],
-          ['EDS / PETROLERA', `${inst?.nombre ?? ''}${inst?.patente ? ' · ' + inst.patente : ''}`],
-          ['FECHA', fmtFecha(reporte.fecha_ejecucion)],
-          ['HORA INICIO', horaIni],
-          ['HORA TÉRMINO', horaFin],
-          ['DURACIÓN EN TERRENO', duracion],
-          ['TÉCNICO(S) EJECUTOR(ES)', txt(items, 'DS.RUT_TEC') || reporte.tecnico_nombre || reporte.ejecutor || ''],
-          ['PAUTA APLICADA', `${reporte.pauta?.codigo ?? ''} ${reporte.pauta?.nombre ?? ''}${reporte.pauta?.version ? ' · v' + reporte.pauta.version : ''}`.trim()],
-          ['MOTIVO DEL LLAMADO', txt(items, 'DS.MOTIVO')],
-        ].map(([l, v], i) => (
-          <View key={i} style={[S.row, i === 0 ? { borderTopWidth: 0.5, borderTopColor: '#444' } : {}]}>
-            <Text style={S.cellLabel}>{l}</Text><Text style={S.cellValue}>{v || ' '}</Text>
+        {/* Dictamen: lo primero que lee el supervisor del mandante. */}
+        <View style={{ borderWidth: 1, borderColor: dict.borde, backgroundColor: dict.fondo, padding: 5, flexDirection: 'row', alignItems: 'center' }}>
+          <View style={{ width: 200 }}>
+            <Text style={{ fontSize: 6.5, color: dict.color }}>RESULTADO DEL SERVICIO</Text>
+            <Text style={{ fontSize: 10.5, fontWeight: 'bold', color: dict.color }}>{dict.titulo}</Text>
           </View>
-        ))}
+          <Text style={{ flex: 1, fontSize: 8, color: dict.color }}>{dict.detalle}</Text>
+        </View>
 
-        {/* Resumen de la intervención: lo que el supervisor del mandante mira
-            primero — cuánto se intervino y con cuánta evidencia se respalda. */}
-        <Text style={S.sectionTitle}>RESUMEN DE LA INTERVENCIÓN</Text>
+        <Seccion n={1} titulo={`IDENTIFICACIÓN DEL SERVICIO — ${inst?.faena?.nombre?.toUpperCase() ?? ''}`} />
+        {([
+          ['DIVISIÓN / CLIENTE', `${inst?.faena?.nombre ?? ''} · ESM / ENEX`],
+          ['INSTALACIÓN', `${inst?.nombre ?? ''}${inst?.patente ? ' · ' + inst.patente : ''}`],
+          ['FECHA Y HORARIO', `${fmtFecha(reporte.fecha_ejecucion)}${horario ? ` · ${horario}` : ''}`],
+          ['REGISTRO EN APP', registroApp],
+          ['MOTIVO / ALCANCE', txt(items, 'DS.MOTIVO')],
+          ['PAUTA APLICADA', pauta],
+          ...(cuadrilla || ruts ? [['CUADRILLA', [cuadrilla, ruts ? `RUT ${ruts}` : ''].filter(Boolean).join('\n')]] : []),
+          ['RESPONSABLE EN TERRENO', responsable],
+        ] as [string, string][]).map(([l, v], i) => fila(l, v, i))}
+
+        <Seccion n={2} titulo="RESUMEN DE LA INTERVENCIÓN" />
         <View style={S.kpiRow}>
           {[
-            { n: String(cta.ejecutadas), l: 'Actividades\nintervenidas', c: '#111827' },
+            { n: String(cta.intervenidas), l: 'Actividades\nintervenidas', c: '#111827' },
             { n: String(cta.ok), l: 'Conformes', c: '#166534' },
             { n: String(cta.noOk), l: 'No conformes', c: cta.noOk > 0 ? '#b91c1c' : '#111827' },
-            { n: String(cta.na), l: 'No aplica', c: '#6b7280' },
-            { n: String(cta.antes), l: 'Fotos ANTES', c: '#92400e' },
-            { n: String(cta.despues), l: 'Fotos DESPUÉS', c: '#166534' },
+            { n: String(cta.na), l: 'No aplicaron\nen esta visita', c: '#6b7280' },
+            { n: String(totalFotos), l: 'Fotos de\nevidencia', c: '#1d4ed8' },
+            { n: duracion || '—', l: 'Tiempo de trabajo\nregistrado', c: '#111827' },
           ].map((k, i) => (
             <View key={i} style={[S.kpiBox, i === 5 ? { marginRight: 0 } : {}]}>
-              <Text style={[S.kpiNum, { color: k.c }]}>{k.n}</Text>
+              <Text style={[S.kpiNum, { color: k.c, fontSize: k.n.length > 6 ? 10 : 13 }]}>{k.n}</Text>
               <Text style={S.kpiLbl}>{k.l}</Text>
             </View>
           ))}
         </View>
-        <Text style={S.nota}>
-          Cada actividad intervenida se respalda con su ficha de antes y después en el anexo fotográfico
-          {conAntesDespues.length > 0 ? ` (fichas N° 1 a ${conAntesDespues.length})` : ''}.
-        </Text>
 
-        {/* Hallazgos: si algo quedó no conforme, va arriba y no enterrado en la
-            tabla — es lo que dispara la siguiente OT. */}
+        {seguridad && (<>
+          <Seccion n={3} titulo="SEGURIDAD — INICIO SEGURO" />
+          {([
+            ['TAREA Y ANÁLISIS DE RIESGO', [seguridad.tarea, seguridad.art ? `ART: ${seguridad.art}` : ''].filter(Boolean).join('\n')],
+            ['CONTROL DE ENERGÍAS Y EDC', (seguridad.bloqueos > 0
+              ? `${seguridad.bloqueos} bloqueo(s) con foto · ${seguridad.retiros > 0 ? `retiro registrado (${seguridad.retiros})` : 'retiro sin registro'}`
+              : `Sin bloqueo: ${seguridad.sin_bloqueo_motivo ?? 'sin motivo registrado'}`) +
+              (seguridad.controles > 0 ? ` · ${seguridad.controles} controles EDC combustibles revisados` : '')],
+            ['VISTO BUENO', seguridad.estado === 'aprobado'
+              ? `Aprobado${seguridad.aprobador ? ` por ${seguridad.aprobador}` : ''}${seguridad.decidido_at ? ` el ${fmtFecha(seguridad.decidido_at)} a las ${fmtHora(seguridad.decidido_at)} hrs` : ''}`
+              : seguridad.estado === 'omitido' ? 'Inicio seguro opcional en esta faena: no se solicitó' : seguridad.estado],
+          ] as [string, string][]).map(([l, v], i) => fila(l, v, i))}
+        </>)}
+
+        {/* Hallazgos: si algo quedó no conforme u observado, va arriba y no
+            enterrado al final — es lo que dispara la siguiente OT. */}
+        <Seccion n={4} titulo="HALLAZGOS Y OBSERVACIONES" color={cta.noOk > 0 ? '#fee2e2' : obsGeneral ? '#fef3c7' : undefined} />
         {noConformes.length > 0 && (<>
-          <Text style={[S.sectionTitle, { backgroundColor: '#fee2e2' }]}>HALLAZGOS NO CONFORMES ({noConformes.length})</Text>
+          <View style={[S.row, { borderTopWidth: 0.5, borderTopColor: '#444' }]}>
+            <Text style={[S.th, col(6)]}>N°</Text>
+            <Text style={[S.th, col(36), { textAlign: 'left' }]}>ACTIVIDAD</Text>
+            <Text style={[S.th, col(44), { textAlign: 'left' }]}>HALLAZGO REGISTRADO EN TERRENO</Text>
+            <Text style={[S.th, col(14), { borderRightWidth: 0 }]}>EVIDENCIA</Text>
+          </View>
           {noConformes.map((i, k) => (
-            <View key={`nc-${i.id}`} style={[S.row, k === 0 ? { borderTopWidth: 0.5, borderTopColor: '#444' } : {}]}>
-              <Text style={[S.cellLabel, col(46)]}>{i.item?.codigo ? `${i.item.codigo} · ` : ''}{i.item?.descripcion}</Text>
-              <Text style={[S.cellValue, col(40), { fontWeight: 'normal', fontSize: 7.5, color: '#b91c1c', borderRightWidth: 0.5, borderRightColor: '#444' }]}>
+            <View key={`nc-${i.id}`} style={S.row} wrap={false}>
+              <Text style={[S.td, col(6)]}>H{k + 1}</Text>
+              <Text style={[S.cellLabel, col(36)]}>{i.item?.codigo ? `${i.item.codigo} · ` : ''}{i.item?.descripcion}</Text>
+              <Text style={[S.cellValue, col(44), { fontWeight: 'normal', fontSize: 7.5, color: '#b91c1c', borderRightWidth: 0.5, borderRightColor: '#444' }]}>
+                {i.item?.tipo_campo === 'medicion' && i.valor_medicion != null ? `Medición ${i.valor_medicion} ${i.item?.unidad ?? ''} fuera de tolerancia. ` : ''}
                 {i.observacion ?? 'Sin detalle registrado en terreno'}
               </Text>
-              <Text style={[S.cellValue, col(14), { textAlign: 'center', fontSize: 7, fontWeight: 'normal' }]}>
-                {fichaDe.get(i.id) ? `Ficha ${fichaDe.get(i.id)}` : '—'}
-              </Text>
+              <Text style={[S.td, col(14), { borderRightWidth: 0, fontSize: 7 }]}>{fichaDe.get(i.id) ? `Ficha ${fichaDe.get(i.id)}` : '—'}</Text>
             </View>
           ))}
         </>)}
+        {obsGeneral ? (<>
+          <Text style={[S.nota, { fontStyle: 'normal', fontWeight: 'bold', color: '#374151', marginTop: 4 }]}>Observaciones del técnico:</Text>
+          <Text style={S.obsBox}>{obsGeneral}</Text>
+        </>) : null}
+        {noConformes.length === 0 && !obsGeneral && (
+          <Text style={S.obsBox}>Sin hallazgos ni observaciones registradas en terreno.</Text>
+        )}
 
-        {/* [MIG287] Va en la página 1, junto a los hallazgos: es lo que el
-            mandante tiene que resolver y no puede quedar al final del anexo. */}
+        {/* [MIG287] Junto a los hallazgos: es lo que el mandante tiene que resolver. */}
         <BloqueRequerimientos reqs={reqs} />
 
-        <Text style={S.sectionTitle}>PAUTA DE REVISIÓN DE MANTENIMIENTO</Text>
+        <Seccion n={5} titulo="ACTIVIDADES EJECUTADAS SEGÚN PAUTA" />
         {bloques.map((g) => (
-          <View key={g.bloque} wrap={false}>
+          <View key={g.bloque} wrap={g.items.length > 18}>
             <Text style={[S.sectionTitle, { backgroundColor: '#f3f4f6', marginTop: 4 }]}>{g.bloque.replace(/^\d+\.\s*/, '').toUpperCase()}</Text>
             {/* Columnas por flexGrow, no por %: los bordes hacían que la última
                 celda terminara impresa encima de la del estado. */}
             <View style={[S.row, { borderTopWidth: 0.5, borderTopColor: '#444' }]}>
               <Text style={[S.th, col(46), { textAlign: 'left' }]}>ACTIVIDAD</Text>
-              <Text style={[S.th, col(13)]}>ESTADO</Text>
+              <Text style={[S.th, col(13)]}>RESULTADO</Text>
               <Text style={[S.th, col(25)]}>OBSERVACIÓN</Text>
               <Text style={[S.th, col(16), { borderRightWidth: 0 }]}>EVIDENCIA</Text>
             </View>
             {g.items.map((i, k) => {
               const a = nAntes(i), d = nDespues(i), ficha = fichaDe.get(i.id)
               return (
-                <View key={k} style={S.row}>
+                <View key={k} style={S.row} wrap={false}>
                   <Text style={[S.cellLabel, col(46)]}>
                     {i.item?.codigo ? `${i.item.codigo}  ` : ''}{i.item?.descripcion}
                   </Text>
-                  <Text style={[S.cellValue, col(13), { textAlign: 'center', borderRightWidth: 0.5, borderRightColor: '#444', color: i.resultado === 'no_ok' || i.resultado === 'no' ? '#b91c1c' : '#111' }]}>
+                  <Text style={[S.cellValue, col(13), { textAlign: 'center', borderRightWidth: 0.5, borderRightColor: '#444', color: esMalo(i) ? '#b91c1c' : '#111' }]}>
                     {i.item?.tipo_campo === 'medicion'
                       ? (i.valor_medicion != null ? `${i.valor_medicion} ${i.item?.unidad ?? ''}` : '—')
                       : (RES_LABEL[i.resultado ?? ''] ?? '—')}
@@ -528,49 +630,55 @@ export function OtMantenimiento({ reporte, items, logoUrl, reqs = [] }: Datos) {
                     {i.observacion ?? '—'}
                   </Text>
                   <Text style={[S.cellValue, col(16), { textAlign: 'center', fontSize: 6.5, fontWeight: 'normal', color: a > 0 && d > 0 ? '#166534' : a + d > 0 ? '#92400e' : '#9ca3af' }]}>
-                    {a + d === 0 ? 'sin fotos' : `A:${a} / D:${d}${ficha ? `\nFicha ${ficha}` : ''}`}
+                    {a + d === 0 ? 'sin fotos' : `Antes ${a} · Después ${d}${ficha ? `\nFicha ${ficha}` : ''}`}
                   </Text>
                 </View>
               )
             })}
           </View>
         ))}
+        {bloques.length === 0 && <Text style={S.obsBox}>No se registraron actividades de la pauta.</Text>}
+        {noAplicaron.length > 0 && (
+          <Text style={[S.nota, { fontStyle: 'normal' }]}>
+            No aplicaron en esta visita ({noAplicaron.length}):{' '}
+            {noAplicaron.map((i) => `${i.item?.codigo ?? ''} ${i.item?.descripcion ?? ''}`.trim()).join(' · ')}.
+          </Text>
+        )}
 
-        {reporte.observacion && (<>
-          <Text style={S.sectionTitle}>OBSERVACIÓN GENERAL DEL SERVICIO</Text>
-          <Text style={S.obsBox}>{reporte.observacion}</Text>
-        </>)}
+        {fotos.length > 0 && (
+          <Text style={[S.nota, { fontStyle: 'normal' }]}>
+            Registro fotográfico del servicio: {fotos.length} foto{fotos.length !== 1 ? 's' : ''} en el anexo (F1 a F{fotos.length}).
+          </Text>
+        )}
 
-        {fotos.length > 0 && (<>
-          <Text style={S.sectionTitle}>REGISTRO FOTOGRÁFICO COMPLEMENTARIO</Text>
-          <View style={S.fotosWrap}>
-            {fotos.map((u, i) => <Image key={i} src={u} style={S.foto} />)}
+        <View wrap={false}>
+          <Seccion n={6} titulo="CONCLUSIÓN Y PRÓXIMOS PASOS" />
+          <View style={[S.obsBox, { minHeight: 0 }]}>
+            {pasos.map((p, k) => <Text key={k} style={{ fontSize: 8, marginBottom: 1.5 }}>• {p}</Text>)}
           </View>
-        </>)}
+        </View>
 
         <View style={S.firmasRow} wrap={false}>
           <View style={S.firmaCol}>
             {reporte.firma_tecnico_url ? <Image src={reporte.firma_tecnico_url} style={S.firmaImg} /> : <View style={{ height: 42 }} />}
             <View style={S.firmaLinea}>
-              <Text style={S.firmaNombre}>{reporte.tecnico_nombre ?? reporte.ejecutor ?? ''}</Text>
-              {txt(items, 'DS.RUT_TEC') ? <Text style={S.firmaCargo}>RUT: {txt(items, 'DS.RUT_TEC')}</Text> : null}
-              <Text style={S.firmaCargo}>TÉCNICO EJECUTOR</Text>
+              <Text style={S.firmaNombre}>{responsable}</Text>
+              <Text style={S.firmaCargo}>RESPONSABLE EN TERRENO · PILLADO</Text>
+              {reporte.fin_at ? <Text style={S.firmaCargo}>{fmtFecha(reporte.fin_at)} {fmtHora(reporte.fin_at)} hrs</Text> : null}
             </View>
           </View>
           <View style={S.firmaCol}>
             {reporte.firma_mandante_url ? <Image src={reporte.firma_mandante_url} style={S.firmaImg} /> : <View style={{ height: 42 }} />}
             <View style={S.firmaLinea}>
               <Text style={S.firmaNombre}>{reporte.firmante_mandante_nombre ?? ''}</Text>
-              <Text style={S.firmaCargo}>
-                REVISADO POR (ESM / ENEX)
-                {reporte.firmante_mandante_at ? `\n${fmtFecha(reporte.firmante_mandante_at)} ${fmtHora(reporte.firmante_mandante_at)}` : ''}
-              </Text>
+              <Text style={S.firmaCargo}>REVISADO Y RECIBIDO POR (ESM / ENEX)</Text>
+              {reporte.firmante_mandante_at ? <Text style={S.firmaCargo}>{fmtFecha(reporte.firmante_mandante_at)} {fmtHora(reporte.firmante_mandante_at)} hrs</Text> : null}
             </View>
           </View>
         </View>
 
         <Text style={S.footer} fixed render={({ pageNumber, totalPages }) => (
-          `SICOM-ICEO · Pillado y Cía. Ltda. · Contrato ENEX/ESM VA_24_068 · ` +
+          `${docId} · SICOM-ICEO · Pillado y Cía. Ltda. · Contrato ENEX/ESM VA_24_068 · ` +
           `${inst?.nombre ?? ''} · ${fmtFecha(reporte.fecha_ejecucion)} · Página ${pageNumber} de ${totalPages}`
         )} />
       </Page>
@@ -578,15 +686,15 @@ export function OtMantenimiento({ reporte, items, logoUrl, reqs = [] }: Datos) {
       {/* [MIG265] Antes y después de cada actividad: la evidencia que respalda
           el trabajo ante el mandante. Va en páginas propias — como anexo, y
           porque intercalarlo con el cuerpo dejaba fichas impresas en blanco. */}
-      {conAntesDespues.length > 0 && (
+      {(conAntesDespues.length > 0 || fotos.length > 0) && (
         <Page size="LETTER" style={S.page}>
-          <Text style={[S.sectionTitle, { marginTop: 0 }]}>ANEXO FOTOGRÁFICO — ANTES Y DESPUÉS POR ACTIVIDAD</Text>
-          <Text style={S.nota}>
+          <Text style={[S.sectionTitle, { marginTop: 0 }]}>ANEXO FOTOGRÁFICO{conAntesDespues.length > 0 ? ' — ANTES Y DESPUÉS POR ACTIVIDAD' : ''}</Text>
+          {conAntesDespues.length > 0 && <Text style={S.nota}>
             {inst?.nombre ?? ''} · {fmtFecha(reporte.fecha_ejecucion)} ·
             {' '}{conAntesDespues.length} actividad{conAntesDespues.length !== 1 ? 'es' : ''} con evidencia ·
             {' '}{cta.antes} foto(s) del antes y {cta.despues} del después, en el orden en que las capturó el
-            técnico en terreno.
-          </Text>
+            técnico en terreno. Las fotos se citan como «Ficha N, foto A1 / D1».
+          </Text>}
           {conAntesDespues.map((i, k) => <FichaAntesDespues key={`ad-${i.id}`} it={i} n={k + 1} />)}
           {evidenciaIncompleta.length > 0 && (
             <Text style={[S.nota, { marginTop: 6 }]}>
@@ -594,8 +702,19 @@ export function OtMantenimiento({ reporte, items, logoUrl, reqs = [] }: Datos) {
               caras de la evidencia (antes o después).
             </Text>
           )}
+          {fotos.length > 0 && (<>
+            <Text style={S.sectionTitle}>REGISTRO FOTOGRÁFICO DEL SERVICIO ({fotos.length})</Text>
+            <View style={S.fotosWrap}>
+              {fotos.map((u, i) => (
+                <View key={i} style={{ width: 182, alignItems: 'center', marginBottom: 4 }} wrap={false}>
+                  <Image src={u} style={{ width: 176, height: 132, objectFit: 'cover', borderWidth: 0.5, borderColor: '#9ca3af' }} />
+                  <Text style={S.adFotoLbl}>F{i + 1}</Text>
+                </View>
+              ))}
+            </View>
+          </>)}
           <Text style={S.footer} fixed render={({ pageNumber, totalPages }) => (
-            `SICOM-ICEO · Pillado y Cía. Ltda. · Anexo fotográfico · ` +
+            `${docId} · Anexo fotográfico · ` +
             `${inst?.nombre ?? ''} · ${fmtFecha(reporte.fecha_ejecucion)} · Página ${pageNumber} de ${totalPages}`
           )} />
         </Page>
@@ -712,7 +831,7 @@ export async function generarYGuardarInformeEnex(
   ejecucionId: string,
   onAvance?: (hechas: number, total: number) => void,
 ): Promise<string> {
-  const { reporte, items, requerimientos } = await getEjecucionReporte(ejecucionId)
+  const { reporte, items, requerimientos, seguridad } = await getEjecucionReporte(ejecucionId)
   if (!reporte) throw new Error('Ejecución no encontrada')
 
   // Pre-cargar imágenes como data URLs (logo, firmas, fotos de ítems, evidencias)
@@ -754,7 +873,7 @@ export async function generarYGuardarInformeEnex(
   const esCalibracion = reporte.programacion?.tipo_servicio === 'calibracion'
   const doc = esCalibracion
     ? <CertificadoCalibracion reporte={reporte} items={items} logoUrl={logoUrl ?? ''} reqs={requerimientos} />
-    : <OtMantenimiento reporte={reporte} items={items} logoUrl={logoUrl ?? ''} reqs={requerimientos} />
+    : <OtMantenimiento reporte={reporte} items={items} logoUrl={logoUrl ?? ''} reqs={requerimientos} seguridad={seguridad} />
   // Timeout de seguridad: si react-pdf se cuelga, avisar en vez de esperar eterno.
   // Un anexo de decenas de fotos toma su tiempo, de ahí el margen amplio.
   const blob = await Promise.race([

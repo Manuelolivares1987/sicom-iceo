@@ -64,6 +64,27 @@ describe('informe ENEX', () => {
     expect(buf.length).toBeGreaterThan(1000)
   }, 30_000)
 
+  // [03-12-2026] Las fotos del bloque «Registro fotográfico» (FOT.*) se perdían:
+  // Roberto sacó 20 y el PDF mostró 3. Ahora van al anexo, numeradas F1..Fn.
+  it('incluye las fotos del registro fotográfico y la sección de seguridad', async () => {
+    const conRegistro = [...items, item({
+      codigo: 'FOT.1', descripcion: 'Foto de trabajos 1', resultado: 'ok',
+      fotos_antes: Array(16).fill(PX), fotos_despues: [PX],
+      item: { bloque: '9. Registro fotográfico' } as EnexReporteItem['item'],
+    })]
+    const seguridad = {
+      estado: 'aprobado', tarea: 'Inspección', cuadrilla: [{ nombre: 'Persona Uno' }], art: 'Ingreso al área',
+      bloqueos: 0, retiros: 0, sin_bloqueo_motivo: 'Sin energías', controles: 5,
+      solicitado_at: '2026-12-03T13:23:30Z', decidido_at: '2026-12-03T13:31:08Z', aprobador: 'Aprobadora',
+    }
+    const buf = await renderToBuffer(
+      <OtMantenimiento reporte={{ ...reporte, observacion: 'Fuga en ducto 15W40' }} items={conRegistro} logoUrl={PX} seguridad={seguridad} />)
+    const texto = buf.toString('latin1')
+    expect(buf.length).toBeGreaterThan(1000)
+    // El anexo (página propia) existe aunque el único respaldo sea el registro general.
+    expect((texto.match(/\/Type \/Page\b/g) ?? []).length).toBeGreaterThanOrEqual(2)
+  }, 30_000)
+
   it('arma el certificado de calibración', async () => {
     const cal = { ...reporte, programacion: { ...reporte.programacion!, tipo_servicio: 'calibracion' } }
     const buf = await renderToBuffer(
