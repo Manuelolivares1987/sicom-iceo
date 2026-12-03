@@ -4,7 +4,7 @@
 import { describe, it, expect, vi } from 'vitest'
 import { renderToBuffer } from '@react-pdf/renderer'
 import type { EnexReporte, EnexReporteItem } from '@/lib/services/enex'
-import { OtMantenimiento, CertificadoCalibracion } from '@/components/enex/pdf-informe-enex'
+import { OtMantenimiento, CertificadoCalibracion, sinMandante } from '@/components/enex/pdf-informe-enex'
 
 vi.mock('@/lib/supabase', () => ({ supabase: {} }))
 
@@ -85,6 +85,14 @@ describe('informe ENEX', () => {
     // El anexo (página propia) existe aunque el único respaldo sea el registro general.
     expect((texto.match(/\/Type \/Page\b/g) ?? []).length).toBeGreaterThanOrEqual(2)
   }, 30_000)
+
+  // [03-12-2026] Bajo la firma de Pillado no va el nombre del mandante.
+  it('saca ENEX / ESM del nombre bajo la firma de Pillado', () => {
+    expect(sinMandante('Supervisor Terreno Calama ENEX')).toBe('Supervisor Terreno Calama')
+    expect(sinMandante('Técnico ESM / ENEX')).toBe('Técnico')
+    expect(sinMandante('Roberto Cáceres García')).toBe('Roberto Cáceres García')
+    expect(sinMandante('Enexa Pérez')).toBe('Enexa Pérez')
+  })
 
   it('arma el certificado de calibración', async () => {
     const cal = { ...reporte, programacion: { ...reporte.programacion!, tipo_servicio: 'calibracion' } }

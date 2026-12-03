@@ -417,8 +417,8 @@ function dictamenDe(noOk: number, observaciones: boolean, reqs: number): Dictame
   }
 }
 
-const sinMandante = (nombre: string): string =>
-  nombre.replace(/(ENEX|ESM)/gi, '').replace(/\s{2,}/g, ' ').replace(/[\s·\-–/]+$/, '').trim()
+export const sinMandante = (nombre: string): string =>
+  nombre.replace(/\b(ENEX|ESM)\b/gi, '').replace(/\s{2,}/g, ' ').replace(/[\s·\-–/]+$/, '').trim()
 
 const esMalo = (i: EnexReporteItem) => i.resultado === 'no_ok' || i.resultado === 'no' || i.dentro_tolerancia === false
 
