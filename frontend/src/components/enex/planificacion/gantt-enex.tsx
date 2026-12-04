@@ -8,7 +8,7 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { ChevronDown, ChevronRight, Loader2, Trash2, CalendarClock, Truck, Redo2, MapPin, Replace } from 'lucide-react'
+import { ChevronDown, ChevronRight, Loader2, Trash2, CalendarClock, Truck, Redo2, MapPin, Replace, PaintRoller } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Modal, ModalFooter } from '@/components/ui/modal'
@@ -19,7 +19,7 @@ import {
   programarLote, moverProgramacion, desprogramar, getReprogramaciones, TIPO_INSTALACION_LABEL,
   getFaenasConLugares, getLugarItems, getActividadesTrimestre, setActividadesTrimestre,
   type EnexFaena, type EnexInstalacion, type EnexPanelRow, type TipoServicio,
-  type EnexLugarItem, type EnexActividadTrimestre, CAMBIO_DESTINO_TXT,
+  type EnexLugarItem, type EnexActividadTrimestre, CAMBIO_DESTINO_TXT, labelServicio,
 } from '@/lib/services/enex'
 import {
   codigoCelda, estadoProg, sumarDias, fechaDeIso, FERIADOS_CL, type EstadoProg, type Ventana,
@@ -71,9 +71,11 @@ export function trimestreDe(iso: string): string {
   return `${iso.slice(0, 4)}-${String(Math.floor((m - 1) / 3) * 3 + 1).padStart(2, '0')}-01`
 }
 
-export function GanttEnex({ rows, faenas, instalaciones, ventana, hoy, puedeEditar, onCambio }: {
+export function GanttEnex({ rows, faenas, instalaciones, ventana, hoy, puedeEditar, onCambio, onEditarObraCivil }: {
   rows: EnexPanelRow[]; faenas: EnexFaena[]; instalaciones: EnexInstalacion[]
   ventana: Ventana; hoy: string; puedeEditar: boolean; onCambio: () => void
+  /** [MIG742] Clic en el nombre de un trabajo de obra civil: editar lugar y m². */
+  onEditarObraCivil?: (inst: EnexInstalacion) => void
 }) {
   const toast = useToast()
   const [abiertos, setAbiertos] = useState<Record<string, boolean>>({})
@@ -325,6 +327,15 @@ export function GanttEnex({ rows, faenas, instalaciones, ventana, hoy, puedeEdit
                         {abiertos[fila.key] ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />}
                         <Truck className="h-3.5 w-3.5 text-gray-500" /> Calibración camiones ({fila.camiones.filter((c) => !c.es_comodin).length})
                       </button>
+                    ) : fila.inst.tipo === 'obra_civil' ? (
+                      <button className="flex w-full min-w-0 items-center gap-1 text-left disabled:cursor-default"
+                              disabled={!puedeEditar || !onEditarObraCivil} onClick={() => onEditarObraCivil?.(fila.inst)}
+                              title={`${fila.inst.nombre}${fila.inst.superficie_m2 ? ` · ${fila.inst.superficie_m2} m²` : ''}${fila.inst.ubicacion ? ` · ${fila.inst.ubicacion}` : ''} — obra civil, fuera del KPI del contrato${puedeEditar ? ' (clic para editar)' : ''}`}>
+                        <PaintRoller className="h-3.5 w-3.5 shrink-0 text-amber-600" />
+                        <span className="truncate font-medium text-gray-800">{fila.inst.nombre}</span>
+                        {fila.inst.superficie_m2 ? <span className="shrink-0 text-[10px] text-gray-500">{fila.inst.superficie_m2} m²</span> : null}
+                        <span className="shrink-0 rounded bg-amber-100 px-1 text-[9px] font-semibold text-amber-800">OOCC</span>
+                      </button>
                     ) : (
                       <div className="truncate" title={fila.inst.nombre}>
                         <span className={`font-medium ${fila.inst.es_comodin ? 'italic text-blue-700' : 'text-gray-800'}`}>
@@ -444,12 +455,11 @@ const ESTADO_TXT: Record<EstadoProg, string> = {
   programada: 'programado', hoy: 'toca hoy', cumplida: 'cumplido', sin_firma: 'hecho, falta firma', atrasada: 'ATRASADO', no_realizada: 'no realizado',
   justificada: 'justificado por ADC (fuera del KPI)',
 }
-const SERV_TXT: Record<TipoServicio, string> = { mantencion: 'Mantención', calibracion: 'Calibración' }
 
 function tooltipCelda(rs: EnexPanelRow[], hoy: string, inst: Map<string, EnexInstalacion>): string {
   return rs.map((r) => {
     const nom = r.instalacion_tipo === 'camion' ? (r.patente ?? r.instalacion) : (inst.get(r.instalacion_id)?.nombre ?? r.instalacion)
-    return `${nom} · ${SERV_TXT[r.tipo_servicio]} · ${ESTADO_TXT[estadoProg(r, hoy)]}`
+    return `${nom} · ${labelServicio(r.tipo_servicio)} · ${ESTADO_TXT[estadoProg(r, hoy)]}`
   }).join('\n')
 }
 
@@ -460,6 +470,7 @@ function ProgramarModal({ fila, fecha, rows, onClose, onDone }: {
   const toast = useToast()
   const [busy, setBusy] = useState(false)
   const esCamiones = fila.tipo === 'camiones' || fila.inst.tipo === 'camion'
+  const esObra = fila.tipo === 'inst' && fila.inst.tipo === 'obra_civil'
   const [servicio, setServicio] = useState<'CMP' | 'C' | 'MP'>(esCamiones ? 'C' : 'CMP')
   const camiones = fila.tipo === 'camiones' ? fila.camiones.filter((c) => !c.es_comodin) : []
   // [MIG651] La patente no se sabe al planificar: «N camiones» van al camión
@@ -483,6 +494,8 @@ function ProgramarModal({ fila, fecha, rows, onClose, onDone }: {
       for (const id of elegidos) items.push({ instalacion_id: id, tipo_servicio: 'calibracion', fecha, observacion: obs || null })
     } else if (fila.inst.es_comodin) {
       if (porAsignar < 1) { toast.error('Indica cuántos camiones'); return }
+    } else if (esObra) {
+      items.push({ instalacion_id: fila.inst.id, tipo_servicio: 'obra_civil', fecha, observacion: obs || null })
     } else {
       const servs: TipoServicio[] = servicio === 'CMP' ? ['mantencion', 'calibracion'] : servicio === 'C' ? ['calibracion'] : ['mantencion']
       for (const s of servs) items.push({ instalacion_id: fila.inst.id, tipo_servicio: s, fecha, observacion: obs || null })
@@ -524,7 +537,15 @@ function ProgramarModal({ fila, fecha, rows, onClose, onDone }: {
             ))}
             {camiones.length === 0 && <p className="text-xs text-gray-400">La faena no tiene camiones cargados.</p>}
           </div>
-        ) : fila.inst.es_comodin ? null : esCamiones ? (
+        ) : fila.inst.es_comodin ? null : esObra ? (
+          <div className="rounded-lg border border-amber-200 bg-amber-50/70 p-2.5 text-sm text-amber-900">
+            <p className="flex items-center gap-1.5 font-semibold"><PaintRoller className="h-4 w-4" /> OC · Obra civil{fila.inst.superficie_m2 ? ` · ${fila.inst.superficie_m2} m²` : ''}</p>
+            <p className="mt-1 text-[11px]">
+              Un día de trabajo. El mantenedor lo ve en su teléfono ese día con la pauta de pintado epóxico
+              (m² y litros del día, fotos antes/después por etapa, firma de ESM). No cuenta en el KPI del contrato.
+            </p>
+          </div>
+        ) : esCamiones ? (
           <p className="text-sm">Calibración del camión <b>{fila.inst.patente ?? fila.inst.nombre}</b>.</p>
         ) : (
           <div className="grid grid-cols-3 gap-2">
@@ -537,7 +558,7 @@ function ProgramarModal({ fila, fecha, rows, onClose, onDone }: {
             ))}
           </div>
         )}
-        {fila.tipo === 'inst' && !esCamiones && (fila.inst.frecuencia_mantencion || fila.inst.frecuencia_calibracion) && (
+        {fila.tipo === 'inst' && !esCamiones && !esObra && (fila.inst.frecuencia_mantencion || fila.inst.frecuencia_calibracion) && (
           <div className="rounded-lg border border-indigo-200 bg-indigo-50/60 px-3 py-2 text-xs text-indigo-800">
             <b>Frecuencia según contrato:</b> {fila.inst.frecuencia_mantencion && `Mant. ${fila.inst.frecuencia_mantencion}`}
             {fila.inst.frecuencia_mantencion && fila.inst.frecuencia_calibracion && ' · '}
@@ -608,7 +629,7 @@ function DetalleModal({ fila, fecha, rows, hoy, puedeEditar, reprogDe, todas, in
               <div className="flex flex-wrap items-center gap-2 text-sm">
                 <span className="font-medium">{r.es_comodin ? 'Camión por asignar' : r.instalacion_tipo === 'camion' ? (r.patente ?? r.instalacion) : r.instalacion}</span>
                 {r.origen === 'terreno' && <span className="rounded bg-orange-100 px-1.5 text-[10px] font-semibold text-orange-800">fuera de plan (terreno)</span>}
-                <span className="text-gray-500">· {SERV_TXT[r.tipo_servicio]}</span>
+                <span className="text-gray-500">· {labelServicio(r.tipo_servicio)}</span>
                 <span className={`rounded px-1.5 text-[10px] font-semibold ${ESTILO[e]}`}>{ESTADO_TXT[e]}</span>
                 {reprogDe.has(r.programacion_id) && <span className="rounded bg-orange-500 px-1.5 text-[10px] font-semibold text-white">RP · original {reprogDe.get(r.programacion_id) || 's/f'}</span>}
               </div>
@@ -624,11 +645,13 @@ function DetalleModal({ fila, fecha, rows, hoy, puedeEditar, reprogDe, todas, in
                   <Button size="sm" variant="outline" disabled={busy !== null} onClick={() => mover(r)}>
                     {busy === r.programacion_id ? <Loader2 className="mr-1 h-3.5 w-3.5 animate-spin" /> : <CalendarClock className="mr-1 h-3.5 w-3.5" />} Mover
                   </Button>
-                  <Button size="sm" variant="outline" className="text-orange-700" disabled={busy !== null} onClick={() => setReprog(r)}
-                          title="Reprogramación formal (registro + PDF para ESM), dentro del trimestre">
-                    <Redo2 className="mr-1 h-3.5 w-3.5" /> Reprogramar
-                  </Button>
-                  {!r.cambio_tarea_id && (
+                  {r.tipo_servicio !== 'obra_civil' && (
+                    <Button size="sm" variant="outline" className="text-orange-700" disabled={busy !== null} onClick={() => setReprog(r)}
+                            title="Reprogramación formal (registro + PDF para ESM), dentro del trimestre">
+                      <Redo2 className="mr-1 h-3.5 w-3.5" /> Reprogramar
+                    </Button>
+                  )}
+                  {!r.cambio_tarea_id && r.tipo_servicio !== 'obra_civil' && (
                     <Button size="sm" variant="outline" className="text-violet-700" disabled={busy !== null} onClick={() => setCambio(r)}
                             title="ESM sacó esta tarea y pidió otra (no es reprogramación)">
                       <Replace className="mr-1 h-3.5 w-3.5" /> Cambio de tarea (ESM)

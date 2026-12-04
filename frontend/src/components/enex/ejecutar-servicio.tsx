@@ -21,7 +21,7 @@ import { Button } from '@/components/ui/button'
 import { SignaturePad } from '@/components/ui/signature-pad'
 import { useAuth } from '@/contexts/auth-context'
 import { useToast } from '@/contexts/toast-context'
-import { type EnexPautaItem, type EnexPendiente } from '@/lib/services/enex'
+import { type EnexPautaItem, type EnexPendiente, labelServicio } from '@/lib/services/enex'
 import { despacharCorreosEnex } from '@/lib/offline/enex-correo'
 import { supabase } from '@/lib/supabase'
 import { withTimeout } from '@/lib/upload/with-timeout'
@@ -591,7 +591,7 @@ export function EjecutarServicio({ progId }: { progId: string }) {
 
       <div className="rounded-xl border border-gray-200 bg-white p-3">
         <div className="text-sm font-bold text-gray-900">{prog.instalacion}{prog.patente ? ` · ${prog.patente}` : ''}</div>
-        <div className="text-xs text-gray-500">{prog.faena} · {prog.tipo_servicio === 'calibracion' ? 'Calibración' : 'Mantención'}</div>
+        <div className="text-xs text-gray-500">{prog.faena} · {labelServicio(prog.tipo_servicio)}</div>
         <div className="mt-1 text-[11px] text-gray-500">{prog.pauta_nombre}{prog.pauta_borrador ? ' (borrador)' : ''}</div>
         {items.length > 0 && (
           <div className="mt-2">

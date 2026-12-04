@@ -16,6 +16,8 @@ import { Input } from '@/components/ui/input'
 import { Spinner } from '@/components/ui/spinner'
 import { Modal, ModalFooter } from '@/components/ui/modal'
 import { useToast } from '@/contexts/toast-context'
+import { labelServicio } from '@/lib/enex-servicio'
+import type { TipoServicio } from '@/lib/services/enex'
 import { useRequireAuth } from '@/hooks/use-require-auth'
 import {
   getPautas, getPautaItems, guardarPauta, guardarPautaItem, eliminarPautaItem,
@@ -77,7 +79,7 @@ export default function EnexPautasPage() {
                   {p.es_borrador && <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[9px] font-semibold text-amber-700">borrador</span>}
                 </div>
                 <div className="text-[11px] text-gray-500">
-                  {p.tipo_servicio === 'calibracion' ? 'Calibración' : 'Mantención'} · {p.aplica_tipos.map((t) => TIPO_INSTALACION_LABEL[t] ?? t).join(', ')}
+                  {labelServicio(p.tipo_servicio)} · {p.aplica_tipos.map((t) => TIPO_INSTALACION_LABEL[t] ?? t).join(', ')}
                 </div>
               </button>
             ))}
@@ -294,7 +296,7 @@ function PautaModal({ pauta, onClose, onDone }: { pauta?: EnexPauta; onClose: ()
   const toast = useToast()
   const [codigo, setCodigo] = useState(pauta?.codigo ?? '')
   const [nombre, setNombre] = useState(pauta?.nombre ?? '')
-  const [tipoServicio, setTipoServicio] = useState<'mantencion' | 'calibracion'>(pauta?.tipo_servicio ?? 'mantencion')
+  const [tipoServicio, setTipoServicio] = useState<TipoServicio>(pauta?.tipo_servicio ?? 'mantencion')
   const [tipos, setTipos] = useState<string[]>(pauta?.aplica_tipos ?? [])
   const [borrador, setBorrador] = useState(pauta?.es_borrador ?? true)
   const [busy, setBusy] = useState(false)
@@ -318,9 +320,10 @@ function PautaModal({ pauta, onClose, onDone }: { pauta?: EnexPauta; onClose: ()
         </div>
         <div>
           <label className="text-xs font-medium">Servicio</label>
-          <select value={tipoServicio} onChange={(e) => setTipoServicio(e.target.value as 'mantencion' | 'calibracion')} className="w-full rounded border px-2 py-1.5 text-sm">
+          <select value={tipoServicio} onChange={(e) => setTipoServicio(e.target.value as TipoServicio)} className="w-full rounded border px-2 py-1.5 text-sm">
             <option value="mantencion">Mantención</option>
             <option value="calibracion">Calibración y certificación</option>
+            <option value="obra_civil">Obra civil (fuera del KPI)</option>
           </select>
         </div>
         <div>

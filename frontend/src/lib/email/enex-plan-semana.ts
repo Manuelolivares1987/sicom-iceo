@@ -5,6 +5,7 @@
 import { fechaDeIso, sumarDias } from '@/lib/enex-avance'
 import { numeroSemana } from '@/lib/enex-informe-semanal'
 import type { EnexPanelRow, EnexPlanTarea } from '@/lib/services/enex'
+import { labelServicio } from '@/lib/enex-servicio'
 
 const esc = (s: unknown) =>
   String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!))
@@ -97,7 +98,7 @@ export function armarPlanSemana(p: {
         }
       })
     const servicios = progs.filter((r) => r.fecha_programada!.slice(0, 10) === f)
-      .map((r) => ({ instalacion: nombreProg(r), servicio: r.tipo_servicio === 'calibracion' ? 'Calibración' : 'Mantención' }))
+      .map((r) => ({ instalacion: nombreProg(r), servicio: labelServicio(r.tipo_servicio) }))
       .sort((a, b) => a.instalacion.localeCompare(b.instalacion, 'es', { numeric: true }) || a.servicio.localeCompare(b.servicio))
     if (grupos.length === 0 && servicios.length === 0) {
       const ult = libres[libres.length - 1]

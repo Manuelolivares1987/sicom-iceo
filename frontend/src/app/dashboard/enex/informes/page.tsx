@@ -19,7 +19,7 @@ import { useToast } from '@/contexts/toast-context'
 import { useRequireAuth } from '@/hooks/use-require-auth'
 import {
   getFaenas, getInformesMes, getRequerimientosCount, MESES, crearLinkFirma, crearLinkFirmaDia,
-  type EnexPanelRow, type TipoServicio,
+  type EnexPanelRow, type TipoServicio, labelServicio
 } from '@/lib/services/enex'
 // [22-11-2026] Carga diferida: este módulo (PDF/Excel/Word) pesa cientos de kB y
 // solo se usa al apretar el botón; antes se bajaba al abrir la pantalla.
@@ -415,7 +415,7 @@ export default function EnexInformesPage() {
                       <td className="p-2 whitespace-nowrap">{fmtFecha(r.fecha_ejecucion)}</td>
                       <td className="p-2 font-medium">{r.instalacion}{r.patente ? ` · ${r.patente}` : ''}</td>
                       <td className="p-2 text-gray-500">{r.faena}</td>
-                      <td className="p-2">{r.tipo_servicio === 'calibracion' ? 'Calibración' : 'Mantención'}</td>
+                      <td className="p-2">{labelServicio(r.tipo_servicio)}</td>
                       <td className="p-2 font-mono text-xs">{r.ot_numero ?? '—'}</td>
                       <td className="p-2 text-gray-600">{r.ejecutor ?? '—'}</td>
                       {/* Son DOS firmas: decir cuál falta, no un "Falta firma"

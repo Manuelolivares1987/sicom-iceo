@@ -5,13 +5,14 @@
 // ninguno sin darse cuenta.
 
 import type { EnexPanelRow } from '@/lib/services/enex'
+import { labelServicio } from '@/lib/enex-servicio'
 
 function limpiar(s: string): string {
   return s.replace(/[\\/:*?"<>|]+/g, '-').replace(/\s+/g, ' ').trim().slice(0, 120)
 }
 
 function servicio(r: EnexPanelRow): string {
-  return r.tipo_servicio === 'calibracion' ? 'Calibración' : 'Mantención'
+  return labelServicio(r.tipo_servicio)
 }
 
 function estadoFirmas(r: EnexPanelRow): string {

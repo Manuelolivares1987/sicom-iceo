@@ -17,7 +17,7 @@ import {
 } from '@/lib/offline/enex-offline'
 import {
   mundoDeLinea, TIPO_INSTALACION_LABEL,
-  type EnexPendiente, type EnexPlanTarea, type EnexLugarItem, type EnexTerrenoInstalacion, type Mundo, type TipoServicio,
+  type EnexPendiente, type EnexPlanTarea, type EnexLugarItem, type EnexTerrenoInstalacion, type Mundo, type TipoServicio, labelServicio
 } from '@/lib/services/enex'
 
 const MOTIVO_DEFECTO = 'Pedido de ESM: cambio de programa en terreno'
@@ -175,7 +175,7 @@ export function CambioPrograma({ mundo, hoy, pend, planHoy, zonasDia, onClose }:
               <div key={p.programacion_id} className="flex items-center gap-2 rounded-lg border p-2 text-xs">
                 <span className="flex-1">
                   <b>{p.es_comodin ? 'Camión por asignar' : p.instalacion}</b>
-                  <span className="text-gray-500"> · {p.tipo_servicio === 'calibracion' ? 'Calibración' : 'Mantención'}</span>
+                  <span className="text-gray-500"> · {labelServicio(p.tipo_servicio)}</span>
                   {p.por_reprogramar_motivo && <span className="block text-[10px] text-orange-700">No se hizo: {p.por_reprogramar_motivo}</span>}
                 </span>
                 {p.por_reprogramar_motivo ? (

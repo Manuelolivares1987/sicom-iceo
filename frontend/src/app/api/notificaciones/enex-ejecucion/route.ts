@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
 import { sendMail, parseRecipients, mailerConfigured } from '@/lib/email/mailer'
+import { labelServicio } from '@/lib/enex-servicio'
 import {
   emailShell, seccionTitulo, chipEstado, tablaAbrir, tablaCerrar, celda, MARCA,
 } from '@/lib/email/plantilla'
@@ -102,8 +103,8 @@ export async function POST(req: Request) {
       descripcion = new Map((pi ?? []).map((x: { id: string; codigo: string | null; descripcion: string }) => [x.id, x]))
     }
 
-    const servicio = prog?.tipo_servicio === 'calibracion' ? 'Calibración' : 'Mantención'
-    const mundo = prog?.linea === 'lubricante' ? 'Lubricantes' : 'Combustible'
+    const servicio = labelServicio(prog?.tipo_servicio)
+    const mundo = prog?.linea === 'lubricante' ? 'Lubricantes' : prog?.linea === 'oocc' ? 'Obras civiles' : 'Combustible'
     const lugar = `${prog?.instalacion ?? 'Instalación'}${prog?.patente ? ` · ${prog.patente}` : ''}`
     const urgentes = repuestos.filter((r) => r.urgente).length
     const base = process.env.NEXT_PUBLIC_SITE_URL || 'https://pilladoiceo.netlify.app'

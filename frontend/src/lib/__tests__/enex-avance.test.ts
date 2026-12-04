@@ -192,3 +192,22 @@ describe('emparejar nombres', () => {
     expect(emparejar('TK 120 SX', inst)).toBeNull()
   })
 })
+
+// [MIG742] Obras civiles (pintado epóxico en Spence): fila propia, código OC,
+// y nunca cuentan en el KPI ni en el % de avance del contrato.
+describe('obras civiles (MIG742)', () => {
+  it('la celda de una obra civil dice OC', () => {
+    expect(codigoCelda([{ tipo_servicio: 'obra_civil', esCamion: false }])).toBe('OC')
+    expect(codigoCelda([{ tipo_servicio: 'obra_civil', esCamion: false }, { tipo_servicio: 'obra_civil', esCamion: false }])).toBe('OC')
+  })
+  it('una obra civil atrasada o hecha no mueve el avance del contrato', () => {
+    const hoy = '2026-12-10'
+    const contrato = [prog('a', '2026-12-01', 'cumplida', '2026-12-01'), prog('b', '2026-12-20')]
+    const oc = [
+      { ...prog('oc1', '2026-12-02'), tipo_servicio: 'obra_civil' },
+      { ...prog('oc2', '2026-12-03', 'ejecutada', '2026-12-03'), tipo_servicio: 'obra_civil' },
+    ]
+    expect(calcularAvance([...contrato, ...oc], hoy)).toEqual(calcularAvance(contrato, hoy))
+    expect(calcularAvance([...contrato, ...oc], hoy).atrasadas).toBe(0)
+  })
+})
