@@ -984,6 +984,47 @@ export async function registrarFirmaRemota(token: string, nombre: string, firmaD
   if (error) throw error
 }
 
+// ── [MIG740] Firma del día: un link para todos los servicios de una faena en un día ──
+export type EnexFirmaDiaServicio = EnexFirmaDatos & { ejecucion_id: string; ya_firmado: boolean }
+export type EnexFirmaDiaDatos = {
+  ok: boolean
+  motivo?: 'no_existe' | 'revocado' | 'vencido'
+  tipo?: TipoFirma
+  fecha?: string
+  faena?: string
+  firmado_at?: string | null
+  firmante?: string | null
+  excluidas?: { id: string; instalacion: string | null; motivo: string }[]
+  servicios?: EnexFirmaDiaServicio[]
+}
+
+/** Crea (o reusa) el link de firma de todos los servicios de una faena en un día. */
+export async function crearLinkFirmaDia(faenaId: string, fecha: string, tipo: TipoFirma): Promise<{ url: string; servicios: number }> {
+  const { data, error } = await supabase.rpc('rpc_enex_firma_dia_link', {
+    p_faena_id: faenaId, p_fecha: fecha, p_tipo: tipo,
+  })
+  if (error) throw error
+  const { token, servicios } = data as { token: string; servicios: number }
+  return { url: `${window.location.origin}/firma-enex-dia/${token}`, servicios }
+}
+
+export async function getDatosFirmaDia(token: string): Promise<EnexFirmaDiaDatos> {
+  const { data, error } = await supabase.rpc('rpc_enex_firma_dia_datos', { p_token: token })
+  if (error) throw error
+  return data as EnexFirmaDiaDatos
+}
+
+/** Firma una vez y queda en cada servicio, menos los desmarcados (con motivo). */
+export async function registrarFirmaDia(
+  token: string, nombre: string, firmaDataUrl: string, excluir: { id: string; motivo: string }[],
+): Promise<{ firmados: number; excluidos: number }> {
+  const { data, error } = await supabase.rpc('rpc_enex_firma_dia_registrar', {
+    p_token: token, p_nombre: nombre, p_firma: firmaDataUrl, p_excluir: excluir,
+  })
+  if (error) throw error
+  return data as { firmados: number; excluidos: number }
+}
+
 export async function revocarLinkFirma(ejecucionId: string, tipo?: TipoFirma) {
   const { error } = await supabase.rpc('rpc_enex_firma_revocar', {
     p_ejecucion_id: ejecucionId, p_tipo: tipo ?? null,

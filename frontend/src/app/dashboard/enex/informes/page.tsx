@@ -9,7 +9,7 @@ import Link from 'next/link'
 import { useQuery } from '@tanstack/react-query'
 import {
   ArrowLeft, ChevronLeft, ChevronRight, FileText, Printer, CheckCircle2, Clock,
-  FileSpreadsheet, X, RefreshCw, Send, MessageSquarePlus, Pencil, Download, FilePlus2,
+  FileSpreadsheet, X, RefreshCw, Send, MessageSquarePlus, Pencil, Download, FilePlus2, CalendarCheck,
 } from 'lucide-react'
 import { Card, CardContent } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
@@ -18,7 +18,7 @@ import { Spinner } from '@/components/ui/spinner'
 import { useToast } from '@/contexts/toast-context'
 import { useRequireAuth } from '@/hooks/use-require-auth'
 import {
-  getFaenas, getInformesMes, getRequerimientosCount, MESES, crearLinkFirma,
+  getFaenas, getInformesMes, getRequerimientosCount, MESES, crearLinkFirma, crearLinkFirmaDia,
   type EnexPanelRow, type TipoServicio,
 } from '@/lib/services/enex'
 // [22-11-2026] Carga diferida: este módulo (PDF/Excel/Word) pesa cientos de kB y
@@ -47,8 +47,12 @@ export default function EnexInformesPage() {
   // Un informe con decenas de fotos tarda: sin avance visible, el que aprieta
   // el botón cree que la app se colgó y lo vuelve a apretar.
   const [avance, setAvance] = useState<string>('')
+  // tecnico / mandante en null = ese día ya no queda nada pendiente de esa firma.
   const [linkFirma, setLinkFirma] = useState<
-    { instalacion: string; tecnico: string; mandante: string } | null>(null)
+    { instalacion: string; tecnico: string | null; mandante: string | null; dia?: boolean } | null>(null)
+  // [MIG740] Día en proceso (links o PDF del día), clave fecha|faena.
+  const [diaOcupado, setDiaOcupado] = useState<string | null>(null)
+  const [diaAvance, setDiaAvance] = useState('')
   // [MIG287] Comentarios y requerimientos del servicio abierto en el modal.
   const [reqDe, setReqDe] = useState<EnexPanelRow | null>(null)
   // Descarga masiva del mes y generación en lote de los que no tienen PDF.
@@ -89,6 +93,47 @@ export default function EnexInformesPage() {
   }, [informes, tipoSel, dia, buscar])
 
   const conPdf = filtrados.filter((r) => r.informe_pdf_url).length
+
+  // [MIG740] Días con 2 o más servicios en una faena: se firman con un solo link.
+  const dias = useMemo(() => {
+    const m = new Map<string, EnexPanelRow[]>()
+    for (const r of filtrados) {
+      if (!r.ejecucion_id || !r.fecha_ejecucion) continue
+      const k = `${r.fecha_ejecucion.slice(0, 10)}|${r.faena_id}`
+      m.set(k, [...(m.get(k) ?? []), r])
+    }
+    return Array.from(m.entries())
+      .filter(([, rs]) => rs.length >= 2)
+      .map(([k, rs]) => ({ k, fecha: k.split('|')[0], faenaId: rs[0].faena_id, faena: rs[0].faena, rs,
+        sinEsm: rs.filter((r) => !r.cumplida).length, sinTec: rs.filter((r) => !r.firma_tecnico_lista).length }))
+      .sort((a, b) => b.fecha.localeCompare(a.fecha))
+  }, [filtrados])
+
+  /** Un link por firmante para todos los servicios del día (MIG740). */
+  async function linksDelDia(g: (typeof dias)[number]) {
+    setDiaOcupado(g.k)
+    try {
+      const [tec, man] = await Promise.all([
+        g.sinTec ? crearLinkFirmaDia(g.faenaId, g.fecha, 'tecnico') : Promise.resolve(null),
+        g.sinEsm ? crearLinkFirmaDia(g.faenaId, g.fecha, 'mandante') : Promise.resolve(null),
+      ])
+      setLinkFirma({ instalacion: `Día ${fmtFecha(g.fecha)} · ${g.faena} (${g.rs.length} servicios)`,
+        tecnico: tec?.url ?? null, mandante: man?.url ?? null, dia: true })
+      toast.success('Links del día generados: una firma sirve para todos los servicios')
+    } catch (e) { toast.error((e as Error).message) } finally { setDiaOcupado(null) }
+  }
+
+  async function pdfDelDia(g: (typeof dias)[number]) {
+    const w = window.open('', '_blank')
+    try { if (w) w.document.body.innerHTML = '<p style="font:16px system-ui;padding:24px;color:#374151">Armando el informe del día…</p>' } catch { /* no-op */ }
+    setDiaOcupado(g.k); setDiaAvance('')
+    try {
+      const url = await (await import('@/lib/enex/pdf-del-dia')).generarPdfDelDia(g.rs, setDiaAvance)
+      if (w && !w.closed) w.location.href = url
+      toast.success('Informe del día listo')
+      refetch()
+    } catch (e) { w?.close(); toast.error((e as Error).message) } finally { setDiaOcupado(null); setDiaAvance('') }
+  }
   const conReq = filtrados.filter((r) => (reqCount[r.ejecucion_id ?? ''] ?? 0) > 0).length
 
   /** Todos los PDF de la lista filtrada en un ZIP (carpeta por faena + índice). */
@@ -271,13 +316,13 @@ export default function EnexInformesPage() {
               </button>
             </div>
             {([
-              { tipo: 'tecnico' as const, url: linkFirma.tecnico,
+              { tipo: 'tecnico' as const, url: linkFirma.tecnico ?? '',
                 titulo: '1 · Técnico ejecutor (Pillado)',
                 nota: 'Quien hizo el trabajo. Su firma no cierra el servicio.' },
-              { tipo: 'mandante' as const, url: linkFirma.mandante,
+              { tipo: 'mandante' as const, url: linkFirma.mandante ?? '',
                 titulo: '2 · Recepción ESM / ENEX',
                 nota: 'Con esta firma el servicio queda cumplido para el contrato.' },
-            ]).map((l) => (
+            ]).filter((l) => l.url).map((l) => (
               <div key={l.tipo}
                    className={`mb-2 rounded-lg border p-2 ${
                      l.tipo === 'tecnico' ? 'border-emerald-200 bg-emerald-50/50' : 'border-blue-200 bg-blue-50/50'}`}>
@@ -295,8 +340,47 @@ export default function EnexInformesPage() {
               </div>
             ))}
             <p className="text-[11px] text-gray-500">
+              {linkFirma.dia
+                ? 'Cada link muestra todos los servicios del día: se firma una vez y queda en cada uno. Quien firma puede desmarcar un servicio con su motivo. '
+                : ''}
               Cada link vence en 30 días y sirve una sola vez. Mándalos por separado: son personas distintas.
             </p>
+          </CardContent>
+        </Card>
+      )}
+
+      {/* [MIG740] Firma y PDF por día: varios servicios de una faena, una sola firma */}
+      {dias.length > 0 && (
+        <Card className="border-indigo-200">
+          <CardContent className="p-3">
+            <p className="mb-2 flex items-center gap-1.5 text-sm font-bold text-gray-800">
+              <CalendarCheck className="h-4 w-4 text-indigo-700" /> Por día · una firma para todos los servicios
+            </p>
+            <div className="space-y-1.5">
+              {dias.map((g) => (
+                <div key={g.k} className="flex flex-wrap items-center gap-2 rounded-lg border border-gray-200 px-2 py-1.5 text-xs">
+                  <span className="font-semibold whitespace-nowrap">{fmtFecha(g.fecha)}</span>
+                  <span className="text-gray-600">{g.faena}</span>
+                  <span className="text-gray-500">· {g.rs.length} servicios</span>
+                  {g.sinEsm > 0
+                    ? <span className="rounded-full bg-amber-100 px-2 py-0.5 font-semibold text-amber-800">{g.sinEsm} sin recepción ESM</span>
+                    : <span className="rounded-full bg-green-100 px-2 py-0.5 font-semibold text-green-700">Todo recibido</span>}
+                  <div className="ml-auto flex items-center gap-1.5">
+                    {(g.sinEsm > 0 || g.sinTec > 0) && (
+                      <Button size="sm" variant="outline" disabled={diaOcupado !== null} onClick={() => linksDelDia(g)}
+                              title="Un link para el técnico y otro para ESM, con todos los servicios del día">
+                        <Send className="h-3.5 w-3.5 mr-1" /> Links del día
+                      </Button>
+                    )}
+                    <Button size="sm" variant="outline" disabled={diaOcupado !== null} onClick={() => pdfDelDia(g)}
+                            title="Un solo PDF: portada con el resumen y el informe de cada servicio del día">
+                      {diaOcupado === g.k && diaAvance ? <Spinner className="h-3.5 w-3.5 mr-1" /> : <FileSpreadsheet className="h-3.5 w-3.5 mr-1" />}
+                      {diaOcupado === g.k && diaAvance ? diaAvance : 'PDF del día'}
+                    </Button>
+                  </div>
+                </div>
+              ))}
+            </div>
           </CardContent>
         </Card>
       )}
