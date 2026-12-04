@@ -24,12 +24,14 @@ export type ProgAvance = {
   estado: 'ejecutada' | 'cumplida' | 'no_realizada' | null
   cumplida: boolean
   justificada?: boolean | null
+  tipo_servicio?: string | null
 }
 
 export type EstadoProg = 'justificada' | 'cumplida' | 'sin_firma' | 'no_realizada' | 'atrasada' | 'hoy' | 'programada'
 
 /** Lo que cuenta para el KPI: todo menos lo justificado por el ADC. */
-export const enKpi = <T extends ProgAvance>(rows: T[]): T[] => rows.filter((r) => !r.justificada)
+// [MIG742] Las obras civiles (pintado epóxico) tampoco cuentan en el KPI.
+export const enKpi = <T extends ProgAvance>(rows: T[]): T[] => rows.filter((r) => !r.justificada && r.tipo_servicio !== 'obra_civil')
 
 const pad = (n: number) => String(n).padStart(2, '0')
 export const isoDe = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
@@ -266,11 +268,13 @@ export function tramoMulta(pctCumpl: number | null): { pct: number; revision: bo
 }
 
 // ── Códigos de celda (los mismos de la planilla) ────────────────────────────
-export type ServicioDia = { tipo_servicio: 'mantencion' | 'calibracion'; esCamion: boolean }
+export type ServicioDia = { tipo_servicio: 'mantencion' | 'calibracion' | 'obra_civil'; esCamion: boolean }
 
 /** CMP = calib.+mant. el mismo día · C = calibración · MP = mantención · CP/CP2/CP3 = camiones. */
 export function codigoCelda(servs: ServicioDia[]): string {
   if (servs.length === 0) return ''
+  // [MIG742] Obra civil (pintado epóxico): su propia fila, código OC.
+  if (servs.every((s) => s.tipo_servicio === 'obra_civil')) return 'OC'
   const cam = servs.filter((s) => s.esCamion).length
   if (cam > 0 && cam === servs.length) return cam === 1 ? 'CP' : `CP${cam}`
   const m = servs.some((s) => !s.esCamion && s.tipo_servicio === 'mantencion')

@@ -14,7 +14,7 @@ import {
 import { Spinner } from '@/components/ui/spinner'
 import {
   MESES, TIPO_INSTALACION_LABEL, MUNDO_LABEL, mundoDeLinea,
-  type Mundo, type EnexPendiente, type EnexPlanTarea,
+  type Mundo, type EnexPendiente, type EnexPlanTarea, labelServicio
 } from '@/lib/services/enex'
 import { getPendientesOffline, prepararEnexOffline, getEnexPendingCount, ultimaDescargaEnex, getPlanDiaOffline, getZonasDia } from '@/lib/offline/enex-offline'
 import { CambioPrograma } from '@/components/enex/cambio-programa'
@@ -459,7 +459,7 @@ export default function EnexTerrenoHome() {
                   </div>
                   <div className="mt-1 flex items-center justify-between text-xs text-gray-500">
                     <span>
-                      {p.faena} · {TIPO_INSTALACION_LABEL[p.instalacion_tipo]} · {p.tipo_servicio === 'calibracion' ? 'Calibración' : 'Mantención'} · {p.pauta_items} ítems
+                      {p.faena} · {TIPO_INSTALACION_LABEL[p.instalacion_tipo]} · {labelServicio(p.tipo_servicio)} · {p.pauta_items} ítems
                     </span>
                     <ChevronRight className="h-4 w-4 text-gray-400" />
                   </div>

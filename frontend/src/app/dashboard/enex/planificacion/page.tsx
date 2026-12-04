@@ -12,7 +12,7 @@ import { useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import {
-  CalendarRange, ChevronLeft, ChevronRight, FileSpreadsheet, Upload, Building2, FileText, AlertTriangle, CalendarClock, Replace, Mail,
+  CalendarRange, ChevronLeft, ChevronRight, FileSpreadsheet, Upload, Building2, FileText, AlertTriangle, CalendarClock, Replace, Mail, PaintRoller,
 } from 'lucide-react'
 import { Card, CardContent } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
@@ -20,7 +20,7 @@ import { Spinner } from '@/components/ui/spinner'
 import { useRequireAuth } from '@/hooks/use-require-auth'
 import {
   getFaenas, getInstalaciones, getPanelVentana, mundoDeLinea, MESES,
-  CAMBIO_DESTINO_TXT, type EnexPanelRow, type EnexInstalacion, type EnexFaena,
+  CAMBIO_DESTINO_TXT, labelServicio, type EnexPanelRow, type EnexInstalacion, type EnexFaena,
 } from '@/lib/services/enex'
 import {
   ventanaDesde, trimestreContrato, etiquetaTrimestre, calcularAvance, estadoProg, codigoCelda, isoDe, sumarDias, fechaDeIso, FERIADOS_CL,
@@ -32,9 +32,13 @@ import { ImportarPlanillaModal } from '@/components/enex/planificacion/importar-
 import { ReprogramacionModal } from '@/components/enex/reprogramacion-modal'
 import { CambioTareaModal, GestionarCambioModal, nombreProg } from '@/components/enex/cambio-tarea-modal'
 import { CorreoPlanModal } from '@/components/enex/planificacion/correo-plan-modal'
+import { ObraCivilModal } from '@/components/enex/planificacion/obra-civil-modal'
 
 const ROLES_GESTION = ['administrador', 'subgerente_operaciones', 'jefe_operaciones', 'supervisor', 'planificador', 'jefe_mantenimiento']
-type Mundo = 'todos' | 'combustible' | 'lubricante'
+type Mundo = 'todos' | 'combustible' | 'lubricante' | 'oocc'
+// [MIG742] En la planificación las obras civiles tienen su propio filtro (en el
+// teléfono siguen en el mundo combustible, que es la cuadrilla de Spence).
+const mundoPlan = (linea: string | null): Exclude<Mundo, 'todos'> => (linea === 'oocc' ? 'oocc' : mundoDeLinea(linea))
 
 export default function EnexPlanificacionPage() {
   const { perfil } = useRequireAuth()
@@ -49,6 +53,8 @@ export default function EnexPlanificacionPage() {
   const [mundo, setMundo] = useState<Mundo>('todos')
   const [importar, setImportar] = useState(false)
   const [correo, setCorreo] = useState(false)
+  // [MIG742] Trabajo de obra civil: null = cerrado, 'nuevo' o la instalación a editar.
+  const [obraCivil, setObraCivil] = useState<'nuevo' | EnexInstalacion | null>(null)
   const [horizonte, setHorizonte] = useState<3 | 6 | 12>(6)
   const puedeEditar = !!perfil?.rol && ROLES_GESTION.includes(perfil.rol)
 
@@ -98,7 +104,7 @@ export default function EnexPlanificacionPage() {
   })
   const { data: panelGantt = [], isLoading: cargandoGantt } = useQuery({
     queryKey: ['enex-plan-ventana', 'gantt', ventanaGantt?.desde, horizonte],
-    queryFn: () => getPanelVentana(ventanaGantt!.meses), enabled: !!ventanaGantt, staleTime: 10_000,
+    queryFn: () => getPanelVentana(ventanaGantt!.meses, undefined, { incluirObraCivil: true }), enabled: !!ventanaGantt, staleTime: 10_000,
   })
 
   const invalidar = () => {
@@ -108,7 +114,7 @@ export default function EnexPlanificacionPage() {
     qc.invalidateQueries({ queryKey: ['enex-kpi-tri'] })
   }
 
-  const enMundo = (linea: string | null) => mundo === 'todos' || mundoDeLinea(linea) === mundo
+  const enMundo = (linea: string | null) => mundo === 'todos' || mundoPlan(linea) === mundo
   const enSuTrimestre = (r: EnexPanelRow) => {
     const v = trimestres.get(r.faena_id)
     return !v || v.meses.some((m) => m.anio === r.periodo_anio && m.mes === r.periodo_mes)
@@ -157,6 +163,12 @@ export default function EnexPlanificacionPage() {
             <Mail className="mr-1 h-4 w-4" /> Correo a ESM
           </Button>
           {puedeEditar && (
+            <Button variant="outline" onClick={() => setObraCivil('nuevo')}
+                    title="Trabajo de obras civiles (p. ej. pintado de piso epóxico en Spence): se programa en la Gantt y no cuenta en el KPI">
+              <PaintRoller className="mr-1 h-4 w-4" /> Obra civil
+            </Button>
+          )}
+          {puedeEditar && (
             <Button onClick={() => setImportar(true)}><Upload className="mr-1 h-4 w-4" /> Importar planilla</Button>
           )}
         </div>
@@ -180,7 +192,7 @@ export default function EnexPlanificacionPage() {
           {faenas.map((f) => <option key={f.id} value={f.id}>{f.nombre}</option>)}
         </select>
         <div className="flex overflow-hidden rounded-lg border">
-          {([['todos', 'Todo'], ['combustible', 'Combustibles'], ['lubricante', 'Lubricantes']] as const).map(([k, l]) => (
+          {([['todos', 'Todo'], ['combustible', 'Combustibles'], ['lubricante', 'Lubricantes'], ['oocc', 'Obras civiles']] as const).map(([k, l]) => (
             <button key={k} onClick={() => setMundo(k)}
                     className={`px-2.5 py-1.5 text-xs font-semibold ${mundo === k ? 'bg-blue-600 text-white' : 'bg-white text-gray-600 hover:bg-gray-50'}`}>{l}</button>
           ))}
@@ -188,6 +200,12 @@ export default function EnexPlanificacionPage() {
         {isLoading && <Spinner className="h-4 w-4" />}
       </div>
 
+      {mundo === 'oocc' ? (
+        <p className="rounded-lg border border-amber-200 bg-amber-50/70 px-3 py-2 text-xs text-amber-900">
+          Las obras civiles (pintado de piso epóxico) se programan en la Gantt de abajo y el mantenedor las ve en su teléfono,
+          pero <b>no cuentan en el KPI ni en el % de avance del contrato</b>. Para ver el avance del contrato elige «Todo».
+        </p>
+      ) : (<>
       <TarjetasAvance a={avance} />
 
       <Card><CardContent className="p-0">
@@ -207,7 +225,8 @@ export default function EnexPlanificacionPage() {
           <CurvaSEnex rows={rows} ventana={ventana} hoy={hoy} />
         </CardContent></Card>
         <Card><CardContent className="p-3">
-          <LoQueViene rows={rows} hoy={hoy} />
+          {/* Incluye las obras civiles: es la agenda de la cuadrilla, no el KPI. */}
+          <LoQueViene rows={rowsGantt} hoy={hoy} />
         </CardContent></Card>
       </div>
 
@@ -220,6 +239,8 @@ export default function EnexPlanificacionPage() {
           <TablaFaenas rows={rows} faenas={faenas} ventana={ventana} hoy={hoy} onElegir={setFaenaSel} />
         </CardContent></Card>
       )}
+
+      </>)}
 
       <NoSeHizoEnTerreno rows={rowsGantt} instalaciones={instalaciones} puedeEditar={puedeEditar} onCambio={invalidar} />
       <EsperanCorreoAdc rows={rows} puedeEditar={puedeEditar} onCambio={invalidar} />
@@ -244,6 +265,7 @@ export default function EnexPlanificacionPage() {
           </div>
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[10px] text-gray-600">
             <span><b>CMP</b> mant.+calib.</span><span><b>C</b> calibración</span><span><b>MP</b> mantención</span><span><b>CP·n</b> camiones</span>
+            <span title="Obra civil (pintado epóxico): no cuenta en el KPI"><b>OC</b> obra civil (fuera del KPI)</span>
             {LEYENDA_ESTADO.map(([e, l]) => <span key={e} className="flex items-center gap-1"><span className={`inline-block h-2.5 w-2.5 rounded-sm ${MUESTRA[e]}`} />{l}</span>)}
             <span className="flex items-center gap-1"><span className="inline-block h-2.5 w-2.5 rounded-sm bg-gray-300" />Feriado</span>
             <span className="flex items-center gap-1"><span className="inline-block h-2.5 w-2.5 rounded-sm bg-violet-600" />Hoy</span>
@@ -252,12 +274,19 @@ export default function EnexPlanificacionPage() {
           </div>
         </div>
         <GanttEnex rows={rowsGantt} faenas={faenasVista} instalaciones={instVista} ventana={ventanaGantt} hoy={hoy}
-                   puedeEditar={puedeEditar} onCambio={invalidar} />
+                   puedeEditar={puedeEditar} onCambio={invalidar} onEditarObraCivil={(i) => setObraCivil(i)} />
       </CardContent></Card>
 
       {correo && (
         <CorreoPlanModal faenas={faenas} faenaInicial={faenaSel === 'todas' ? null : faenaSel} hoy={hoy}
                          firmaInicial={perfil?.nombre_completo ?? ''} onClose={() => setCorreo(false)} />
+      )}
+
+      {obraCivil && (
+        <ObraCivilModal faenas={faenas} faenaInicial={faenaSel === 'todas' ? null : faenaSel}
+                        inst={obraCivil === 'nuevo' ? null : obraCivil}
+                        onClose={() => setObraCivil(null)}
+                        onDone={() => { setObraCivil(null); qc.invalidateQueries({ queryKey: ['enex-inst'] }); refetchInst() }} />
       )}
 
       {importar && (
@@ -296,7 +325,7 @@ function LoQueViene({ rows, hoy }: { rows: EnexPanelRow[]; hoy: string }) {
           <ul className="max-h-28 space-y-0.5 overflow-y-auto text-xs">
             {atrasados.map((r) => (
               <li key={r.programacion_id} className="flex justify-between gap-2">
-                <span className="truncate">{nombre(r)} · {r.tipo_servicio === 'mantencion' ? 'Mant.' : 'Calib.'}</span>
+                <span className="truncate">{nombre(r)} · {r.tipo_servicio === 'mantencion' ? 'Mant.' : r.tipo_servicio === 'obra_civil' ? 'Obra civil' : 'Calib.'}</span>
                 <span className="shrink-0 tabular-nums text-red-700">{r.fecha_programada?.slice(8, 10)}/{r.fecha_programada?.slice(5, 7)}</span>
               </li>
             ))}
@@ -377,7 +406,8 @@ async function exportarExcel(rows: EnexPanelRow[], instalaciones: EnexInstalacio
     filas.forEach((fl, k) => {
       const r = 7 + k
       ws.getCell(r, 1).value = fl.nombre
-      ws.getCell(r, 2).value = fl.cam || inst.find((i) => fl.ids.has(i.id))?.linea !== 'lubricante' ? 'Combustibles' : 'Lubricantes'
+      const lin = fl.cam ? 'combustible' : inst.find((i) => fl.ids.has(i.id))?.linea
+      ws.getCell(r, 2).value = lin === 'lubricante' ? 'Lubricantes' : lin === 'oocc' ? 'Obras civiles' : 'Combustibles'
       dias.forEach((d, j) => {
         const rs = rf.filter((x) => fl.ids.has(x.instalacion_id) && x.fecha_programada?.slice(0, 10) === d)
         if (rs.length === 0) return
@@ -393,7 +423,7 @@ async function exportarExcel(rows: EnexPanelRow[], instalaciones: EnexInstalacio
     ws.getCell(rTot, 1).value = 'Actividades por día'
     ws.getCell(rTot, 1).font = { bold: true }
     dias.forEach((d, j) => { const n = rf.filter((x) => x.fecha_programada?.slice(0, 10) === d).length; if (n) ws.getCell(rTot, 3 + j).value = n })
-    ws.getCell(rTot + 2, 1).value = 'LEYENDA: CMP calibración y mantención · C calibración · MP mantención · CP/CP2/CP3 calibración camiones (n unidades) · verde = cumplido'
+    ws.getCell(rTot + 2, 1).value = 'LEYENDA: CMP calibración y mantención · C calibración · MP mantención · CP/CP2/CP3 calibración camiones (n unidades) · OC obra civil (fuera del KPI) · verde = cumplido'
     ws.views = [{ state: 'frozen', xSplit: 2, ySplit: 6 }]
   }
   const buf = await wb.xlsx.writeBuffer()
@@ -430,7 +460,7 @@ function NoSeHizoEnTerreno({ rows, instalaciones, puedeEditar, onCambio }: {
           <div key={r.programacion_id} className="flex flex-wrap items-center gap-2 px-2 py-1.5 text-xs">
             <span className="w-20 tabular-nums text-gray-500">{r.fecha_programada ? `${r.fecha_programada.slice(8, 10)}/${r.fecha_programada.slice(5, 7)}` : 's/f'}</span>
             <span className="font-medium">{r.es_comodin ? 'Camión por asignar' : r.instalacion}</span>
-            <span className="text-gray-500">· {r.faena} · {r.tipo_servicio === 'calibracion' ? 'Calibración' : 'Mantención'}</span>
+            <span className="text-gray-500">· {r.faena} · {labelServicio(r.tipo_servicio)}</span>
             <span className="flex-1 text-orange-800">{r.por_reprogramar_motivo}</span>
             {puedeEditar && (
               <Button size="sm" variant="outline" className="h-7 text-orange-700" onClick={() => setReprog(r)}>
@@ -479,7 +509,7 @@ function EsperanCorreoAdc({ rows, puedeEditar, onCambio }: { rows: EnexPanelRow[
           <div key={r.programacion_id} className="flex flex-wrap items-center gap-2 px-2 py-1.5 text-xs">
             <span className="w-20 tabular-nums text-gray-500">{r.cambio_fecha ? `${r.cambio_fecha.slice(8, 10)}/${r.cambio_fecha.slice(5, 7)}` : 's/f'}</span>
             <span className="font-medium">{nombreProg(r)}</span>
-            <span className="text-gray-500">· {r.faena} · {r.tipo_servicio === 'calibracion' ? 'Calibración' : 'Mantención'}</span>
+            <span className="text-gray-500">· {r.faena} · {labelServicio(r.tipo_servicio)}</span>
             <span className="flex-1 text-violet-800">{r.cambio_solicitante}: {r.cambio_motivo}</span>
             <span className="text-[10px] text-gray-400">{r.cambio_destino ? CAMBIO_DESTINO_TXT[r.cambio_destino] : ''}</span>
             {puedeEditar && (

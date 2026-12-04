@@ -30,8 +30,10 @@ export type EnexInstalacion = {
   faena_id: string
   codigo: string | null
   nombre: string
-  tipo: 'eess' | 'petrolera' | 'semimovil' | 'truck_shop' | 'camion' | 'otro'
-  linea: 'combustible' | 'lubricante' | null
+  tipo: 'eess' | 'petrolera' | 'semimovil' | 'truck_shop' | 'camion' | 'otro' | 'obra_civil'
+  linea: 'combustible' | 'lubricante' | 'oocc' | null
+  // [MIG742] Obra civil (p. ej. pintado de piso epóxico): m² totales del trabajo.
+  superficie_m2?: number | null
   pauta: string | null
   frecuencia_meses: number
   // Referencia del contrato (MIG230): frecuencia exigida por servicio.
@@ -62,7 +64,16 @@ export const MUNDO_LABEL: Record<Mundo, string> = {
 export const mundoDeLinea = (linea: string | null | undefined): Mundo =>
   linea === 'lubricante' ? 'lubricante' : 'combustible'
 
-export type TipoServicio = 'mantencion' | 'calibracion'
+// [MIG742] 'obra_civil' = trabajos de OOCC (pintado epóxico de piso en Spence):
+// se planifican en la misma Gantt y el mantenedor los ve en /m/enex, pero NO
+// cuentan en el KPI ni en el % de avance del contrato ENEX.
+export type TipoServicio = 'mantencion' | 'calibracion' | 'obra_civil'
+
+/** Nombre del servicio para pantallas e informes. */
+export { labelServicio } from '@/lib/enex-servicio'
+
+/** ¿Es un trabajo de obras civiles (fuera del KPI del contrato)? */
+export const esObraCivil = (r: { tipo_servicio?: string | null }): boolean => r.tipo_servicio === 'obra_civil'
 
 export type EnexPanelRow = {
   programacion_id: string
@@ -137,11 +148,11 @@ export type EnexKpi = {
 
 export const TIPO_INSTALACION_LABEL: Record<string, string> = {
   eess: 'EESS', petrolera: 'Petrolera', semimovil: 'Semimóvil',
-  truck_shop: 'Truck Shop', camion: 'Camión', otro: 'Otro',
+  truck_shop: 'Truck Shop', camion: 'Camión', otro: 'Otro', obra_civil: 'Obra civil',
 }
 
 export const SERVICIO_LABEL_SHORT: Record<TipoServicio, string> = {
-  mantencion: 'Mantención', calibracion: 'Calibración',
+  mantencion: 'Mantención', calibracion: 'Calibración', obra_civil: 'Obra civil',
 }
 
 // ── Catálogo ──────────────────────────────────────────────────────────────
@@ -188,8 +199,9 @@ export async function actualizarFrecuencias(instalacionId: string, p: {
 
 // ── Panel mensual + KPI ───────────────────────────────────────────────────
 export async function getPanelMensual(anio: number, mes: number, faenaId?: string): Promise<EnexPanelRow[]> {
+  // [MIG742] El control y KPI del contrato no ve las obras civiles.
   let q = supabase.from('v_enex_panel_mensual').select('*')
-    .eq('periodo_anio', anio).eq('periodo_mes', mes)
+    .eq('periodo_anio', anio).eq('periodo_mes', mes).neq('tipo_servicio', 'obra_civil')
   if (faenaId) q = q.eq('faena_id', faenaId)
   const { data, error } = await q
   if (error) throw error
@@ -206,7 +218,7 @@ export async function getKpiMensual(anio: number, mes: number): Promise<EnexKpi[
 // Vista trimestral: panel y KPI de varios meses del mismo año de una vez.
 export async function getPanelMeses(anio: number, meses: number[], faenaId?: string): Promise<EnexPanelRow[]> {
   let q = supabase.from('v_enex_panel_mensual').select('*')
-    .eq('periodo_anio', anio).in('periodo_mes', meses)
+    .eq('periodo_anio', anio).in('periodo_mes', meses).neq('tipo_servicio', 'obra_civil')
   if (faenaId) q = q.eq('faena_id', faenaId)
   const { data, error } = await q
   if (error) throw error
@@ -231,6 +243,18 @@ export async function getInformesMes(anio: number, mes: number, faenaId?: string
   if (error) throw error
   return ((data ?? []) as EnexPanelRow[])
     .sort((a, b) => (b.fecha_ejecucion ?? '').localeCompare(a.fecha_ejecucion ?? ''))
+}
+
+// ── [MIG742] Obras civiles: el «lugar» del trabajo (con sus m²) ────────────
+export async function guardarObraCivil(p: {
+  id?: string | null; faenaId: string; nombre: string; superficieM2?: number | null; ubicacion?: string | null
+}): Promise<string> {
+  const { data, error } = await supabase.rpc('rpc_enex_obra_civil_guardar', {
+    p_id: p.id ?? null, p_faena_id: p.faenaId, p_nombre: p.nombre,
+    p_superficie_m2: p.superficieM2 ?? null, p_ubicacion: p.ubicacion ?? null,
+  })
+  if (error) throw error
+  return (data as { id: string }).id
 }
 
 // ── Acciones ──────────────────────────────────────────────────────────────
@@ -1231,12 +1255,18 @@ export async function subirFotoInformeEnex(file: File): Promise<string> {
 // La Gantt de /dashboard/enex/planificacion lee y escribe las MISMAS
 // programaciones que el mantenedor ve por fecha en /m/enex.
 
-/** Panel de varios meses que pueden cruzar el año (Nov–Ene). */
-export async function getPanelVentana(meses: { anio: number; mes: number }[], faenaId?: string): Promise<EnexPanelRow[]> {
+/**
+ * Panel de varios meses que pueden cruzar el año (Nov–Ene).
+ * [MIG742] Las obras civiles quedan fuera (KPI, informes del contrato) salvo
+ * que se pidan: la Gantt y el correo del plan semanal sí las muestran.
+ */
+export async function getPanelVentana(meses: { anio: number; mes: number }[], faenaId?: string,
+  opts: { incluirObraCivil?: boolean } = {}): Promise<EnexPanelRow[]> {
   if (meses.length === 0) return []
   let q = supabase.from('v_enex_panel_mensual').select('*')
     .or(meses.map((m) => `and(periodo_anio.eq.${m.anio},periodo_mes.eq.${m.mes})`).join(','))
   if (faenaId) q = q.eq('faena_id', faenaId)
+  if (!opts.incluirObraCivil) q = q.neq('tipo_servicio', 'obra_civil')
   const { data, error } = await q.limit(5000)
   if (error) throw error
   return (data ?? []) as EnexPanelRow[]

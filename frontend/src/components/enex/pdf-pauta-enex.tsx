@@ -9,7 +9,7 @@
 import { Document, Page, Text, View, StyleSheet, Image, pdf } from '@react-pdf/renderer'
 import {
   getPautas, getPautaItems, TIPO_CAMPO_LABEL, TIPO_INSTALACION_LABEL,
-  type EnexPauta, type EnexPautaItem,
+  type EnexPauta, type EnexPautaItem, labelServicio
 } from '@/lib/services/enex'
 import { aDataUrl } from './pdf-informe-enex'
 import { todayISO } from '@/lib/utils'
@@ -159,7 +159,7 @@ function PautasDoc({ pautas, logoUrl, fecha }: { pautas: PautaConItems[]; logoUr
             <View key={pauta.id} style={S.indiceRow}>
               <Text style={[S.tdCenter, { width: '14%', fontFamily: 'Courier' }]}>{pauta.codigo}</Text>
               <Text style={[S.td, { width: '42%' }]}>{pauta.nombre}{pauta.es_borrador ? '  (borrador)' : ''}</Text>
-              <Text style={[S.tdCenter, { width: '14%' }]}>{pauta.tipo_servicio === 'calibracion' ? 'Calibración' : 'Mantención'}</Text>
+              <Text style={[S.tdCenter, { width: '14%' }]}>{labelServicio(pauta.tipo_servicio)}</Text>
               <Text style={[S.tdCenter, { width: '22%' }]}>{pauta.aplica_tipos.map((t) => TIPO_INSTALACION_LABEL[t] ?? t).join(', ')}</Text>
               <Text style={[S.tdCenter, { width: '8%', borderRightWidth: 0 }]}>{items.length}</Text>
             </View>

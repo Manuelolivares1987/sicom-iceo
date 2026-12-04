@@ -94,7 +94,7 @@ export type InformeSemanal = {
 }
 
 const pct = (n: number, d: number) => (d > 0 ? Math.round((n / d) * 1000) / 10 : null)
-const SERVICIO = { mantencion: 'Mantención', calibracion: 'Calibración' } as const
+const SERVICIO = { mantencion: 'Mantención', calibracion: 'Calibración', obra_civil: 'Obra civil' } as const
 // Mismas etiquetas que el formulario de reprogramación (REPROG_RESPONSABLE / REPROG_CAUSA en services/enex).
 export const RESPONSABLE_REPROG: Record<string, string> = {
   mandante: 'Mandante', operaciones_esm: 'Operaciones ESM', pillado: 'PILLADO', cliente: 'Cliente', otro: 'Otro',

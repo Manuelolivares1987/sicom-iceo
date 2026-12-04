@@ -26,7 +26,7 @@ import { useToast } from '@/contexts/toast-context'
 import { useRequireAuth } from '@/hooks/use-require-auth'
 import {
   getEjecucionReporte, getPautaItems, getEjecucionItems, guardarInformeEnex, subirFotoInformeEnex,
-  type EnexPautaItem, type EnexInformeItemEdit,
+  type EnexPautaItem, type EnexInformeItemEdit, labelServicio
 } from '@/lib/services/enex'
 // [22-11-2026] Carga diferida: este módulo (PDF/Excel/Word) pesa cientos de kB y
 // solo se usa al apretar el botón; antes se bajaba al abrir la pantalla.
@@ -329,7 +329,7 @@ export default function EditarInformeEnexPage() {
         <h1 className="mt-1 text-xl font-bold">Editar informe</h1>
         <p className="text-sm text-gray-500">
           {inst?.nombre}{inst?.patente ? ` · ${inst.patente}` : ''} · {inst?.faena?.nombre} ·{' '}
-          {reporte.programacion?.tipo_servicio === 'calibracion' ? 'Calibración' : 'Mantención'}
+          {labelServicio(reporte.programacion?.tipo_servicio)}
           {reporte.pauta ? ` · ${reporte.pauta.nombre}` : ''}
         </p>
       </div>

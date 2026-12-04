@@ -6,6 +6,7 @@
 
 import { Camera, ClipboardList, MessageSquareWarning } from 'lucide-react'
 import type { EnexFirmaDatos } from '@/lib/services/enex'
+import { labelServicio } from '@/lib/enex-servicio'
 
 export const RESULTADO: Record<string, { txt: string; cls: string }> = {
   ok: { txt: 'Conforme', cls: 'bg-green-100 text-green-700' },
@@ -37,7 +38,7 @@ export function ServicioFirmaDetalle({ d }: { d: EnexFirmaDatos }) {
         </p>
         <h1 className="mt-0.5 text-lg font-bold leading-tight text-gray-900">{d.instalacion}</h1>
         <p className="text-sm text-gray-500">
-          {d.faena} · {d.tipo_servicio === 'calibracion' ? 'Calibración' : 'Mantención'} · {fechaCL(d.fecha)}
+          {d.faena} · {labelServicio(d.tipo_servicio)} · {fechaCL(d.fecha)}
         </p>
         <div className="mt-3 grid grid-cols-2 gap-2 text-xs text-gray-600">
           {ds['DS.HORA_INI'] && <div><span className="text-gray-400">Hora inicio:</span> <b>{ds['DS.HORA_INI']}</b></div>}

@@ -186,7 +186,7 @@ export function InicioSeguroPanel({ prog, inicio, onCambio }: {
     try {
       const { data: { session } } = await supabase.auth.getSession()
       const pregunta = `ART para: ${b.tarea.trim()}. Instalación: ${prog.instalacion} (${prog.faena}). ` +
-        `Servicio de ${prog.tipo_servicio === 'calibracion' ? 'calibración' : 'mantención'}. ` +
+        `Servicio de ${prog.tipo_servicio === 'calibracion' ? 'calibración' : prog.tipo_servicio === 'obra_civil' ? 'obra civil: pintado de piso con pintura epóxica' : 'mantención'}. ` +
         `EDC que aplican: ${b.edc.map((e) => EDC_PSGCC[e].nombre).join(', ') || 'por definir'}. ` +
         'Formato corto para leer en el teléfono: pasos, riesgo y control de cada paso, y las preguntas PSGCC.'
       const res = await fetch('/api/copiloto-sso/consulta', {

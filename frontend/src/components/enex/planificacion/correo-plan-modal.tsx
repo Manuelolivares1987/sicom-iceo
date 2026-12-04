@@ -65,7 +65,7 @@ export function CorreoPlanModal({ faenas, faenaInicial, hoy, firmaInicial, onClo
     enabled: !!faenaId,
     staleTime: 10_000,
     queryFn: async () => {
-      const [plan, programaciones] = await Promise.all([getPlanSemana(faenaId, lunes), getPanelVentana(meses, faenaId)])
+      const [plan, programaciones] = await Promise.all([getPlanSemana(faenaId, lunes), getPanelVentana(meses, faenaId, { incluirObraCivil: true })])
       const tareas = plan ? await getPlanTareas(plan.id) : []
       return { plan, tareas, programaciones }
     },

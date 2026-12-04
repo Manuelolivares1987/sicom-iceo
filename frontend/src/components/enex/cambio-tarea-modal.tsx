@@ -19,7 +19,7 @@ import {
 } from '@/lib/services/enex'
 import { inicioTrimestreContractual, ventanaTrimestre, ultimoDiaMes } from '@/lib/enex-avance'
 
-const SERV: Record<TipoServicio, string> = { mantencion: 'Mantención', calibracion: 'Calibración' }
+const SERV: Record<TipoServicio, string> = { mantencion: 'Mantención', calibracion: 'Calibración', obra_civil: 'Obra civil' }
 const ddmm = (iso: string | null | undefined) => (iso ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}` : 's/f')
 export const nombreProg = (r: EnexPanelRow) =>
   r.es_comodin ? 'Camión por asignar' : r.instalacion_tipo === 'camion' ? `Camión ${r.patente ?? r.instalacion}` : r.instalacion

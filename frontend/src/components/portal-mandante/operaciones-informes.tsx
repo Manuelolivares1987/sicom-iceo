@@ -14,6 +14,7 @@ import { FileDown } from 'lucide-react'
 import { Spinner } from '@/components/ui/spinner'
 import { cn, todayISO } from '@/lib/utils'
 import { MESES, getOperacionesPortal } from './portal-mandante-api'
+import { labelServicio } from '@/lib/enex-servicio'
 
 const fmt = (s: string | null) => s ? new Date(s.slice(0, 10) + 'T12:00:00').toLocaleDateString('es-CL', { day: '2-digit', month: 'short' }) : '—'
 const ESTADO: Record<string, { t: string, c: string }> = {
@@ -102,7 +103,7 @@ export function OperacionesInformes({ token, acceso, anio, mes }: {
                       <p className="font-medium text-slate-900">{s.instalacion}</p>
                       <p className="text-[10px] text-slate-400">{s.faena}{s.patente ? ` · ${s.patente}` : ''}{s.linea ? ` · ${s.linea}` : ''}</p>
                     </td>
-                    <td className="capitalize">{s.tipo_servicio === 'calibracion' ? 'Calibración' : 'Mantención'}</td>
+                    <td className="capitalize">{labelServicio(s.tipo_servicio)}</td>
                     <td className="whitespace-nowrap">{fmt(s.fecha_programada)}</td>
                     <td className="whitespace-nowrap">{fmt(s.fecha_ejecucion)}</td>
                     <td><span className={cn('rounded-full px-2 py-0.5 text-[10px] font-bold', e.c)}>{e.t}</span></td>
