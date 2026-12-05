@@ -46,7 +46,7 @@ test('Mi bodega: 4 mundos, estanques y auditoría que revisa la jefatura', async
   for (const t of ['Taller', 'Combustible Coquimbo', 'Lubricantes', 'Bodegas']) await expect(page.getByRole('tab', { name: new RegExp(t) })).toBeVisible()
   await expect(page.getByText('Estanque auxiliar 600 lt')).toBeVisible()
   await expect(page.getByText(/Bajo el mínimo/).first()).toBeVisible()
-  await expect(page.getByText('El kilometraje retrocedió')).toBeVisible()
+  await expect(page.getByText('El kilometraje retrocedió', { exact: true })).toBeVisible()
 
   await page.getByRole('checkbox', { name: /RPSY-61/ }).check()
   await page.getByRole('button', { name: 'Observar' }).click()
