@@ -203,7 +203,16 @@ test('Calama: jornada COMPLETA sin señal (llegada, inicio, avance, cierre con f
   await test.step('cerrar jornada con foto DESPUÉS y firma del operador', async () => {
     await page.getByRole('button', { name: /^Cerrar jornada$/ }).click()
     await page.locator('input[type="file"]').first().setInputFiles(FOTO)
+    // La vista previa de la foto entra DESPUÉS (se procesa y se espera el GPS) y
+    // empuja el lienzo hacia abajo. Medir antes hacía que el trazo cayera sobre
+    // la foto y la firma quedara vacía («Guardar firma» deshabilitado). Se espera
+    // la foto lista y el lienzo a la vista antes de medirlo.
+    const vistaPrevia = page.getByRole('img', { name: /Foto DESPUES/ })
+    await expect(vistaPrevia).toBeVisible()
+    await expect.poll(() => vistaPrevia.evaluate((i: HTMLImageElement) => i.complete && i.naturalWidth > 0)).toBe(true)
+    await expect(page.getByText('Capturada').last()).toBeVisible()
     const lienzo = page.locator('canvas').first()
+    await lienzo.scrollIntoViewIfNeeded()
     const b = (await lienzo.boundingBox())!
     await page.mouse.move(b.x + 20, b.y + 20); await page.mouse.down()
     await page.mouse.move(b.x + 120, b.y + 60, { steps: 8 }); await page.mouse.move(b.x + 200, b.y + 30, { steps: 8 })
