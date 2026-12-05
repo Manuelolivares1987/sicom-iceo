@@ -16,6 +16,8 @@ import {
   completarConteo,
   transferirInventario,
   aprobarConteo,
+  cancelarConteo,
+  puedeAprobarInventario,
   getCostosPorOT,
   getCostosPorActivo,
   getCostosPorFaena,
@@ -287,10 +289,36 @@ export function useAprobarConteo() {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['conteos'] })
+      queryClient.invalidateQueries({ queryKey: ['conteo-detalle'] })
       queryClient.invalidateQueries({ queryKey: ['stock-bodega'] })
       queryClient.invalidateQueries({ queryKey: ['movimientos'] })
       queryClient.invalidateQueries({ queryKey: ['valorizacion-total'] })
+      queryClient.invalidateQueries({ queryKey: ['kardex'] })
     },
+  })
+}
+
+export function useCancelarConteo() {
+  const queryClient = useQueryClient()
+
+  return useMutation({
+    mutationFn: async ({ conteoId, motivo }: { conteoId: string; motivo: string }) => {
+      const { data, error } = await cancelarConteo(conteoId, motivo)
+      if (error) throw error
+      return data
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['conteos'] })
+    },
+  })
+}
+
+/** [MIG751] ¿La persona conectada puede aprobar conteos y ajustar stock? */
+export function usePuedeAprobarInventario() {
+  return useQuery({
+    queryKey: ['inventario-puede-aprobar'],
+    queryFn: puedeAprobarInventario,
+    staleTime: 5 * 60_000,
   })
 }
 
