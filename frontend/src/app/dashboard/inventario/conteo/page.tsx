@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useMemo, useCallback } from 'react'
+import { useState, useMemo, useCallback, useEffect } from 'react'
 import {
   ScanLine,
   Package,
@@ -11,6 +11,9 @@ import {
   ChevronDown,
   Search,
   ArrowLeft,
+  ClipboardCheck,
+  Clock,
+  XCircle,
 } from 'lucide-react'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
@@ -39,11 +42,16 @@ import {
 } from '@/hooks/use-inventario'
 import { useScanner } from '@/hooks/use-scanner'
 import { useAuth } from '@/contexts/auth-context'
+import { useToast } from '@/contexts/toast-context'
+import {
+  RevisarDiferenciasConteo,
+  type ConteoParaRevisar,
+} from '@/components/inventario/revisar-diferencias-conteo'
 
 // ---------------------------------------------------------------------------
 // Types
 // ---------------------------------------------------------------------------
-type Step = 'list' | 'create' | 'counting' | 'completed'
+type Step = 'list' | 'create' | 'counting' | 'review'
 
 interface ConteoActivo {
   id: string
@@ -58,16 +66,17 @@ interface ConteoActivo {
 // ---------------------------------------------------------------------------
 function getEstadoConteoBadge(estado: string) {
   const map: Record<string, string> = {
-    en_proceso: 'bg-amber-100 text-amber-700',
-    completado: 'bg-green-100 text-green-700',
-    aprobado: 'bg-blue-100 text-blue-700',
-    rechazado: 'bg-red-100 text-red-700',
+    en_proceso: 'bg-amber-100 text-amber-800',
+    completado: 'bg-pillado-orange-100 text-pillado-orange-800',
+    aprobado: 'bg-pillado-green-100 text-pillado-green-800',
+    cancelado: 'bg-gray-200 text-gray-700',
   }
+  // [MIG751] Palabras de bodega: qué falta hacer con el conteo.
   const labels: Record<string, string> = {
-    en_proceso: 'En Proceso',
-    completado: 'Completado',
-    aprobado: 'Aprobado',
-    rechazado: 'Rechazado',
+    en_proceso: 'Contando',
+    completado: 'Por aprobar',
+    aprobado: 'Stock ajustado',
+    cancelado: 'Cancelado',
   }
   return (
     <span
@@ -88,9 +97,9 @@ function getTipoBadge(tipo: string) {
     selectivo: 'bg-orange-100 text-orange-700',
   }
   const labels: Record<string, string> = {
-    ciclico: 'Ciclico',
-    general: 'General',
-    selectivo: 'Selectivo',
+    ciclico: 'Por sectores',
+    general: 'Toda la bodega',
+    selectivo: 'Algunos productos',
   }
   return (
     <span
@@ -114,11 +123,14 @@ function getDiferenciaColor(diferencia: number) {
 // Main page
 // ---------------------------------------------------------------------------
 export default function ConteoPage() {
-  const { user, perfil } = useAuth()
+  const { user } = useAuth()
+  const toast = useToast()
 
   // Step state
   const [step, setStep] = useState<Step>('list')
   const [conteoActivo, setConteoActivo] = useState<ConteoActivo | null>(null)
+  const [conteoRevision, setConteoRevision] = useState<ConteoParaRevisar | null>(null)
+  const [revisionCancelando, setRevisionCancelando] = useState(false)
 
   // Create form
   const [bodegaId, setBodegaId] = useState('')
@@ -160,7 +172,7 @@ export default function ConteoPage() {
     useScanner(handleScan)
 
   // When barcode product resolves, auto-select it
-  useMemo(() => {
+  useEffect(() => {
     if (productoScanned && scannedCode) {
       setSelectedProducto(productoScanned)
       setScannedCode(null)
@@ -230,10 +242,42 @@ export default function ConteoPage() {
     if (!conteoActivo) return
     try {
       await completar.mutateAsync(conteoActivo.id)
-      setStep('completed')
-    } catch {
-      // error handled by mutation
+      // [MIG751] Antes acá terminaba todo y el stock nunca se corregía.
+      // Ahora sigue el paso que faltaba: revisar diferencias y aprobar.
+      setConteoRevision({
+        id: conteoActivo.id,
+        estado: 'completado',
+        bodega_nombre: conteoActivo.bodega_nombre,
+        fecha_inicio: conteoActivo.fecha_inicio,
+      })
+      setRevisionCancelando(false)
+      setStep('review')
+    } catch (err) {
+      toast.error((err as { message?: string })?.message || 'No se pudo terminar el conteo.')
     }
+  }
+
+  const abrirConteo = (c: any, cancelar = false) => {
+    if (c.estado === 'en_proceso' && !cancelar) {
+      setConteoActivo({
+        id: c.id,
+        bodega_id: c.bodega_id,
+        bodega_nombre: c.bodega?.nombre ?? '',
+        tipo: c.tipo,
+        fecha_inicio: c.fecha_inicio ?? c.created_at,
+      })
+      setStep('counting')
+      return
+    }
+    setConteoRevision({
+      id: c.id,
+      estado: c.estado,
+      bodega_nombre: c.bodega?.nombre ?? '',
+      fecha_inicio: c.fecha_inicio ?? c.created_at,
+      motivo_cancelacion: c.motivo_cancelacion,
+    })
+    setRevisionCancelando(cancelar)
+    setStep('review')
   }
 
   const handleToggleScanner = async () => {
@@ -257,6 +301,8 @@ export default function ConteoPage() {
   const handleVolver = () => {
     setStep('list')
     setConteoActivo(null)
+    setConteoRevision(null)
+    setRevisionCancelando(false)
     setSelectedProducto(null)
     setStockFisico('')
     setSearchProducto('')
@@ -265,19 +311,33 @@ export default function ConteoPage() {
 
   // ── Step: List (previous conteos) ────────────────────────
   if (step === 'list') {
+    const lista = (conteos ?? []) as any[]
+    const porAprobar = lista.filter((c) => c.estado === 'completado').length
     return (
       <div className="space-y-6">
-        <div className="flex items-center justify-between">
-          <h1 className="text-2xl font-bold text-gray-900">Conteos de Inventario</h1>
-          <Button
-            variant="primary"
-            size="lg"
-            onClick={() => setStep('create')}
-          >
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h1 className="text-2xl font-bold text-gray-900">Conteo de inventario</h1>
+            <p className="mt-1 text-sm text-gray-500">
+              Cuente lo que hay en la bodega. Al terminar, la jefatura revisa las diferencias
+              y con un botón el stock queda igual a lo contado.
+            </p>
+          </div>
+          <Button variant="primary" size="lg" onClick={() => setStep('create')}>
             <Plus className="h-5 w-5" />
-            Iniciar Conteo
+            Empezar un conteo
           </Button>
         </div>
+
+        {porAprobar > 0 && (
+          <div className="flex items-center gap-3 rounded-xl border-2 border-pillado-orange-200 bg-pillado-orange-50 p-4 text-base text-gray-800">
+            <ClipboardCheck className="h-6 w-6 shrink-0 text-pillado-orange-500" />
+            <span>
+              Hay <strong>{porAprobar}</strong> conteo{porAprobar === 1 ? '' : 's'} terminado
+              {porAprobar === 1 ? '' : 's'} esperando que se revisen las diferencias.
+            </span>
+          </div>
+        )}
 
         {loadingConteos && (
           <div className="flex justify-center py-16">
@@ -285,84 +345,77 @@ export default function ConteoPage() {
           </div>
         )}
 
-        {!loadingConteos && (!conteos || (conteos as any[]).length === 0) && (
+        {!loadingConteos && lista.length === 0 && (
           <Card>
             <CardContent>
               <EmptyState
                 icon={List}
-                title="Sin conteos registrados"
-                description="Inicie un conteo fisico para comparar el stock del sistema contra el real."
-                action={{
-                  label: 'Iniciar Conteo',
-                  onClick: () => setStep('create'),
-                }}
+                title="Todavía no hay conteos"
+                description="Empiece un conteo para comparar lo que dice el sistema con lo que hay en la bodega."
+                action={{ label: 'Empezar un conteo', onClick: () => setStep('create') }}
               />
             </CardContent>
           </Card>
         )}
 
-        {!loadingConteos && conteos && (conteos as any[]).length > 0 && (
-          <Card>
-            {/* Desktop table */}
-            <div className="hidden md:block">
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Fecha</TableHead>
-                    <TableHead>Bodega</TableHead>
-                    <TableHead>Tipo</TableHead>
-                    <TableHead>Estado</TableHead>
-                    <TableHead>Responsable</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {(conteos as any[]).map((c) => (
-                    <TableRow key={c.id}>
-                      <TableCell className="whitespace-nowrap text-xs">
-                        {formatDate(c.created_at)}
-                      </TableCell>
-                      <TableCell className="text-sm">
-                        {c.bodega?.nombre ?? '--'}
-                      </TableCell>
-                      <TableCell>{getTipoBadge(c.tipo)}</TableCell>
-                      <TableCell>{getEstadoConteoBadge(c.estado)}</TableCell>
-                      <TableCell className="text-xs text-gray-500">
-                        {c.responsable?.nombre_completo ?? '--'}
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            </div>
-
-            {/* Mobile cards */}
-            <div className="space-y-2 p-4 md:hidden">
-              {(conteos as any[]).map((c) => (
-                <div
-                  key={c.id}
-                  className="rounded-lg border border-gray-100 p-3"
-                >
-                  <div className="flex items-start justify-between">
-                    <div>
-                      <p className="text-sm font-semibold text-gray-900">
-                        {c.bodega?.nombre ?? '--'}
+        {!loadingConteos && lista.length > 0 && (
+          <div className="space-y-3">
+            {lista.map((c) => {
+              const dias = Math.floor((Date.now() - new Date(c.fecha_inicio ?? c.created_at).getTime()) / 86_400_000)
+              const pegado = c.estado === 'en_proceso' && dias >= 7
+              return (
+                <Card key={c.id} className={cn(c.estado === 'completado' && 'border-2 border-pillado-orange-200')}>
+                  <CardContent className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center">
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <p className="text-base font-semibold text-gray-900">{c.bodega?.nombre ?? '--'}</p>
+                        {getEstadoConteoBadge(c.estado)}
+                        {getTipoBadge(c.tipo)}
+                      </div>
+                      <p className="mt-1 text-sm text-gray-500">
+                        Empezado el {formatDate(c.fecha_inicio ?? c.created_at)}
+                        {c.responsable?.nombre_completo ? ` · ${c.responsable.nombre_completo}` : ''}
                       </p>
-                      <p className="text-xs text-gray-400">
-                        {formatDate(c.created_at)}
-                      </p>
+                      {pegado && (
+                        <p className="mt-1 flex items-center gap-1 text-sm font-medium text-pillado-orange-700">
+                          <Clock className="h-4 w-4" />
+                          Lleva {dias} días abierto. Termínelo o cancélelo.
+                        </p>
+                      )}
+                      {c.estado === 'cancelado' && c.motivo_cancelacion && (
+                        <p className="mt-1 flex items-center gap-1 text-sm text-gray-500">
+                          <XCircle className="h-4 w-4" /> {c.motivo_cancelacion}
+                        </p>
+                      )}
                     </div>
-                    {getEstadoConteoBadge(c.estado)}
-                  </div>
-                  <div className="mt-2 flex items-center justify-between">
-                    {getTipoBadge(c.tipo)}
-                    <span className="text-xs text-gray-500">
-                      {c.responsable?.nombre_completo ?? '--'}
-                    </span>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </Card>
+                    <div className="flex flex-col gap-2 sm:w-64">
+                      {c.estado === 'en_proceso' && (
+                        <>
+                          <Button size="lg" variant="outline" onClick={() => abrirConteo(c)}>
+                            Seguir contando
+                          </Button>
+                          <Button size="sm" variant="ghost" onClick={() => abrirConteo(c, true)}>
+                            Cancelar conteo
+                          </Button>
+                        </>
+                      )}
+                      {c.estado === 'completado' && (
+                        <Button size="lg" variant="secondary" onClick={() => abrirConteo(c)}>
+                          <ClipboardCheck className="h-5 w-5" />
+                          Revisar diferencias
+                        </Button>
+                      )}
+                      {(c.estado === 'aprobado' || c.estado === 'cancelado') && (
+                        <Button size="lg" variant="ghost" onClick={() => abrirConteo(c)}>
+                          Ver detalle
+                        </Button>
+                      )}
+                    </div>
+                  </CardContent>
+                </Card>
+              )
+            })}
+          </div>
         )}
       </div>
     )
@@ -414,9 +467,9 @@ export default function ConteoPage() {
                   onChange={(e) => setTipo(e.target.value)}
                   className="min-h-[48px] w-full appearance-none rounded-lg border border-gray-300 bg-white px-3 pr-8 text-sm focus:border-pillado-green-500 focus:outline-none focus:ring-2 focus:ring-pillado-green-500/20"
                 >
-                  <option value="ciclico">Ciclico</option>
-                  <option value="general">General</option>
-                  <option value="selectivo">Selectivo</option>
+                  <option value="ciclico">Por sectores</option>
+                  <option value="general">Toda la bodega</option>
+                  <option value="selectivo">Algunos productos</option>
                 </select>
                 <ChevronDown className="pointer-events-none absolute right-2 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
               </div>
@@ -656,166 +709,41 @@ export default function ConteoPage() {
           <Button
             variant="primary"
             size="lg"
-            className="w-full bg-green-600 hover:bg-green-700 active:bg-green-800"
+            className="w-full text-lg"
             onClick={handleCompletarConteo}
             loading={completar.isPending}
             disabled={countStats.total === 0}
           >
             <CheckCircle2 className="h-5 w-5" />
-            Finalizar Conteo
+            Terminé de contar: revisar diferencias
           </Button>
         </div>
       </div>
     )
   }
 
-  // ── Step: Completed ──────────────────────────────────────
-  if (step === 'completed') {
-    const itemsConDiferencia = (detalleItems as any[] | null)?.filter((d) => {
-      const fisico = d.stock_fisico ?? d.cantidad_contada ?? 0
-      const sistema = d.stock_sistema ?? 0
-      return fisico - sistema !== 0
-    }) ?? []
-
+  // ── Step: Revisar diferencias → aprobar y ajustar (MIG751) ─
+  if (step === 'review' && conteoRevision) {
     return (
       <div className="space-y-6">
-        <h1 className="text-2xl font-bold text-gray-900">Conteo Completado</h1>
-
-        {/* Summary cards */}
-        <div className="grid grid-cols-3 gap-3">
-          <Card>
-            <CardContent className="flex flex-col items-center p-4 text-center">
-              <Package className="mb-1 h-6 w-6 text-pillado-green-600" />
-              <p className="text-2xl font-bold text-gray-900">
-                {countStats.total}
-              </p>
-              <p className="text-xs text-gray-500">Total Items</p>
-            </CardContent>
-          </Card>
-          <Card>
-            <CardContent className="flex flex-col items-center p-4 text-center">
-              <AlertTriangle className="mb-1 h-6 w-6 text-amber-600" />
-              <p className="text-2xl font-bold text-gray-900">
-                {countStats.conDiferencia}
-              </p>
-              <p className="text-xs text-gray-500">Con Diferencia</p>
-            </CardContent>
-          </Card>
-          <Card>
-            <CardContent className="flex flex-col items-center p-4 text-center">
-              <AlertTriangle className="mb-1 h-6 w-6 text-red-600" />
-              <p className="text-2xl font-bold text-red-600">
-                {formatCLP(countStats.valorDiferencia)}
-              </p>
-              <p className="text-xs text-gray-500">Dif. Valorizada</p>
-            </CardContent>
-          </Card>
+        <div className="flex items-center gap-3">
+          <Button variant="ghost" size="sm" onClick={handleVolver} aria-label="Volver a conteos">
+            <ArrowLeft className="h-4 w-4" />
+          </Button>
+          <div>
+            <h1 className="text-2xl font-bold text-gray-900">Revisar diferencias</h1>
+            <p className="text-sm text-gray-500">
+              {conteoRevision.bodega_nombre} · empezado el {formatDate(conteoRevision.fecha_inicio)}
+            </p>
+          </div>
         </div>
-
-        {/* Items with differences */}
-        {itemsConDiferencia.length > 0 && (
-          <Card>
-            <CardHeader>
-              <CardTitle className="text-sm font-semibold text-gray-700">
-                Items con Diferencias ({itemsConDiferencia.length})
-              </CardTitle>
-            </CardHeader>
-            <CardContent className="p-0">
-              {/* Desktop */}
-              <div className="hidden md:block">
-                <Table>
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead>Producto</TableHead>
-                      <TableHead className="text-right">Sistema</TableHead>
-                      <TableHead className="text-right">Fisico</TableHead>
-                      <TableHead className="text-right">Diferencia</TableHead>
-                      <TableHead className="text-right">
-                        Dif. Valorizada
-                      </TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {itemsConDiferencia.map((d: any) => {
-                      const fisico = d.stock_fisico ?? d.cantidad_contada ?? 0
-                      const sistema = d.stock_sistema ?? 0
-                      const diferencia = fisico - sistema
-                      return (
-                        <TableRow key={d.id}>
-                          <TableCell className="font-medium">
-                            {d.producto?.nombre ?? '--'}
-                          </TableCell>
-                          <TableCell className="text-right">{sistema}</TableCell>
-                          <TableCell className="text-right">{fisico}</TableCell>
-                          <TableCell
-                            className={cn(
-                              'text-right font-bold',
-                              getDiferenciaColor(diferencia)
-                            )}
-                          >
-                            {diferencia > 0 ? '+' : ''}
-                            {diferencia}
-                          </TableCell>
-                          <TableCell className="text-right">
-                            {formatCLP(d.diferencia_valorizada ?? 0)}
-                          </TableCell>
-                        </TableRow>
-                      )
-                    })}
-                  </TableBody>
-                </Table>
-              </div>
-
-              {/* Mobile */}
-              <div className="space-y-2 p-4 md:hidden">
-                {itemsConDiferencia.map((d: any) => {
-                  const fisico = d.stock_fisico ?? d.cantidad_contada ?? 0
-                  const sistema = d.stock_sistema ?? 0
-                  const diferencia = fisico - sistema
-                  return (
-                    <div
-                      key={d.id}
-                      className="rounded-lg border border-gray-100 p-3"
-                    >
-                      <p className="text-sm font-semibold text-gray-900">
-                        {d.producto?.nombre ?? '--'}
-                      </p>
-                      <div className="mt-1 flex justify-between text-xs text-gray-500">
-                        <span>
-                          Sistema: {sistema} | Fisico: {fisico}
-                        </span>
-                        <span
-                          className={cn(
-                            'font-bold',
-                            getDiferenciaColor(diferencia)
-                          )}
-                        >
-                          {diferencia > 0 ? '+' : ''}
-                          {diferencia}
-                        </span>
-                      </div>
-                      {d.diferencia_valorizada != null && d.diferencia_valorizada > 0 && (
-                        <p className="mt-1 text-right text-xs text-gray-400">
-                          {formatCLP(d.diferencia_valorizada)}
-                        </p>
-                      )}
-                    </div>
-                  )
-                })}
-              </div>
-            </CardContent>
-          </Card>
-        )}
-
-        <Button
-          variant="primary"
-          size="lg"
-          className="w-full"
-          onClick={handleVolver}
-        >
-          <List className="h-5 w-5" />
-          Volver a Conteos
-        </Button>
+        <RevisarDiferenciasConteo
+          key={conteoRevision.id}
+          conteo={conteoRevision}
+          usuarioId={user?.id ?? ''}
+          onTerminado={handleVolver}
+          iniciarCancelando={revisionCancelando}
+        />
       </div>
     )
   }
