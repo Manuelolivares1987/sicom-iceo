@@ -3,6 +3,7 @@
 import { IsRestoringProvider, QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { useEffect, useState, type ReactNode } from 'react'
 import { leerSesionPersistida, leerIdentidadEquipo } from '@/lib/supabase'
+import { estaEnLinea } from '@/lib/conectividad'
 import {
   escucharConsultas, fijarUsuarioConsultas, pedirAlmacenamientoPersistente, restaurarConsultas,
   MAX_EDAD_CONSULTAS_MS,
@@ -46,6 +47,13 @@ export function QueryProvider({ children }: { children: ReactNode }) {
     // Si IndexedDB se cuelga, no se deja la pantalla esperando.
     const limite = setTimeout(() => { if (!cancelado) setRestaurando(false) }, 3000)
     void restaurarConsultas(queryClient).finally(() => {
+      // Lo restaurado se MUESTRA de inmediato, pero con señal se vuelve a pedir:
+      // trae su fecha de cuando se guardó y, si es de hace segundos (recargar la
+      // página), contaba como «fresco» y no se pedía de nuevo. El invalidate de
+      // auth-context (nadie → alguien) no alcanza: si la sesión se lee antes de
+      // que IndexedDB conteste, invalida una caché vacía y lo restaurado llega
+      // después. «Hoy en bodega» seguía mostrando vales ya entregados.
+      if (!cancelado && estaEnLinea()) void queryClient.invalidateQueries()
       clearTimeout(limite)
       if (!cancelado) setRestaurando(false)
     })
