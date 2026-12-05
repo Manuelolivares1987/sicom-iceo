@@ -73,6 +73,14 @@ function leerPerfilCache(userId: string): UsuarioPerfil | null {
   } catch { return null }
 }
 
+/** Último rol Calama conocido de ese usuario (lo escribe fetchPerfil con señal). */
+function leerRolCalamaCache(userId: string): RolCalama | null {
+  try {
+    const rc = JSON.parse(localStorage.getItem(ROL_CALAMA_KEY) ?? 'null') as { id?: string; rol?: RolCalama | null } | null
+    return rc?.id === userId ? (rc.rol ?? null) : null
+  } catch { return null }
+}
+
 function guardarPerfilCache(p: UsuarioPerfil): void {
   try { localStorage.setItem(PERFIL_CACHE_KEY, JSON.stringify(p)) } catch { /* noop */ }
 }
@@ -207,7 +215,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (rcErr) {
         // 42P01 = tabla no existe, lo silenciamos. Otros errores los logueamos.
         if (rcErr.code !== '42P01') console.warn('rol_calama fetch warning:', rcErr.message)
-        setRolCalama(null)
+        // [05-12-2026] Sin señal la consulta falla: antes el rol quedaba en null
+        // y el operador de Calama dejaba de serlo (aparecía «Volver al panel»
+        // flotando encima del lienzo de la firma). Se usa el último conocido,
+        // igual que el perfil.
+        setRolCalama(rcErr.code === '42P01' ? null : leerRolCalamaCache(userId))
       } else {
         const r = (rc?.rol_calama as RolCalama | undefined) ?? null
         setRolCalama(r)
@@ -216,7 +228,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
     } catch (e) {
       console.warn('rol_calama lookup failed', e)
-      setRolCalama(null)
+      setRolCalama(leerRolCalamaCache(userId))
     }
   }, [])
 
@@ -236,7 +248,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const u0 = local?.user ?? leerIdentidadEquipo()
       const p0 = u0 ? leerPerfilCache(u0.id) : null
       if (u0 && p0) {
-        setUser(u0); setPerfil(p0); setPerfilEstado('listo')
+        setUser(u0); setPerfil(p0); setPerfilEstado('listo'); setRolCalama(leerRolCalamaCache(u0.id))
         setSesionSinValidar(true); setSesionPerdida(!local)
         setLoading(false)
       }
