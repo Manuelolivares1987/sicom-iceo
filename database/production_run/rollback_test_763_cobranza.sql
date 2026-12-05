@@ -167,7 +167,7 @@ BEGIN
     IF (SELECT count(*) FROM cobranza_gestion) = 0 THEN RAISE EXCEPTION 'FALLO: el administrador no ve las gestiones'; END IF;
     RAISE NOTICE '13 administrador lee % gestiones', (SELECT count(*) FROM cobranza_gestion);
     BEGIN
-        UPDATE cobranza_promesa SET monto = 1;
+        UPDATE cobranza_promesa SET monto = 1 WHERE id IS NOT NULL;
         IF FOUND THEN RAISE EXCEPTION 'FALLO: el administrador editó directo'; END IF;
         RAISE NOTICE '13b update directo: sin efecto';
     EXCEPTION WHEN insufficient_privilege THEN RAISE NOTICE '13b update directo rechazado (solo por RPC)';
