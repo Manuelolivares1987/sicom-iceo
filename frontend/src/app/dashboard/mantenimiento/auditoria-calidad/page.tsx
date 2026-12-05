@@ -5,7 +5,7 @@ import { useSearchParams } from 'next/navigation'
 import {
   ShieldCheck, AlertTriangle, CheckCircle2, XCircle, MinusCircle,
   ClipboardList, Clock, PlusCircle, FileWarning, Gauge,
-  Calendar, ChevronLeft, ChevronRight, ChevronDown, Play, Trash2, Layers, Save, Camera,
+  Calendar, Truck, ChevronLeft, ChevronRight, ChevronDown, Play, Trash2, Layers, Save, Camera,
 } from 'lucide-react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card'
@@ -18,6 +18,8 @@ import { SignaturePad } from '@/components/ui/signature-pad'
 import { useToast } from '@/contexts/toast-context'
 import { useRequireAuth } from '@/hooks/use-require-auth'
 import { usePermissions } from '@/hooks/use-permissions'
+import { SalidasArriendoCalidad } from '@/components/calidad/salidas-arriendo'
+import { NcPorEquipoCalidad } from '@/components/calidad/nc-por-equipo'
 import {
   useAuditoriasPendientes, useAuditoriaItems, useEquiposParaAuditar,
   useIniciarAuditoria, useResolverAuditoria, useDiferidosActivo,
@@ -105,9 +107,10 @@ function AuditoriaCalidadPageInner() {
   const [sel, setSel] = useState<{ auditoria_id: string; activo_id: string; label: string } | null>(null)
   // ?tab=plan abre directo el plan semanal (entrada propia en el sidebar).
   const searchParams = useSearchParams()
-  const [tab, setTab] = useState<'auditorias' | 'plan'>('auditorias')
+  const [tab, setTab] = useState<'auditorias' | 'plan' | 'salidas' | 'nc'>('auditorias')
   useEffect(() => {
-    if (searchParams.get('tab') === 'plan') setTab('plan')
+    const t = searchParams.get('tab')
+    if (t === 'plan' || t === 'salidas' || t === 'nc') setTab(t)
   }, [searchParams])
 
   return (
@@ -134,7 +137,7 @@ function AuditoriaCalidadPageInner() {
 
       {/* Tabs: Auditorías | Plan semanal */}
       <div className="flex gap-2 border-b">
-        {([['auditorias', 'Auditorías', ShieldCheck], ['plan', 'Plan semanal', Layers]] as const).map(([id, label, Icon]) => (
+        {([['auditorias', 'Auditorías', ShieldCheck], ['plan', 'Plan semanal', Layers], ['nc', 'No conformidades', FileWarning], ['salidas', 'Salidas a arriendo', Truck]] as const).map(([id, label, Icon]) => (
           <button key={id} onClick={() => setTab(id)}
                   className={cn('flex items-center gap-1 px-3 py-2 text-sm font-medium border-b-2 transition-colors',
                     tab === id ? 'border-emerald-600 text-emerald-700' : 'border-transparent text-gray-500 hover:text-gray-700')}>
@@ -142,6 +145,9 @@ function AuditoriaCalidadPageInner() {
           </button>
         ))}
       </div>
+
+      {tab === 'nc' && <NcPorEquipoCalidad puedeGestionar={puedeAuditar} />}
+      {tab === 'salidas' && <SalidasArriendoCalidad puedeRevisar={puedeAuditar} />}
 
       {tab === 'plan' && (
         <PlanSemanalCalidad

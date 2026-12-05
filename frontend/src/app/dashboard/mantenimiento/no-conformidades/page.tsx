@@ -1,5 +1,6 @@
 'use client'
 
+import { severidadLabel } from '@/lib/calidad-severidad'
 import { Fragment, useEffect, useMemo, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import {
@@ -477,7 +478,7 @@ export default function NoConformidadesPage() {
                         <span className="mt-0.5 block text-[11px] text-gray-600">«{nc.observacion_item}»</span>
                       )}
                       <span className="mt-0.5 block text-[10px] text-muted-foreground">
-                        {ESTADO_BADGE[nc.estado_planificacion]?.t ?? nc.estado_planificacion} · {nc.severidad}
+                        {ESTADO_BADGE[nc.estado_planificacion]?.t ?? nc.estado_planificacion} · {severidadLabel(nc.severidad)}
                       </span>
                     </span>
                   </button>
@@ -646,7 +647,7 @@ export default function NoConformidadesPage() {
                           {nc.diferible
                             ? <span title="Observación del checklist: para la próxima OS, no bloquea el certificado"
                                     className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold text-amber-800">👁 observación</span>
-                            : <Badge variant={nc.severidad as any} className="text-[10px]">{nc.severidad}</Badge>}
+                            : <Badge variant={nc.severidad as any} className="text-[10px]">{severidadLabel(nc.severidad)}</Badge>}
                         </td>
                         <td className="p-2 text-center whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
                           <RecobroMenu ncIds={[nc.id]} actual={nc.recobro} onDone={invalidar}
@@ -944,7 +945,7 @@ function NcFichaModal({ nc, patente, onClose, onDone }: {
               {nc.ot_folio ? ` · OT ${nc.ot_folio}` : ''}
             </p>
             <div className="mt-1 flex flex-wrap items-center gap-1">
-              <Badge variant={nc.severidad as any} className="text-[10px]">{nc.severidad}</Badge>
+              <Badge variant={nc.severidad as any} className="text-[10px]">{severidadLabel(nc.severidad)}</Badge>
               <Badge variant={(ESTADO_BADGE[nc.estado_planificacion]?.v) ?? 'default'} className="text-[10px]">
                 {ESTADO_BADGE[nc.estado_planificacion]?.t ?? nc.estado_planificacion}
               </Badge>
@@ -1448,8 +1449,7 @@ function NotaAccionNc({ nota, onDone }: { nota: OTNota; onDone?: () => void }) {
     <div className="mt-1.5 flex items-center gap-1.5">
       <select value={sev} onChange={(e) => setSev(e.target.value as typeof sev)}
               className="rounded border border-gray-300 px-1.5 py-0.5 text-[11px]">
-        <option value="baja">Baja</option><option value="media">Media</option>
-        <option value="alta">Alta</option><option value="critica">Crítica</option>
+        <option value="media">Menor</option><option value="alta">Mayor</option><option value="critica">Crítica</option>
       </select>
       <button type="button" onClick={convertir} disabled={busy}
               title="Crea una NC con esta foto y este texto, a nombre del operador que la escribió"
@@ -2039,7 +2039,7 @@ function RecursosEquipoModal({ equipo, onClose, onDone }: { equipo: EquipoNC; on
                   </a>
                 )}
                 <span className="flex-1 text-gray-700">{nc.descripcion}</span>
-                <Badge variant={nc.severidad as any} className="text-[9px] shrink-0">{nc.severidad}</Badge>
+                <Badge variant={nc.severidad as any} className="text-[9px] shrink-0">{severidadLabel(nc.severidad)}</Badge>
               </div>
             ))}
           </div>
@@ -2191,7 +2191,7 @@ function RegistrarNcModal({ onClose, onDone }: { onClose: () => void; onDone: ()
         </label>
         <label className="text-xs font-medium block">Severidad
           <select value={sev} onChange={(e) => setSev(e.target.value)} className="mt-0.5 w-full rounded border px-2 py-1.5 text-sm">
-            <option value="baja">Baja</option><option value="media">Media</option><option value="alta">Alta</option><option value="critica">Crítica</option>
+            <option value="media">Menor</option><option value="alta">Mayor</option><option value="critica">Crítica</option>
           </select>
         </label>
         <label className="text-xs font-medium block">Foto <span className="text-red-500">*</span> (obligatoria)

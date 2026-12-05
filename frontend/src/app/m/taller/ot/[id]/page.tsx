@@ -24,6 +24,7 @@ import {
 } from '@/lib/services/taller-plan-semanal'
 import { RECURSO_ESTADO_LABEL } from '@/lib/services/ot-recursos'
 import { buscarProductos } from '@/lib/services/ot-materiales'
+import { LiberacionCalidadAviso } from '@/components/calidad/liberacion-calidad'
 import {
   useMecanicoOTs, useMecanicoChecklist, useMarcarItem, useQuitarFotoItem, useTimingMecanico,
   useAutoSyncTaller, useNetworkStatus, useRecursosOT, useSolicitarRecurso,
@@ -1368,6 +1369,9 @@ export default function MecanicoOTPage() {
           El checklist completo ya se hizo en una OT anterior: aquí van las {total} tareas que salieron NO OK.
         </p>
       )}
+
+      {/* [MIG743] La OT de entrega no se finaliza sin la liberación de Calidad */}
+      {esEntrega && online && ot?.activo_id && <LiberacionCalidadAviso activoId={ot.activo_id} />}
 
       {/* [Entrega] Paso del cliente: revisar el resumen y firmar, y listo */}
       {esEntrega && itemFirmaCliente && !medidoresPendientes && total > 0 && (
