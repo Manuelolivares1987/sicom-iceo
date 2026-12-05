@@ -31,6 +31,7 @@ const accionDe: Record<string, string> = {
   preventiva_horas:    'Programar',
   calidad_salida:      'Revisar salida',
   calidad_retencion:   'Firmar punto',
+  calidad_remota:      'Firmar liberación',
 }
 
 // Adónde lleva una alerta.
@@ -54,6 +55,8 @@ function rutaAlerta(entidadTipo: string | null, tipo?: string | null, entidadId?
     case 'calidad_salida':      return '/dashboard/mantenimiento/auditoria-calidad?tab=salidas'
     // [MIG745] El mecánico pidió inspección de un punto de retención.
     case 'calidad_retencion':   return '/dashboard/mantenimiento/auditoria-calidad?tab=retencion'
+    // [MIG747] El supervisor de Calama envió su inspección: Calidad firma a distancia.
+    case 'calidad_remota':      return '/dashboard/mantenimiento/auditoria-calidad'
   }
   switch (entidadTipo) {
     case 'no_conformidad': return '/dashboard/mantenimiento/no-conformidades'
