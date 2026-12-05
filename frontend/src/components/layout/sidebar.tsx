@@ -10,6 +10,7 @@ import { usePermissions, type Module, type ExtendedModule } from '@/hooks/use-pe
 import {
   Bot,
   HandCoins,
+  FileCheck2,
   LayoutDashboard,
   FileText,
   Share2,
@@ -165,6 +166,12 @@ const navGroups: NavGroup[] = [
             badge: 'Nuevo',
             roles: ['administrador', 'gerencia', 'subgerente_operaciones'],
             tooltip: 'Cartera de clientes desde Softland: vencido, por vencer y quién paga cómo',
+          },
+          {
+            label: 'Facturas proveedores', href: '/dashboard/finanzas/proveedores', icon: FileCheck2,
+            badge: 'Nuevo',
+            roles: ['administrador', 'gerencia', 'subgerente_operaciones'],
+            tooltip: 'Facturas recibidas en el SII: aceptar o reclamar dentro de los 8 días, cruzadas con OC y recepción',
           },
         ],
       },
