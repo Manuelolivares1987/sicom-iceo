@@ -10,6 +10,8 @@ import { usePermissions, type Module, type ExtendedModule } from '@/hooks/use-pe
 import {
   Bot,
   HandCoins,
+  Receipt,
+  Tags,
   Landmark,
   LayoutDashboard,
   FileText,
@@ -167,6 +169,13 @@ const navGroups: NavGroup[] = [
             badge: 'Nuevo',
             roles: ['administrador', 'gerencia', 'subgerente_operaciones'],
             tooltip: 'Cartera de clientes desde Softland: vencido, por vencer y quién paga cómo',
+          },
+          // [MIG764] La base filtra (fn_estado_pago_puede_ver: finanzas o comercial).
+          {
+            label: 'Estados de pago', href: '/dashboard/finanzas/estados-pago', icon: Receipt,
+            badge: 'Nuevo',
+            roles: ['administrador', 'gerencia', 'subgerente_operaciones'],
+            tooltip: 'Prefactura mensual por contrato y patente: el cliente la aprueba por link y sale el archivo para Softland',
           },
           // Mismo permiso que cobranza (fn_finanzas_puede_ver, MIG762).
           {
@@ -390,6 +399,12 @@ const navGroups: NavGroup[] = [
       { label: 'Consolidado Combustible', href: '/dashboard/comercial/combustible-consolidado', icon: Fuel, module: 'comercial', badge: 'Nuevo' },
       // [MIG736] Cotizaciones de camiones y estanques para licitaciones.
       { label: 'Cotizaciones de equipos', href: '/dashboard/comercial/cotizaciones-equipos', icon: Truck, module: 'comercial', badge: 'Nuevo' },
+      // [MIG764] Comercial carga y mantiene las tarifas; la base edita solo con comercial/edit.
+      { label: 'Tarifas de arriendo', href: '/dashboard/comercial/tarifas', icon: Tags, module: 'comercial', badge: 'Nuevo',
+        tooltip: 'Tarifa por contrato y patente, descuento por indisponibilidad e historial' },
+      // Comercial genera y envía el estado de pago (su menú es solo «Negocio»).
+      { label: 'Estados de pago', href: '/dashboard/finanzas/estados-pago', icon: Receipt, roles: ['comercial'], badge: 'Nuevo',
+        tooltip: 'Prefactura mensual que el cliente aprueba por link' },
     ],
   },
   // Bodega — UNA sola entrada. El Panel Bodega centraliza TODAS las acciones
