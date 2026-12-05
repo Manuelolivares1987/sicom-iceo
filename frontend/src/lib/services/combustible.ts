@@ -340,7 +340,7 @@ function normalizarInput(input: VehiculoExternoInput) {
 export async function crearVehiculoExterno(input: VehiculoExternoInput) {
   const { error } = await supabase
     .from('vehiculos_autorizados_externos')
-    .insert(normalizarInput(input))
+    .insert({ ...normalizarInput(input), activo: true })
   if (error) throw error
 }
 

@@ -382,29 +382,44 @@ const navGroups: NavGroup[] = [
   // <QuickActionsGrid> agrupados por seccion. El bodeguero no tiene que
   // navegar entre multiples paneles.
   {
+    // [05-12-2026] Manuel: «la pantalla del bodeguero es súper enredada».
+    // Arriba, en el orden de su día: qué hay hoy, cargar combustible, lo que
+    // llegó, entregar vales, comprar lo que falta y enviar a faena. Reportes y
+    // tarjeta pasan a «Bodega · reportes». No se borra ninguna pantalla.
     label: 'Bodega',
     items: [
+      { label: 'Mi bodega', href: '/dashboard/bodega/mi-bodega', icon: Sun, extendedModule: 'bodega',
+        tooltip: 'Vales por entregar, repuestos por conseguir y lo que llegó, en una pantalla' },
+      { label: 'Cargar combustible', href: '/dashboard/combustible/salida', icon: Fuel, extendedModule: 'bodega',
+        tooltip: 'Despacho a un camión de la flota o externo (MYG, Lisset…). Si la patente no está, se agrega ahí mismo' },
+      { label: 'Ingresar mercadería', href: '/dashboard/bodega/ingreso', icon: PackagePlus, extendedModule: 'bodega',
+        tooltip: 'Llegó una factura o guía: proveedor, documento, productos → stock. Sin orden de compra' },
+      { label: 'Entregar vales', href: '/dashboard/bodega/tickets', icon: Ticket, extendedModule: 'bodega',
+        tooltip: 'Vales del taller por despachar (con fotos), solicitudes de material e historial' },
+      { label: 'Comprar repuestos', href: '/dashboard/bodega/seguimiento-repuestos', icon: ShoppingCart, extendedModule: 'bodega',
+        tooltip: 'Repuestos sin stock: solicitar la orden de compra (la emite Softland), en qué va cada compra y cuándo llega' },
+      // [MIG712] Coquimbo despacha a la faena; la faena confirma lo que llegó.
+      { label: 'Enviar a faena', href: '/dashboard/bodega/envios', icon: Truck, extendedModule: 'bodega',
+        tooltip: 'Armar el envío a Franke (con lo que le falta para 30 días de consumo); sale de Coquimbo y la faena confirma la recepción' },
+      { label: 'Stock y conteo', href: '/dashboard/inventario', icon: Package, extendedModule: 'bodega',
+        tooltip: 'Stock, conteo físico, alertas de mínimo y el resto de herramientas de bodega' },
       // Sin gate de módulo a propósito: quien pide un tóner es de
       // administración, de prevención o de comercial, y ninguno tiene el
       // permiso de bodega. Es la única entrada que tiene oficina (MIG374).
-      { label: 'Pedir a bodega', href: '/dashboard/bodega/pedir', icon: PackageSearch, badge: 'Nuevo',
+      { label: 'Pedir a bodega', href: '/dashboard/bodega/pedir', icon: PackageSearch,
         tooltip: 'Pedir útiles, tóner, insumos de aseo o cualquier artículo que no venga de un hallazgo ni de una orden de trabajo' },
-      { label: 'Ingresar mercadería', href: '/dashboard/bodega/ingreso', icon: PackagePlus, extendedModule: 'bodega', badge: 'Nuevo',
-        tooltip: 'Llegó una factura o guía: proveedor, documento, productos → stock. Sin orden de compra' },
-      // [MIG712] Coquimbo despacha a la faena; la faena confirma lo que llegó.
-      { label: 'Enviar a faena', href: '/dashboard/bodega/envios', icon: Truck, extendedModule: 'bodega', badge: 'Nuevo',
-        tooltip: 'Armar el envío a Franke (con lo que le falta para 30 días de consumo); sale de Coquimbo y la faena confirma la recepción' },
-      { label: 'Panel Bodega', href: '/dashboard/inventario', icon: Package, extendedModule: 'bodega',
-        tooltip: 'Stock, compras, salidas, combustible y reportes — todo en un solo panel' },
+    ],
+  },
+  {
+    label: 'Bodega · reportes',
+    items: [
       // [MIG694] Bodega también ve el consolidado de combustible y las transacciones de la tarjeta.
-      { label: 'Consolidado combustible', href: '/dashboard/comercial/combustible-consolidado', icon: Fuel, extendedModule: 'bodega',
+      { label: 'Combustible por cliente', href: '/dashboard/comercial/combustible-consolidado', icon: Fuel, extendedModule: 'bodega',
         tooltip: 'Stock en vivo de los estanques de Coquimbo y ventas/despachos por cliente (lo mismo que ve Comercial)' },
-      { label: 'Transacciones tarjeta', href: '/dashboard/flota/rendimiento-combustible', icon: Fuel, extendedModule: 'bodega', badge: 'Nuevo',
+      { label: 'Tarjeta Aramco', href: '/dashboard/flota/rendimiento-combustible', icon: Fuel, extendedModule: 'bodega',
         tooltip: 'Cargas de la tarjeta Aramco cruzadas con el GPS: diferencias que hay que justificar' },
-      { label: 'Pedidos a bodega', href: '/dashboard/bodega/tickets', icon: Ticket, extendedModule: 'bodega', badge: 'Nuevo',
-        tooltip: 'Todo el pedido del taller en un lugar: vales por despachar (con fotos), solicitudes de material e historial' },
-      { label: 'Seguimiento repuestos', href: '/dashboard/bodega/seguimiento-repuestos', icon: ShoppingCart, extendedModule: 'bodega', badge: 'Nuevo',
-        tooltip: 'Repuestos pedidos por el taller sin stock: solicitar la OC (la emite Softland), ver en qué está cada compra y cuándo llega' },
+      { label: 'Patentes externas', href: '/dashboard/combustible/vehiculos-externos', icon: Truck, extendedModule: 'bodega',
+        tooltip: 'Lista de camiones externos autorizados a cargar (MYG, Lisset…): editar o dar de baja' },
     ],
   },
   // Faena — el combustible de faena no es de la bodega de Coquimbo: se compra

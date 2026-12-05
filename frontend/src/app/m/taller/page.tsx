@@ -4,12 +4,18 @@ import { useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import {
-  Wrench, ChevronRight, ChevronDown, RefreshCw, WifiOff, CloudOff, CheckCircle2, Play, Pause, User, LogOut,
+  Wrench, ChevronRight, ChevronDown, RefreshCw, Play, Pause, User, LogOut,
   ArrowLeft, PackageSearch, Download, ChevronLeft, Calendar, Bot,
 } from 'lucide-react'
 import { useQuery } from '@tanstack/react-query'
 import { Spinner } from '@/components/ui/spinner'
 import { getMiTecnicoId } from '@/lib/services/taller-os'
+import { getTecnicosActivos } from '@/lib/services/taller-plan-semanal'
+import { conRespaldo } from '@/lib/offline/terreno-cache'
+import { EncabezadoPillado, Seccion } from '@/components/operaciones/ui'
+import {
+  EstadoEnvio, QuienEres, TarjetaTrabajo, FilaRepuesto, useRepuestosEstado, ordenarRepuestos,
+} from './mecanico-ui'
 import { useAuth } from '@/contexts/auth-context'
 import { MECANICOS } from '@/lib/taller-grupos'
 import {
@@ -107,14 +113,20 @@ export default function MecanicoHomePage() {
   // OTs liberadas (MIG193) y cada uno elige su nombre del catálogo de técnicos
   // para filtrar/destacar las suyas (nombre en la cuadrilla del plan).
   const esOperador = perfil?.rol === 'operador_taller'
-  const [soloMias, setSoloMias] = useState(false)
+  // [05-12] Con un nombre elegido, la portada muestra SOLO lo suyo: antes
+  // partía mostrando las OTs de todo el taller y había que buscar las propias.
+  const [soloMias, setSoloMias] = useState(true)
   const [estadoFiltro, setEstadoFiltro] = useState<EstadoFiltro>('todas')
   const { data: tecnicosCat } = useTallerTecnicos(null)
 
   const [mecanico, setMecanico] = useState<string>('')
+  // Hasta leer el teléfono no se sabe si ya eligió nombre: sin esto la pantalla
+  // «¿Quién eres?» aparecía un instante aunque el nombre estuviera guardado.
+  const [nombreLeido, setNombreLeido] = useState(false)
   useEffect(() => {
     const saved = typeof window !== 'undefined' ? localStorage.getItem(LS_KEY) : null
     if (saved) setMecanico(saved)
+    setNombreLeido(true)
   }, [])
 
   // Los diez nombres ocupaban tres filas encima de la lista: en un teléfono el
@@ -122,26 +134,39 @@ export default function MecanicoHomePage() {
   // cuando se necesita — y para el operador que todavía no dice quién es, se
   // abre solo, porque ese es su primer paso.
   const [pickerAbierto, setPickerAbierto] = useState(false)
-  // [MIG479] Con cuenta personal la sesión ya dice quién es: el picker deja de
-  // abrirse solo. Sigue disponible para la cuenta compartida, que es la única
-  // que necesita que alguien declare su nombre a mano.
-  const { data: miTecnicoId } = useQuery({
+  // [MIG479] Con cuenta personal la sesión ya dice quién es. La cuenta
+  // compartida es la única que necesita que alguien declare su nombre.
+  const { data: miTecnicoId, isFetched: miTecnicoListo } = useQuery({
     queryKey: ['mi-tecnico'],
-    queryFn: getMiTecnicoId,
+    queryFn: () => conRespaldo('taller:mi-tecnico', getMiTecnicoId),
+    networkMode: 'always',
     staleTime: 10 * 60_000,
     retry: false,
   })
-  useEffect(() => {
-    if (esOperador && !mecanico && !miTecnicoId) setPickerAbierto(true)
-  }, [esOperador, mecanico, miTecnicoId])
+  // El mismo catálogo con que la OT resuelve quién pone el tiempo (MIG448):
+  // un nombre que no está acá no sirve para el reloj, así que la pantalla
+  // «¿Quién eres?» solo ofrece estos.
+  const { data: tecnicosReloj = [] } = useQuery({
+    queryKey: ['taller-tecnicos-activos'],
+    queryFn: () => conRespaldo('taller:tecnicos', getTecnicosActivos),
+    networkMode: 'always',
+    staleTime: 30 * 60_000,
+  })
+  // «Cambiar» en el encabezado vuelve a la pantalla de nombres.
+  const [cambiando, setCambiando] = useState(false)
 
   function elegir(m: string) {
-    // Volver a tocar el nombre elegido lo suelta. Antes no había forma de
-    // deshacer la elección: quedaba pegada en localStorage para siempre.
+    // En la lista de «Ver todo», volver a tocar el nombre elegido lo suelta.
     const nuevo = m === mecanico ? '' : m
     setMecanico(nuevo)
-    if (nuevo === '') setSoloMias(false)
+    if (nuevo) setSoloMias(true)
     if (typeof window !== 'undefined') localStorage.setItem(LS_KEY, nuevo)
+  }
+  function elegirEnPantalla(m: string) {
+    setMecanico(m)
+    setSoloMias(true)
+    setCambiando(false)
+    if (typeof window !== 'undefined') localStorage.setItem(LS_KEY, m)
   }
 
   async function salir() {
@@ -150,9 +175,11 @@ export default function MecanicoHomePage() {
 
   // Nombres del selector "Soy:" del operador (catálogo real; MECANICOS de respaldo).
   const nombresPicker = useMemo(() => {
+    const reloj = tecnicosReloj.map((t) => t.nombre)
+    if (reloj.length > 0) return reloj
     const cat = (tecnicosCat ?? []).filter((t) => t.activo).map((t) => t.nombre)
     return cat.length > 0 ? cat : [...MECANICOS]
-  }, [tecnicosCat])
+  }, [tecnicosCat, tecnicosReloj])
 
   // ¿La OT es del mecánico elegido? Nombre completo o primer nombre en la
   // cuadrilla (planes antiguos usan nombres cortos), o asignación por cuenta.
@@ -323,86 +350,192 @@ export default function MecanicoHomePage() {
   }
 
   const chip = (activo: boolean) =>
-    `rounded-full border px-2.5 py-1 text-xs transition ${
-      activo ? 'border-orange-700 bg-orange-700 font-medium text-white'
+    `min-h-[48px] rounded-full border px-3.5 text-sm transition ${
+      activo ? 'border-pillado-green-700 bg-pillado-green-600 font-semibold text-white'
              : 'border-gray-300 bg-white text-gray-700 active:bg-gray-100'}`
 
   const puedeDescargar = (esOperador || mecanico) && misOts.length > 0 && online
 
-  return (
-    <div className="p-3 space-y-3">
-      {/* Header */}
-      <div className="flex items-center justify-between">
-        <div className="flex items-center gap-2">
-          <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-orange-700 text-white">
-            <Wrench className="h-5 w-5" />
-          </div>
-          <div>
-            <h1 className="text-base font-bold text-gray-900 leading-tight">Taller — Mecánico</h1>
-            <p className="text-[11px] text-gray-500">
-              {esOperador ? (mecanico || 'Elige tu nombre') : 'Supervisión de ejecución'}
-            </p>
-          </div>
-        </div>
-        {esOperador ? (
-          <button onClick={salir} aria-label="Cerrar sesión" className="text-gray-400 hover:text-gray-600">
-            <LogOut className="h-5 w-5" />
-          </button>
-        ) : (
-          <Link href="/dashboard" aria-label="Volver al panel" title="Volver al panel"
-                className="text-gray-400 hover:text-gray-600"><ArrowLeft className="h-5 w-5" /></Link>
-        )}
-      </div>
+  // ── Portada «Tu trabajo de hoy» ─────────────────────────────────────────
+  // Lo de hoy y lo atrasado (una OT vieja se sigue trabajando), del mecánico
+  // elegido. Lo que viene más adelante queda en «Más → Ver todo el trabajo».
+  const hoyISO = isoToday()
+  const trabajoHoy = useMemo(() => {
+    const rangoEstado = (e: string) => (e === 'en_ejecucion' ? 0 : e === 'pausada' ? 1 : 2)
+    return porMecanico
+      .filter((o) => { const f = diaDe(o); return !f || f <= hoyISO })
+      .map((o) => {
+        const f = diaDe(o)
+        const diasAtraso = f && f < hoyISO
+          ? Math.round((new Date(hoyISO).getTime() - new Date(f).getTime()) / 86400000) : 0
+        return { o, diasAtraso }
+      })
+      .sort((a, b) => (rangoEstado(a.o.ot_estado) - rangoEstado(b.o.ot_estado)) || (a.diasAtraso - b.diasAtraso))
+  }, [porMecanico, hoyISO])
+  const masAdelante = porMecanico.length - trabajoHoy.length
+  const hayTrabajoDeOtros = todas.length > porMecanico.length
 
-      {/* Una sola barra para todo lo que es estado de la app —conexión, lo que
-          falta subir, la descarga offline—. Antes eran tres bloques apilados
-          entre el encabezado y el trabajo. */}
-      <div className={`flex flex-wrap items-center gap-x-2 gap-y-1.5 rounded-lg border p-2 text-xs ${
-        online ? 'border-green-200 bg-green-50 text-green-700' : 'border-amber-300 bg-amber-50 text-amber-800'}`}>
-        {online ? <CheckCircle2 className="h-4 w-4 shrink-0" /> : <WifiOff className="h-4 w-4 shrink-0" />}
-        <span className="font-medium">{online ? 'En línea' : 'Sin conexión — se guardará local'}</span>
-        {pendientes > 0 && (
-          <span className="flex items-center gap-1">
-            <CloudOff className="h-3.5 w-3.5" /> {pendientes} por sincronizar
-          </span>
+  // Cuánto trabajo de hoy trae cada nombre (lo muestra «¿Quién eres?»).
+  const conteoHoyPorNombre = useMemo(() => {
+    const m: Record<string, number> = {}
+    const deHoy = todas.filter((o) => { const f = diaDe(o); return !f || f <= hoyISO })
+    for (const n of nombresPicker) m[n] = deHoy.filter((o) => nombreCoincide(n, o)).length
+    return m
+  }, [nombresPicker, todas, hoyISO])
+
+  // Mis repuestos: lo pedido para MIS trabajos (con nombre) o para los de hoy.
+  const idsRepuestos = useMemo(
+    () => (mecanico && soloMias ? porMecanico : trabajoHoy.map((t) => t.o)).map((o) => o.ot_id),
+    [mecanico, soloMias, porMecanico, trabajoHoy])
+  const { data: repuestos = [] } = useRepuestosEstado(mecanico || 'hoy', idsRepuestos)
+  const repuestosVivos = useMemo(
+    () => ordenarRepuestos(repuestos.filter((r) => r.estado_simple !== 'entregado')),
+    [repuestos])
+
+  const [verMas, setVerMas] = useState(false)
+  const [verTodo, setVerTodo] = useState(false)
+
+  const mostrarQuienEres = esOperador && nombreLeido && miTecnicoListo && !miTecnicoId
+    && ((!mecanico && tecnicosReloj.length > 0) || cambiando)
+
+  if (mostrarQuienEres) {
+    return (
+      <QuienEres nombres={nombresPicker} conteo={conteoHoyPorNombre} actual={mecanico || undefined}
+                 onElegir={elegirEnPantalla}
+                 onVolver={cambiando && mecanico ? () => setCambiando(false) : undefined}
+                 onSalir={salir} />
+    )
+  }
+
+  return (
+    <div className="space-y-4 p-3">
+      <EncabezadoPillado
+        titulo="Tu trabajo de hoy"
+        subtitulo={esOperador ? (
+          mecanico ? (
+            <span className="flex flex-wrap items-center gap-x-1 text-base">
+              Hola, <b className="text-pillado-ink">{mecanico}</b>
+              {!miTecnicoId && (
+                <button type="button" onClick={() => setCambiando(true)}
+                        className="inline-flex min-h-[48px] items-center px-2 font-semibold text-pillado-green-700 underline">
+                  Cambiar
+                </button>
+              )}
+            </span>
+          ) : <span className="text-base">Taller</span>
+        ) : <span className="text-base">Supervisión del taller</span>}
+        derecha={!esOperador ? (
+          <Link href="/dashboard" aria-label="Volver al panel" title="Volver al panel"
+                className="flex h-12 w-12 items-center justify-center rounded-xl text-gray-500 active:bg-gray-100">
+            <ArrowLeft className="h-6 w-6" />
+          </Link>
+        ) : undefined}
+      />
+
+      <EstadoEnvio online={online} pendientes={pendientes} enviando={sync.isPending} onEnviar={() => sync.mutate()} />
+
+      {/* Lo suyo de hoy: una tarjeta por camión, un botón «Abrir». */}
+      <section className="space-y-3" aria-label="Tu trabajo de hoy">
+        {isLoading ? (
+          <div className="flex justify-center py-8"><Spinner /></div>
+        ) : trabajoHoy.length === 0 ? (
+          <div className="rounded-2xl border-2 border-dashed border-gray-300 bg-white px-4 py-6 text-center">
+            <p className="text-lg font-semibold text-pillado-ink">Tu jefe todavía no te asigna trabajo para hoy</p>
+            {masAdelante > 0 && (
+              <p className="mt-1 text-base text-gray-600">
+                Tienes {masAdelante} trabajo{masAdelante === 1 ? '' : 's'} para más adelante: está en «Más».
+              </p>
+            )}
+            {hayTrabajoDeOtros && !!mecanico && (
+              <button type="button" onClick={() => { setVerMas(true); setVerTodo(true); setSoloMias(false) }}
+                      className="mt-3 min-h-[48px] px-3 text-base font-semibold text-pillado-green-700 underline">
+                Ver el trabajo de todo el taller
+              </button>
+            )}
+          </div>
+        ) : (
+          trabajoHoy.map(({ o, diasAtraso }) => <TarjetaTrabajo key={o.ot_id} o={o} diasAtraso={diasAtraso} />)
         )}
-        <div className="ml-auto flex items-center gap-1.5">
-          {online && pendientes > 0 && (
-            <button onClick={() => sync.mutate()} disabled={sync.isPending}
-                    className="rounded-md border border-green-300 bg-white px-2 py-1 text-green-700 disabled:opacity-50">
-              {sync.isPending ? 'Sincronizando…' : 'Sincronizar'}
-            </button>
-          )}
+      </section>
+
+      {/* Mis repuestos: en qué va cada uno. Lo listo, en verde y arriba. */}
+      {repuestosVivos.length > 0 && (
+        <Seccion titulo="Mis repuestos">
+          <div className="space-y-2">
+            {repuestosVivos.map((r) => <FilaRepuesto key={r.recurso_id} r={r} conPatente />)}
+          </div>
+        </Seccion>
+      )}
+
+      {/* [MIG668] Lavado, RT y otros papeles que el planificador puso en el Gantt. */}
+      <MisActividades online={online} />
+
+      <MisOrdenesDeServicio online={online} hayOtroTrabajo={trabajoHoy.length > 0} />
+
+      {/* Todo lo demás, guardado bajo «Más» para que la portada sea solo el trabajo. */}
+      <button type="button" onClick={() => setVerMas((v) => !v)} aria-expanded={verMas}
+              className="flex min-h-[56px] w-full items-center gap-2 rounded-2xl border-2 border-gray-300 bg-white px-4 text-[17px] font-semibold text-pillado-ink active:bg-gray-50">
+        <ChevronDown className={`h-5 w-5 text-gray-500 transition-transform ${verMas ? '' : '-rotate-90'}`} />
+        Más
+        <span className="ml-auto truncate text-sm font-normal text-gray-600">insumos, Copiloto, todo el trabajo</span>
+      </button>
+
+      {verMas && (
+        <div className="space-y-3">
+          {/* [MIG386] Lo del taller que no es de ningún equipo. */}
+          <Link href="/m/taller/insumos"
+                className="flex min-h-[56px] items-center gap-3 rounded-2xl border-2 border-gray-200 bg-white px-4 active:bg-gray-50">
+            <PackageSearch className="h-6 w-6 shrink-0 text-pillado-orange-600" />
+            <span className="min-w-0">
+              <span className="block text-base font-semibold text-pillado-ink">Pedir insumos</span>
+              <span className="block truncate text-sm text-gray-600">guantes, trapos, discos</span>
+            </span>
+            <ChevronRight className="ml-auto h-5 w-5 shrink-0 text-gray-400" />
+          </Link>
+          {/* Copiloto Técnico: diagnóstico con los manuales de la flota. */}
+          <Link href="/m/taller/copiloto"
+                className="flex min-h-[56px] items-center gap-3 rounded-2xl border-2 border-gray-200 bg-white px-4 active:bg-gray-50">
+            <Bot className="h-6 w-6 shrink-0 text-indigo-600" />
+            <span className="min-w-0">
+              <span className="block text-base font-semibold text-pillado-ink">Copiloto Técnico</span>
+              <span className="block truncate text-sm text-gray-600">ayuda para encontrar la falla</span>
+            </span>
+            <ChevronRight className="ml-auto h-5 w-5 shrink-0 text-gray-400" />
+          </Link>
+          <button type="button" onClick={() => setVerTodo((v) => !v)} aria-expanded={verTodo}
+                  className="flex min-h-[56px] w-full items-center gap-3 rounded-2xl border-2 border-gray-200 bg-white px-4 text-left active:bg-gray-50">
+            <Calendar className="h-6 w-6 shrink-0 text-pillado-green-600" />
+            <span className="min-w-0">
+              <span className="block text-base font-semibold text-pillado-ink">Ver todo el trabajo</span>
+              <span className="block truncate text-sm text-gray-600">
+                {masAdelante > 0 ? `${masAdelante} para más adelante · ` : ''}semana, filtros, otros mecánicos
+              </span>
+            </span>
+            <ChevronDown className={`ml-auto h-5 w-5 shrink-0 text-gray-400 transition-transform ${verTodo ? '' : '-rotate-90'}`} />
+          </button>
           {puedeDescargar && (
-            <button
+            <button type="button"
               onClick={() => descargar.mutate(misOts.map((o) => o.ot_id), {
                 onSuccess: (n) => setDescargaMsg(`${n} OTs guardadas en el teléfono`),
               })}
               disabled={descargar.isPending}
-              className="flex items-center gap-1 rounded-md border border-orange-300 bg-white px-2 py-1 font-medium text-orange-700 disabled:opacity-50">
-              {descargar.isPending ? <Spinner className="h-3.5 w-3.5" /> : <Download className="h-3.5 w-3.5" />}
+              className="flex min-h-[56px] w-full items-center gap-3 rounded-2xl border-2 border-gray-200 bg-white px-4 text-left text-base font-semibold text-pillado-ink active:bg-gray-50 disabled:opacity-50">
+              {descargar.isPending ? <Spinner className="h-5 w-5" /> : <Download className="h-6 w-6 text-gray-600" />}
               Guardar sin internet
             </button>
           )}
+          {descargaMsg && <p className="text-center text-base text-pillado-green-700">{descargaMsg}</p>}
+          {esOperador && (
+            <button type="button" onClick={salir}
+                    className="flex min-h-[56px] w-full items-center gap-3 rounded-2xl border-2 border-gray-200 bg-white px-4 text-left text-base font-semibold text-gray-700 active:bg-gray-50">
+              <LogOut className="h-6 w-6 text-gray-500" /> Cerrar sesión
+            </button>
+          )}
         </div>
-      </div>
-      {descargaMsg && <p className="text-center text-xs text-green-700">{descargaMsg}</p>}
+      )}
 
-      {/* [MIG479 · Fase 3] Lo primero de la pantalla es lo que me toca ahora.
-          Se muestra sólo si la cuenta está vinculada a un técnico: con la
-          cuenta compartida no hay a quién atribuirle el reloj, y un tiempo que
-          no se puede atribuir no sirve para el bono. */}
-      {/* [MIG668] Lavado, RT y otros papeles que el planificador puso en el Gantt. */}
-      <MisActividades online={online} />
-
-      <MisOrdenesDeServicio online={online} />
-
-      {/* [07-09] Manuel: las OS se ven EN SU DÍA de la tira (tarjetas azules,
-          MIG508), no en una lista arriba que confunde. Solo si alguna OS
-          quedara sin día asignado se avisa acá — que no vuelva a pasar lo
-          del 03-09 («no puedo ver la orden de servicio planificada»). */}
-      {osAbiertas.some((o) => !o.fecha_programada) && (
-        <div className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+      {verMas && osAbiertas.some((o) => !o.fecha_programada) && (
+        <div className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900">
           <p className="font-semibold">
             {osAbiertas.filter((o) => !o.fecha_programada).length} orden(es) de servicio sin día asignado:
           </p>
@@ -411,42 +544,13 @@ export default function MecanicoHomePage() {
               {os.folio} · {os.titulo ?? ''}
             </Link>
           ))}
-          <p className="mt-0.5 text-[10px]">Pídele al planificador que les ponga día para que aparezcan en la tira.</p>
+          <p className="mt-0.5 text-sm">Pídele al planificador que les ponga día para que aparezcan en la tira.</p>
         </div>
       )}
 
-      {/* [MIG386] Lo del taller que no es de ningún equipo. Vive fuera de las OT
-          a propósito: quien busca guantes no está buscando una orden. */}
-      <Link href="/m/taller/insumos"
-            className="flex items-center gap-2 rounded-lg border border-gray-300 bg-white px-3 py-2 active:bg-gray-50">
-        <PackageSearch className="h-4 w-4 shrink-0 text-gray-600" />
-        <span className="text-sm font-semibold text-gray-900">Pedir insumos</span>
-        <span className="truncate text-[11px] text-gray-500">guantes, trapos, discos</span>
-        <ChevronRight className="ml-auto h-4 w-4 shrink-0 text-gray-400" />
-      </Link>
 
-      {/* Copiloto Técnico: diagnóstico con los manuales de la flota. Desde la
-          OT entra con el contexto del equipo; desde acá, consulta general. */}
-      <Link href="/m/taller/copiloto"
-            className="flex items-center gap-2 rounded-lg border border-indigo-300 bg-indigo-50 px-3 py-2 active:bg-indigo-100">
-        <Bot className="h-4 w-4 shrink-0 text-indigo-600" />
-        <span className="text-sm font-semibold text-indigo-900">Copiloto Técnico</span>
-        <span className="truncate text-[11px] text-indigo-600">diagnóstico con manuales</span>
-        <ChevronRight className="ml-auto h-4 w-4 shrink-0 text-indigo-400" />
-      </Link>
-
-      {/* [MIG460] Acá iba «Mi bono». Se saca hasta que la marcha blanca demuestre
-          que el cálculo es correcto: un monto equivocado que el mecánico ya vio
-          no se desmiente con una migración, se arrastra meses en el taller.
-          Mientras tanto el cálculo lo revisan administración, operaciones y la
-          jefatura de taller en /dashboard/mantenimiento/bono-taller. Para
-          reabrirlo: este bloque más una fila en `taller_bono_acceso`. */}
-
-      {/* ── Filtros ──────────────────────────────────────────────────────────
-          Antes el único filtro era «Todas / Del mecánico elegido», y con nadie
-          elegido decía «(0)»: se leía como que no había trabajo. Lo que se mira
-          de verdad al llegar al taller es qué está andando y qué no ha partido.
-      */}
+      {verMas && verTodo && (
+      <div className="space-y-3">
       <div className="space-y-2">
         <div className="flex flex-wrap gap-1.5">
           {ESTADOS.map((e) => (
@@ -462,8 +566,8 @@ export default function MecanicoHomePage() {
         <div className="flex flex-wrap items-center gap-1.5">
           <button onClick={() => setPickerAbierto((v) => !v)}
                   aria-expanded={pickerAbierto}
-                  className="flex items-center gap-1 rounded-full border border-gray-300 bg-white px-2.5 py-1 text-xs text-gray-700 active:bg-gray-100">
-            <User className="h-3.5 w-3.5 text-gray-400" />
+                  className="flex min-h-[48px] items-center gap-1 rounded-full border border-gray-300 bg-white px-3.5 text-sm text-gray-700 active:bg-gray-100">
+            <User className="h-4 w-4 text-gray-400" />
             {esOperador ? 'Soy:' : 'Mecánico:'}
             <span className="font-medium text-gray-900">{mecanico || 'todos'}</span>
             <ChevronDown className={`h-3.5 w-3.5 text-gray-400 transition-transform ${pickerAbierto ? '' : '-rotate-90'}`} />
@@ -475,7 +579,7 @@ export default function MecanicoHomePage() {
             <div className="flex gap-1.5">
               <button onClick={() => setSoloMias(false)} className={chip(!soloMias)}>Todas</button>
               <button onClick={() => setSoloMias(true)} className={chip(soloMias)}>
-                {esOperador ? 'Sólo las mías' : `Sólo ${mecanico.split(' ')[0]}`}{' '}
+                {esOperador ? 'Solo lo mío' : `Solo ${mecanico.split(' ')[0]}`}{' '}
                 <span className={soloMias ? 'text-white' : 'text-gray-400'}>{conMiNombre}</span>
               </button>
             </div>
@@ -488,16 +592,16 @@ export default function MecanicoHomePage() {
               const n = conteoPorMecanico[m] ?? 0
               return (
                 <button key={m} onClick={() => elegir(m)}
-                        className={`rounded-full border px-2.5 py-1 text-xs transition ${
-                          mecanico === m ? 'border-orange-600 bg-orange-700 font-medium text-white'
+                        className={`min-h-[48px] rounded-full border px-3.5 text-sm transition ${
+                          mecanico === m ? 'border-pillado-green-700 bg-pillado-green-600 font-medium text-white'
                           : n === 0 ? 'border-gray-200 bg-gray-50 text-gray-500'
                                     : 'border-gray-300 bg-white text-gray-700 active:bg-gray-100'}`}>
                   {m} <span className={mecanico === m ? 'text-white' : 'text-gray-400'}>{n}</span>
                 </button>
               )
             })}
-            <p className="w-full pt-1 text-[10px] text-gray-500">
-              El número es cuántas OTs liberadas trae ese nombre en la cuadrilla. Tócalo de nuevo para soltarlo.
+            <p className="w-full pt-1 text-sm text-gray-500">
+              El número es cuántos trabajos trae ese nombre. Tócalo de nuevo para soltarlo.
             </p>
           </div>
         )}
@@ -508,24 +612,24 @@ export default function MecanicoHomePage() {
         <div className="flex items-center justify-between px-2 pt-2 pb-1">
           <button type="button" onClick={() => setWeekOffset((o) => o - 1)}
                   aria-label="Semana anterior"
-                  className="-m-1 rounded p-1.5 text-gray-700 active:bg-gray-100">
-            <ChevronLeft className="h-4 w-4" />
+                        className="flex h-12 w-12 items-center justify-center rounded-xl text-gray-700 active:bg-gray-100">
+            <ChevronLeft className="h-5 w-5" />
           </button>
-          <div className="flex items-center gap-2 text-xs font-bold text-gray-800">
+          <div className="flex items-center gap-2 text-sm font-bold text-gray-800">
             <Calendar className="h-3.5 w-3.5 text-gray-500" />
             <span>{rangoSemanaLabel(weekStart, weekEnd)}</span>
-            <span className="font-mono text-[10px] text-gray-500">({totalSemana})</span>
+            <span className="font-mono text-sm text-gray-500">({totalSemana})</span>
             {!enSemanaActual && (
               <button type="button" onClick={() => { setWeekOffset(0); setDiaSeleccionado(null) }}
-                      className="rounded bg-orange-100 px-1.5 py-0.5 text-[10px] font-semibold text-orange-800 active:bg-orange-200">
+                      className="rounded bg-orange-100 px-1.5 py-0.5 text-sm font-semibold text-orange-800 active:bg-orange-200">
                 Hoy
               </button>
             )}
           </div>
           <button type="button" onClick={() => setWeekOffset((o) => o + 1)}
                   aria-label="Semana siguiente"
-                  className="-m-1 rounded p-1.5 text-gray-700 active:bg-gray-100">
-            <ChevronRight className="h-4 w-4" />
+                  className="flex h-12 w-12 items-center justify-center rounded-xl text-gray-700 active:bg-gray-100">
+            <ChevronRight className="h-5 w-5" />
           </button>
         </div>
         <div className="grid grid-cols-7 gap-1 px-2 pb-2">
@@ -542,13 +646,13 @@ export default function MecanicoHomePage() {
                         : esHoy ? 'border-orange-300 bg-orange-50 text-orange-900'
                         : tieneOTs ? 'border-gray-300 bg-white text-gray-800'
                         : 'border-gray-200 bg-gray-50 text-gray-500'}`}>
-                <span className="text-[9px] font-semibold uppercase leading-none tracking-wide">
+                <span className="text-sm font-semibold uppercase leading-none tracking-wide">
                   {DIAS_INICIAL[idx]}
                 </span>
                 <span className="mt-0.5 text-base font-bold leading-tight">
                   {Number(fechaISO.slice(8, 10))}
                 </span>
-                <span className={`mt-0.5 font-mono text-[9px] leading-none ${
+                <span className={`mt-0.5 font-mono text-sm leading-none ${
                   esSeleccionado ? 'text-white' : tieneOTs ? 'text-gray-700' : 'text-gray-400'}`}>
                   {tieneOTs ? conteo : '—'}
                 </span>
@@ -558,7 +662,7 @@ export default function MecanicoHomePage() {
         </div>
         {diaSeleccionado && (
           <button type="button" onClick={() => setDiaSeleccionado(null)}
-                  className="w-full rounded-b-xl border-t border-gray-200 bg-gray-100 py-2 text-xs font-medium text-gray-700 active:bg-gray-200">
+                  className="w-full rounded-b-xl border-t border-gray-200 bg-gray-100 py-2 text-sm font-medium text-gray-700 active:bg-gray-200">
             Ver todo otra vez
           </button>
         )}
@@ -568,8 +672,8 @@ export default function MecanicoHomePage() {
           liberadas están atrasadas, así que la semana en curso sale en cero y
           el trabajo real está más abajo. */}
       {enSemanaActual && !diaSeleccionado && totalSemana === 0 && misOts.length > 0 && (
-        <p className="rounded-lg bg-amber-50 px-2.5 py-2 text-[11px] text-amber-800">
-          Esta semana no tiene OTs programadas.{' '}
+        <p className="rounded-lg bg-amber-50 px-2.5 py-2 text-sm text-amber-800">
+          Esta semana no tiene trabajos programados.{' '}
           {misOts.length === 1
             ? 'La que hay sigue abierta de una semana anterior — está abajo y se puede seguir trabajando.'
             : `Las ${misOts.length} que hay siguen abiertas de semanas anteriores — están abajo y se pueden seguir trabajando.`}
@@ -578,19 +682,19 @@ export default function MecanicoHomePage() {
 
       {/* Lista */}
       <div className="flex items-center justify-between pt-1">
-        <h2 className="text-sm font-semibold text-gray-700">
+        <h2 className="text-base font-semibold text-gray-700">
           {diaSeleccionado
             ? formatDiaCorto(diaSeleccionado)
             : !enSemanaActual
               ? `Semana del ${rangoSemanaLabel(weekStart, weekEnd)}`
               : soloMias && mecanico
-                ? (esOperador ? 'OTs con mi nombre' : `OTs de ${mecanico}`)
-                : 'OTs liberadas a ejecución'}
+                ? (esOperador ? 'Mis trabajos' : `Trabajos de ${mecanico}`)
+                : 'Todo el trabajo del taller'}
           <span className="ml-1.5 font-normal text-gray-500">{otsEnVista.length + osDelDia.length}</span>
         </h2>
         <button onClick={() => refetch()} aria-label="Actualizar"
-                className="text-gray-400 hover:text-gray-600" disabled={isFetching}>
-          <RefreshCw className={`h-4 w-4 ${isFetching ? 'animate-spin' : ''}`} />
+                className="flex h-12 w-12 items-center justify-center rounded-xl text-gray-500 active:bg-gray-100" disabled={isFetching}>
+          <RefreshCw className={`h-5 w-5 ${isFetching ? 'animate-spin' : ''}`} />
         </button>
       </div>
 
@@ -602,14 +706,14 @@ export default function MecanicoHomePage() {
             <Link key={os.os_id} href={`/m/taller/os/${os.os_id}`}
                   className="block rounded-xl border border-blue-200 bg-blue-50/60 p-3 active:bg-blue-100">
               <div className="flex flex-wrap items-center gap-1.5">
-                <span className="rounded bg-white px-1.5 py-0.5 font-mono text-[11px] text-blue-800">{os.folio}</span>
+                <span className="rounded bg-white px-1.5 py-0.5 font-mono text-sm text-blue-800">{os.folio}</span>
                 <span className="text-sm font-bold text-gray-900">{os.patente ?? '—'}</span>
-                <span className="rounded-full bg-blue-100 px-2 py-0.5 text-[10px] font-medium text-blue-700">
+                <span className="rounded-full bg-blue-100 px-2 py-0.5 text-sm font-medium text-blue-700">
                   Orden de servicio
                 </span>
               </div>
               <p className="mt-0.5 text-sm text-gray-800">{os.titulo}</p>
-              <p className="mt-0.5 flex flex-wrap items-center gap-x-2 text-[11px] text-gray-600">
+              <p className="mt-0.5 flex flex-wrap items-center gap-x-2 text-sm text-gray-600">
                 {os.responsable && <span>asignada a <b>{os.responsable}</b></span>}
                 {os.horas_estimadas ? <span>· {os.horas_estimadas} h</span> : null}
                 {os.ncs > 0 && <span>· {os.ncs} actividad{os.ncs > 1 ? 'es' : ''}</span>}
@@ -625,8 +729,8 @@ export default function MecanicoHomePage() {
       {isLoading ? (
         <div className="flex justify-center py-8"><Spinner /></div>
       ) : otsEnVista.length === 0 && osDelDia.length > 0 ? (
-        <p className="pb-2 text-center text-[11px] text-gray-500">
-          Sin OTs programadas este día — las órdenes de servicio de arriba son el trabajo del día.
+        <p className="pb-2 text-center text-sm text-gray-500">
+          Nada más programado este día: las órdenes de servicio de arriba son el trabajo del día.
         </p>
       ) : otsEnVista.length === 0 ? (
         <div className="py-8 text-center text-sm text-gray-500">
@@ -635,36 +739,36 @@ export default function MecanicoHomePage() {
           {diaSeleccionado ? (
             <>
               <p>Nada programado para el {formatDiaCorto(diaSeleccionado)}.</p>
-              <button onClick={() => setDiaSeleccionado(null)} className="mt-2 text-xs font-medium text-orange-700 underline">
+              <button onClick={() => setDiaSeleccionado(null)} className="mt-2 text-sm font-medium text-orange-700 underline">
                 Ver todo otra vez
               </button>
             </>
           ) : !enSemanaActual ? (
             <>
-              <p>La semana del {rangoSemanaLabel(weekStart, weekEnd)} no tiene OTs.</p>
-              <button onClick={() => setWeekOffset(0)} className="mt-2 text-xs font-medium text-orange-700 underline">
+              <p>La semana del {rangoSemanaLabel(weekStart, weekEnd)} no tiene trabajos.</p>
+              <button onClick={() => setWeekOffset(0)} className="mt-2 text-sm font-medium text-orange-700 underline">
                 Volver a hoy
               </button>
             </>
           ) : estadoFiltro !== 'todas' ? (
             <>
               <p>
-                No hay OTs «{ESTADOS.find((e) => e.key === estadoFiltro)?.label.toLowerCase()}»
+                No hay trabajos «{ESTADOS.find((e) => e.key === estadoFiltro)?.label.toLowerCase()}»
                 {soloMias && mecanico ? ` de ${mecanico}` : ''}.
               </p>
-              <button onClick={() => setEstadoFiltro('todas')} className="mt-2 text-xs font-medium text-orange-700 underline">
+              <button onClick={() => setEstadoFiltro('todas')} className="mt-2 text-sm font-medium text-orange-700 underline">
                 Ver todos los estados
               </button>
             </>
           ) : soloMias && mecanico ? (
             <>
-              <p>Ninguna OT liberada trae el nombre de {mecanico}.</p>
-              <button onClick={() => setSoloMias(false)} className="mt-2 text-xs font-medium text-orange-700 underline">
+              <p>Ningún trabajo trae el nombre de {mecanico}.</p>
+              <button onClick={() => setSoloMias(false)} className="mt-2 text-sm font-medium text-orange-700 underline">
                 Ver todas
               </button>
             </>
           ) : (
-            <p>No hay OTs liberadas a ejecución. Libéralas desde el Plan Taller.</p>
+            <p>Tu jefe todavía no te asigna trabajo.</p>
           )}
         </div>
       ) : (
@@ -683,18 +787,18 @@ export default function MecanicoHomePage() {
                   grupo.atrasado ? 'bg-red-100 active:bg-red-200' : 'bg-gray-100 active:bg-gray-200'}`}>
                 <ChevronDown className={`h-4 w-4 transition-transform ${plegado ? '-rotate-90' : ''} ${
                   grupo.atrasado ? 'text-red-600' : 'text-gray-500'}`} />
-                <span className={`text-xs font-semibold ${grupo.atrasado ? 'text-red-800' : 'text-gray-700'}`}>
+                <span className={`text-sm font-semibold ${grupo.atrasado ? 'text-red-800' : 'text-gray-700'}`}>
                   {grupo.label}
                 </span>
                 {/* Que el atraso se vea, y cuánto. Antes una OT de hace seis
                     semanas se veía igual que la de hoy. */}
                 {grupo.atrasado && (
-                  <span className="rounded-full bg-red-600 px-1.5 py-0.5 text-[10px] font-bold text-white">
+                  <span className="rounded-full bg-red-600 px-1.5 py-0.5 text-sm font-bold text-white">
                     {grupo.diasAtraso} día{grupo.diasAtraso !== 1 ? 's' : ''} de atraso
                   </span>
                 )}
-                <span className="ml-auto rounded-full bg-white px-2 py-0.5 text-[10px] font-medium text-gray-500">
-                  {grupo.items.length} OT{grupo.items.length !== 1 ? 's' : ''}
+                <span className="ml-auto rounded-full bg-white px-2 py-0.5 text-sm font-medium text-gray-500">
+                  {grupo.items.length} trabajo{grupo.items.length !== 1 ? 's' : ''}
                 </span>
               </button>
               {!plegado && grupo.items.map((o) => {
@@ -713,33 +817,33 @@ export default function MecanicoHomePage() {
                         className={`block rounded-xl border bg-white p-3 active:bg-gray-50 ${
                           destacada ? 'border-orange-400 ring-1 ring-orange-200' : 'border-gray-200'}`}>
                     <div className="flex items-center gap-2">
-                      <span className="font-mono text-xs font-bold text-gray-900">{o.ot_folio}</span>
+                      <span className="font-mono text-sm font-bold text-gray-900">{o.ot_folio}</span>
                       {destacada && (
-                        <span className="rounded-full bg-orange-100 px-2 py-0.5 text-[10px] font-medium text-orange-700">
+                        <span className="rounded-full bg-orange-100 px-2 py-0.5 text-sm font-medium text-orange-700">
                           ★ {esOperador ? 'Mi nombre' : mecanico.split(' ')[0]}
                         </span>
                       )}
-                      <span className={`ml-auto flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-medium ${b.cls}`}>
+                      <span className={`ml-auto flex items-center gap-1 rounded-full px-2 py-0.5 text-sm font-medium ${b.cls}`}>
                         <Icon className="h-3 w-3" /> {b.label}
                       </span>
                     </div>
                     <div className="mt-1 text-sm font-medium text-gray-800">
                       {o.activo_codigo} {o.activo_patente && <span className="text-gray-500">· {o.activo_patente}</span>}
                     </div>
-                    <div className="text-xs text-gray-500">{o.activo_nombre}</div>
+                    <div className="text-sm text-gray-500">{o.activo_nombre}</div>
                     {/* [MIG608] Tarea programada: el nombre de la ficha de servicio no dice qué hacer. */}
                     {o.tarea_titulo && (
-                      <div className="mt-0.5 text-xs font-medium text-teal-700">{o.tarea_titulo}</div>
+                      <div className="mt-0.5 text-sm font-medium text-teal-700">{o.tarea_titulo}</div>
                     )}
                     {/* Quién la tiene. Estaba en los datos y no se mostraba: para
                         supervisar había que abrir la OT una por una. */}
                     {o.cuadrilla && (
-                      <div className="mt-1 truncate text-[11px] text-gray-500">
+                      <div className="mt-1 truncate text-sm text-gray-500">
                         <User className="mr-1 inline h-3 w-3 text-gray-400" />{o.cuadrilla}
                       </div>
                     )}
                     <div className="mt-2 flex items-center justify-between">
-                      <div className="text-[11px] text-gray-500">
+                      <div className="text-sm text-gray-500">
                         {hechos}/{total} tareas · {Math.round(((o.tiempo_estimado_total_min ?? 0) / 60) * 10) / 10} h
                       </div>
                       <ChevronRight className="h-4 w-4 text-gray-400" />
@@ -757,6 +861,8 @@ export default function MecanicoHomePage() {
             )
           })}
         </div>
+      )}
+      </div>
       )}
     </div>
   )
