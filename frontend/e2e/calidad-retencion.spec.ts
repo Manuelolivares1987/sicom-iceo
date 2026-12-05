@@ -89,7 +89,8 @@ test('Mecánico sin señal: igual ve los puntos de retención de la OT', async (
   await expect(page.getByText(/Firma de Calidad · 2 por firmar/)).toBeVisible()
   await expect(page.getByRole('button', { name: /Sin señal: pídela al volver la señal/ }).first()).toBeDisabled()
   // Finalizar sin señal tampoco queda en cola: avisa en el acto.
-  await page.getByRole('button', { name: /a Calidad: Torque de ruedas, Frenos/ }).click()
+  // Sin señal los puntos vienen de la copia local y pueden llegar en otro orden.
+  await page.getByRole('button', { name: /a Calidad: (Torque de ruedas, Frenos|Frenos, Torque de ruedas)/ }).click()
   await expect(page.getByText('Terminar el trabajo')).toHaveCount(0)
 })
 
