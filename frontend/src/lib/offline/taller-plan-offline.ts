@@ -217,7 +217,27 @@ async function resolverEjecucionActiva(otId: string): Promise<string | null> {
   return (data?.id as string | undefined) ?? null
 }
 
-export async function syncTallerPlanPending(): Promise<{ ok: number; failed: number }> {
+// [05-12-2026] Un solo envío a la vez. Al volver la señal llegan DOS «online»
+// (el del navegador y el que despacha lib/conectividad tras su sondeo): los dos
+// leían la misma fila antes de borrarla y el cambio subía dos veces (E2E B13).
+let syncEnCurso: Promise<{ ok: number; failed: number }> | null = null
+let otraVuelta = false
+
+export function syncTallerPlanPending(): Promise<{ ok: number; failed: number }> {
+  if (syncEnCurso) { otraVuelta = true; return syncEnCurso }
+  syncEnCurso = (async () => {
+    const total = { ok: 0, failed: 0 }
+    do {
+      otraVuelta = false
+      const r = await syncTallerPlanPendingUnaVez()
+      total.ok += r.ok; total.failed += r.failed
+    } while (otraVuelta)
+    return total
+  })().finally(() => { syncEnCurso = null })
+  return syncEnCurso
+}
+
+async function syncTallerPlanPendingUnaVez(): Promise<{ ok: number; failed: number }> {
   // [20-11-2026] Sin sesión válida no se sube: el servidor lo rechazaría como anónimo.
   if (!haySesionServidor()) return { ok: 0, failed: 0 }
   if (!isOnline()) return { ok: 0, failed: 0 }

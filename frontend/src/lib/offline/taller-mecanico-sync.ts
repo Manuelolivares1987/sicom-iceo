@@ -9,6 +9,7 @@ import { haySesionServidor } from '@/lib/supabase'
 import { supabase } from '@/lib/supabase'
 import { getChecklistV3OT, type ChecklistV3Item } from '@/lib/services/taller-plan-semanal'
 import { actualizarItem, subirFotoItem } from '@/lib/services/checklist-v2'
+import { yaExisteEnStorage } from '@/lib/image/evidencia'
 import {
   rpcIniciarEjecucion, rpcPausarEjecucionOT, rpcReanudarEjecucionOT,
 } from '@/lib/services/taller-plan-semanal'
@@ -18,10 +19,12 @@ import { tallerDB, newId, type TallerPending } from './taller-db'
 import type { MedicionItem, RelojTaller } from '@/lib/services/taller-plan-semanal'
 
 const FIRMA_BUCKET = 'calama-firmas'
-async function subirFirmaMecanico(blob: Blob): Promise<string> {
-  const path = `taller-mecanico-firmas/${newId()}.png`
-  const { error } = await supabase.storage.from(FIRMA_BUCKET).upload(path, blob, { contentType: 'image/png' })
-  if (error) throw error
+// [05-12-2026] Ruta FIJA por firma (id del archivo en la cola): si la subida
+// llegó y la respuesta se perdió, el reintento recibe «ya existe» y sigue.
+async function subirFirmaMecanico(blob: Blob, nombreFijo: string): Promise<string> {
+  const path = `taller-mecanico-firmas/${nombreFijo}.png`
+  const { error } = await supabase.storage.from(FIRMA_BUCKET).upload(path, blob, { contentType: 'image/png', upsert: false })
+  if (error && !yaExisteEnStorage(error)) throw error
   return supabase.storage.from(FIRMA_BUCKET).getPublicUrl(path).data.publicUrl
 }
 
@@ -58,6 +61,10 @@ export type MecanicoOT = {
   tarea_titulo?: string | null
   /** [MIG624] El reloj de cada mecánico que está en la OT. */
   relojes?: RelojTaller[]
+  /** [05-12-2026] Solo en el teléfono: «Terminé» apretado y todavía sin subir,
+   *  o rechazado por el servidor (con el motivo en palabras simples). */
+  cierre_local?: 'por_subir' | 'rechazado'
+  cierre_motivo?: string | null
 }
 
 const isOnline = () => (typeof navigator === 'undefined' ? true : navigator.onLine)
@@ -116,8 +123,32 @@ export async function getCachedOTs(): Promise<MecanicoOT[]> {
 }
 
 export async function getOTs(): Promise<MecanicoOT[]> {
-  if (isOnline()) { try { return await fetchAndCacheOTs() } catch { return getCachedOTs() } }
-  return getCachedOTs()
+  let list: MecanicoOT[]
+  if (isOnline()) { try { list = await fetchAndCacheOTs() } catch { list = await getCachedOTs() } }
+  else list = await getCachedOTs()
+  return conCierresLocales(list)
+}
+
+/**
+ * [05-12-2026] «Terminé» apretado sin señal: la OT sigue en la lista como
+ * «Terminada · por subir» (antes desaparecía y el mecánico no sabía si quedó).
+ * Si el servidor rechazó el cierre, vuelve a verse con el motivo.
+ */
+async function conCierresLocales(list: MecanicoOT[]): Promise<MecanicoOT[]> {
+  let cierres: TallerPending[] = []
+  try {
+    cierres = (await tallerDB().pending.where('kind').equals('timing').toArray())
+      .filter((p) => p.accion === 'finalizar')
+  } catch { return list }
+  if (!cierres.length) return list
+  const porOT = new Map(cierres.map((p) => [p.ot_id, p]))
+  return list.map((o) => {
+    const p = porOT.get(o.ot_id)
+    if (!p) return o
+    return p.rechazo
+      ? { ...o, cierre_local: 'rechazado' as const, cierre_motivo: p.last_error }
+      : { ...o, cierre_local: 'por_subir' as const, cierre_motivo: null }
+  })
 }
 
 // ── Checklist ────────────────────────────────────────────────────────────────
@@ -495,6 +526,11 @@ export async function queueTiming(
     if (abiertos.length) {
       throw new Error(`PUNTO DE RETENCIÓN: falta la firma de Calidad en ${abiertos.map((p) => String(p.nombre ?? p.plantilla_codigo)).join(', ')}. Pide la inspección y espera la firma.`)
     }
+    // Un cierre anterior que el servidor rechazó queda reemplazado por este
+    // (con su firma nueva): nunca dos «Terminé» de la misma OT en la cola.
+    const viejos = (await db.pending.where('ot_id').equals(otId).toArray())
+      .filter((p) => p.kind === 'timing' && p.accion === 'finalizar')
+    for (const v of viejos) await descartarPendiente(v.local_id)
   }
   let firmaBlobId: string | null = null
   if (opts?.firma) {
@@ -508,22 +544,21 @@ export async function queueTiming(
     con_observaciones: opts?.conObservaciones ?? false, firma_blob_id: firmaBlobId,
     motivo_pendientes: opts?.motivoPendientes ?? null,
     motivo_tipo: opts?.motivoTipo ?? null,
+    encolado_sin_senal: accion === 'finalizar' ? !isOnline() : undefined,
     sync_status: 'pending', retries: 0, last_error: null, created_at: new Date().toISOString(),
   }
   await db.pending.put(row)
 
-  // Optimista: reflejar el cambio de estado en la cache local de OTs.
-  const cacheRow = await tallerDB().cache.get('ots')
-  if (cacheRow) {
-    let list = (cacheRow.value as MecanicoOT[]) ?? []
-    if (accion === 'finalizar') {
-      list = list.filter((o) => o.ot_id !== otId)
-    } else {
-      list = list.map((o) => (o.ot_id === otId
+  // Optimista: reflejar el cambio de reloj en la cache local de OTs. El cierre
+  // no se toca acá: getOTs la muestra «Terminada · por subir» mientras esté en cola.
+  if (accion !== 'finalizar') {
+    const cacheRow = await tallerDB().cache.get('ots')
+    if (cacheRow) {
+      const list = ((cacheRow.value as MecanicoOT[]) ?? []).map((o) => (o.ot_id === otId
         ? relojOptimista(o, accion, opts?.tecnicoId ?? null)
         : o))
+      await tallerDB().cache.put({ key: 'ots', value: list, updated_at: new Date().toISOString() })
     }
-    await tallerDB().cache.put({ key: 'ots', value: list, updated_at: new Date().toISOString() })
   }
 
   if (isOnline()) {
@@ -532,14 +567,14 @@ export async function queueTiming(
     // avisar al mecánico en vez de fallar en silencio. La acción queda en
     // cola y se reintenta en el próximo sync.
     const after = await db.pending.get(row.local_id)
-    const aviso = await db.cache.get(`aviso:${otId}`)
-    if (!after && aviso && accion === 'finalizar') {
-      await db.cache.delete(`aviso:${otId}`)
-      throw new Error(String(aviso.value))
-    }
     if (after?.sync_status === 'error') {
       await fetchAndCacheOTs().catch(() => undefined) // deshacer el optimismo local
-      throw new Error(after.last_error ?? 'El servidor rechazó la acción')
+      // Cierre rechazado con señal: el mecánico lo ve en el acto (el modal
+      // conserva su firma), así que no queda además en la cola.
+      if (after.rechazo) await descartarPendiente(after.local_id)
+      const e = new Error(after.last_error ?? 'El servidor rechazó la acción')
+      if (after.rechazo === 'pendientes') e.name = 'PENDIENTES'
+      throw e
     }
   }
 }
@@ -601,6 +636,9 @@ async function syncTallerPendingUnaVuelta(): Promise<{ ok: number; failed: numbe
   const otsTrabadas = new Set<string>()
   for (const p of items) {
     if (otsTrabadas.has(p.ot_id)) continue
+    // Cierre rechazado: espera a que el mecánico lo reintente o lo descarte.
+    // No traba lo demás de la OT (el retrabajo y sus fotos tienen que subir).
+    if (p.rechazo) continue
     try {
       if (p.kind === 'item') {
         // Fotos pendientes: nuevas (array) o legado (una sola).
@@ -612,7 +650,7 @@ async function syncTallerPendingUnaVuelta(): Promise<{ ok: number; failed: numbe
             // Antes una foto que ya no estaba en el teléfono se saltaba en
             // silencio: el resultado subía y la foto se perdía sin aviso.
             if (!b) throw new Error('La foto ya no está guardada en el teléfono: vuelve a tomarla y descarta este pendiente.')
-            nuevasUrls.push(await subirUnaVez(p, bid, () => subirFotoItem(p.instance_id!, p.instance_item_id!, b.blob)))
+            nuevasUrls.push(await subirUnaVez(p, bid, () => subirFotoItem(p.instance_id!, p.instance_item_id!, b.blob, bid)))
           }
         }
         // [MIG496] Firmas del cierre de recepción: subir y anotar la URL en
@@ -631,7 +669,7 @@ async function syncTallerPendingUnaVuelta(): Promise<{ ok: number; failed: numbe
           const cap: Record<string, unknown> = { ...((mediciones && !Array.isArray(mediciones) ? mediciones : {}) as object) }
           for (const f of p.firmas_blob_ids) {
             const b = await db.blobs.get(f.blob_id)
-            if (b) cap[f.campo] = await subirUnaVez(p, f.blob_id, () => subirFirmaMecanico(b.blob))
+            if (b) cap[f.campo] = await subirUnaVez(p, f.blob_id, () => subirFirmaMecanico(b.blob, f.blob_id))
           }
           mediciones = cap as MedicionItem
         }
@@ -711,7 +749,7 @@ async function syncTallerPendingUnaVuelta(): Promise<{ ok: number; failed: numbe
         let firmaUrl: string | null = null
         if (p.firma_blob_id) {
           const b = await db.blobs.get(p.firma_blob_id)
-          if (b) firmaUrl = await subirUnaVez(p, p.firma_blob_id, () => subirFirmaMecanico(b.blob))
+          if (b) firmaUrl = await subirUnaVez(p, p.firma_blob_id, () => subirFirmaMecanico(b.blob, p.firma_blob_id!))
         }
         const { data: fin, error } = await supabase.rpc('rpc_taller_finalizar_mecanico', {
           p_ot_id: p.ot_id, p_firma_tecnico_url: firmaUrl,
@@ -756,10 +794,27 @@ async function syncTallerPendingUnaVuelta(): Promise<{ ok: number; failed: numbe
       // descarta (si quedara en cola, cerraría la OT sola con la firma vieja
       // apenas Calidad firme, y trabaría las fotos y tareas del retrabajo). La
       // OT vuelve a su lista y el aviso se le muestra al mecánico.
-      if (p.kind === 'timing' && p.accion === 'finalizar' && /PUNTO DE RETENCI/i.test(msg)) {
-        if (p.firma_blob_id) await db.blobs.delete(p.firma_blob_id)
-        await db.pending.delete(p.local_id)
-        await db.cache.put({ key: `aviso:${p.ot_id}`, value: msg, updated_at: new Date().toISOString() })
+      //
+      // [05-12-2026] Ya no se borra: se perdía la firma y, si el cierre se había
+      // hecho sin señal, nadie se enteraba. Cualquier rechazo del cierre queda
+      // «rechazado» con el motivo en palabras simples (NO se reintenta solo) y,
+      // si se apretó sin señal, el jefe recibe una nota en la OT (misma cola).
+      if (p.kind === 'timing' && p.accion === 'finalizar' && !esFallaDeRed(e)
+          && !/transici[oó]n inv[aá]lida/i.test(msg)) {
+        const rechazo = tipoRechazo(e)
+        const motivo = motivoSimple(msg, rechazo)
+        await db.pending.update(p.local_id, {
+          sync_status: 'error', rechazo, retries: (p.retries || 0) + 1, last_error: motivo,
+        })
+        if (p.encolado_sin_senal) {
+          await db.pending.put({
+            local_id: newId(), client_uuid: newId(), ot_id: p.ot_id, kind: 'nota',
+            nota_texto: `Problema: no se pudo cerrar el trabajo desde el teléfono. ${motivo} La firma y las fotos siguen guardadas en el teléfono.`,
+            nota_autor: null,
+            sync_status: 'pending', retries: 0, last_error: null, created_at: new Date().toISOString(),
+          })
+          syncOtraVuelta = true
+        }
         await fetchAndCacheOTs().catch(() => undefined)
         failed++
         continue
@@ -780,6 +835,29 @@ async function syncTallerPendingUnaVuelta(): Promise<{ ok: number; failed: numbe
     }
   }
   return { ok, failed }
+}
+
+function tipoRechazo(e: unknown): 'calidad' | 'pendientes' | 'otro' {
+  const msg = (e as Error)?.message ?? ''
+  if (/PUNTO DE RETENCI/i.test(msg)) return 'calidad'
+  if ((e as Error)?.name === 'PENDIENTES') return 'pendientes'
+  return 'otro'
+}
+
+/** El motivo del rechazo como lo diría el jefe, sin códigos. */
+function motivoSimple(msg: string, rechazo: 'calidad' | 'pendientes' | 'otro'): string {
+  if (rechazo === 'calidad') {
+    const m = /firma de Calidad en:?\s*(.+)$/i.exec(msg)
+    return `Falta la firma de Calidad${m ? ` en: ${m[1].replace(/\.\s*$/, '')}` : ''}. Cuando Calidad firme, toca «Reintentar el cierre».`
+  }
+  if (rechazo === 'pendientes') return `${msg.replace(/\.\s*$/, '')}. Abre el trabajo y vuelve a tocar «3. Terminé» explicando por qué.`
+  return `El sistema no aceptó el cierre: ${msg}`
+}
+
+/** [05-12-2026] El mecánico vuelve a mandar un cierre rechazado (p.ej. Calidad ya firmó). */
+export async function reintentarPendiente(localId: string): Promise<void> {
+  await tallerDB().pending.update(localId, { rechazo: null, sync_status: 'pending', last_error: null })
+  if (isOnline()) { try { await syncTallerPending() } catch { /* queda en cola */ } }
 }
 
 export async function getPendingCount(): Promise<number> {

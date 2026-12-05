@@ -35,6 +35,9 @@ import {
   EncabezadoPillado, TarjetaAccion, BotonGrande, ChipEstado, Seccion, type Tono,
 } from '@/components/operaciones/ui'
 import { cn } from '@/lib/utils'
+import { useRequiereSenal } from '@/hooks/use-senal'
+import { DatosDeHace } from '@/components/offline/datos-de-hace'
+import { AbraConSenal, useSinDatosSinSenal } from '@/components/offline/sin-datos-sin-senal'
 
 const RUTA_ENTREGAR = '/dashboard/bodega/tickets'
 const RUTA_INGRESO = '/dashboard/bodega/ingreso'
@@ -74,6 +77,7 @@ function scrollA(id: string) {
 /** [05-12-2026] El mundo «Taller» de Mi bodega. embebido = sin encabezado propio. */
 export function HoyEnBodega({ embebido = false }: { embebido?: boolean }) {
   const { data, isLoading, error, refetch, isFetching } = useBodegaHoy()
+  const sinDatos = useSinDatosSinSenal(data !== undefined)
   const [fecha, setFecha] = useState('')
   useEffect(() => {
     const f = new Date().toLocaleDateString('es-CL', { weekday: 'long', day: 'numeric', month: 'long' })
@@ -99,7 +103,9 @@ export function HoyEnBodega({ embebido = false }: { embebido?: boolean }) {
           : undefined}
       />}
 
-      {error && (
+      <DatosDeHace queryKey={['bodega-hoy']} />
+      {sinDatos && <AbraConSenal que="Hoy en bodega" />}
+      {error && !sinDatos && (
         <div className="flex flex-wrap items-center gap-3 rounded-2xl border-2 border-red-200 bg-red-50 p-4 text-red-800">
           <AlertTriangle className="h-5 w-5 shrink-0" />
           <span className="flex-1 text-base">No se pudo cargar la bodega. Revisa la señal y vuelve a intentar.</span>
@@ -355,6 +361,7 @@ type ProductoLite = { id: string; codigo: string | null; nombre: string }
 function BuscarProducto({ r, onListo }: { r: RecursoConseguir; onListo: () => void }) {
   const toast = useToast()
   const vincular = useVincularProducto()
+  const { puede: conSenal } = useRequiereSenal()
   const [q, setQ] = useState(r.descripcion ?? '')
   const [res, setRes] = useState<ProductoLite[]>([])
   const [buscando, setBuscando] = useState(false)
@@ -400,7 +407,7 @@ function BuscarProducto({ r, onListo }: { r: RecursoConseguir; onListo: () => vo
       {res.length > 0 && (
         <div className="max-h-64 space-y-1 overflow-y-auto">
           {res.map((p) => (
-            <button key={p.id} type="button" disabled={vincular.isPending} onClick={() => elegir(p)}
+            <button key={p.id} type="button" disabled={vincular.isPending || !conSenal} title={conSenal ? undefined : 'Necesita señal'} onClick={() => elegir(p)}
                     className="flex min-h-[48px] w-full items-center gap-2 rounded-xl bg-white px-3 text-left text-base hover:bg-gray-50 disabled:opacity-50">
               <span className="min-w-0 flex-1">{p.nombre}</span>
               {p.codigo && <span className="shrink-0 font-mono text-xs text-gray-500">{p.codigo}</span>}
@@ -422,6 +429,7 @@ function BuscarProducto({ r, onListo }: { r: RecursoConseguir; onListo: () => vo
 function ConfirmarCompra({ r, onListo }: { r: RecursoConseguir; onListo: () => void }) {
   const toast = useToast()
   const pedir = usePedirCompra()
+  const { puede: conSenal } = useRequiereSenal()
   const [nota, setNota] = useState('')
   const [err, setErr] = useState<string | null>(null)
 
@@ -447,8 +455,8 @@ function ConfirmarCompra({ r, onListo }: { r: RecursoConseguir; onListo: () => v
       {err && <p className="rounded-lg bg-red-50 px-3 py-2 text-sm font-medium text-red-700">{err}</p>}
       <div className="grid grid-cols-2 gap-2">
         <BotonGrande tono="blanco" onClick={onListo} disabled={pedir.isPending}>Cancelar</BotonGrande>
-        <BotonGrande tono="naranjo" onClick={confirmar} disabled={pedir.isPending}>
-          {pedir.isPending ? <Loader2 className="h-5 w-5 animate-spin" /> : <ShoppingCart className="h-5 w-5" />} Sí, pedir compra
+        <BotonGrande tono="naranjo" onClick={confirmar} disabled={pedir.isPending || !conSenal}>
+          {pedir.isPending ? <Loader2 className="h-5 w-5 animate-spin" /> : <ShoppingCart className="h-5 w-5" />} {conSenal ? 'Sí, pedir compra' : 'Pedir compra necesita señal'}
         </BotonGrande>
       </div>
     </div>
@@ -459,6 +467,7 @@ function ConfirmarCompra({ r, onListo }: { r: RecursoConseguir; onListo: () => v
 function ViejosSinCerrar({ vales, recursos }: { vales: ValeAbierto[]; recursos: RecursoConseguir[] }) {
   const toast = useToast()
   const cerrar = useCerrarPendientes()
+  const { puede: conSenal } = useRequiereSenal()
   const [abierto, setAbierto] = useState(false)
   const [selV, setSelV] = useState<Set<string>>(new Set())
   const [selR, setSelR] = useState<Set<string>>(new Set())
@@ -603,8 +612,8 @@ function ViejosSinCerrar({ vales, recursos }: { vales: ValeAbierto[]; recursos: 
               </div>
             </div>
           ) : (
-            <BotonGrande tono="rojo" disabled={nSel === 0 || !motivoOk} onClick={() => { setErr(null); setConfirmando(true) }}>
-              <Archive className="h-5 w-5" /> Cerrar seleccionados ({nSel})
+            <BotonGrande tono="rojo" disabled={nSel === 0 || !motivoOk || !conSenal} onClick={() => { setErr(null); setConfirmando(true) }}>
+              <Archive className="h-5 w-5" /> {conSenal ? `Cerrar seleccionados (${nSel})` : 'Cerrar necesita señal'}
             </BotonGrande>
           )}
           {nSel === 0 && <p className="text-center text-sm text-gray-500">Marca lo que quieres cerrar.</p>}

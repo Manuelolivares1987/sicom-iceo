@@ -27,16 +27,29 @@ export async function normalizarEvidencia(file: File | Blob): Promise<Blob> {
   }
 }
 
-/** Normaliza y sube. `carpeta` sin barra final; devuelve la URL pública. */
-export async function subirEvidencia(bucket: string, carpeta: string, file: File | Blob): Promise<string> {
+/** Storage contesta 409 / «already exists» cuando el archivo ya quedó arriba. */
+export function yaExisteEnStorage(e: unknown): boolean {
+  const x = e as { statusCode?: string | number; status?: number; message?: string; error?: string }
+  return String(x?.statusCode ?? x?.status ?? '') === '409'
+    || /already exists|duplicate/i.test(`${x?.message ?? ''} ${x?.error ?? ''}`)
+}
+
+/**
+ * Normaliza y sube. `carpeta` sin barra final; devuelve la URL pública.
+ *
+ * [05-12-2026] Con `nombreFijo` (la cola offline pasa el id de la foto) la ruta
+ * es siempre la misma: si la subida llegó pero la respuesta se perdió, el
+ * reintento recibe «ya existe» y la da por subida (como Calama y Franke).
+ */
+export async function subirEvidencia(bucket: string, carpeta: string, file: File | Blob, nombreFijo?: string): Promise<string> {
   const blob = await normalizarEvidencia(file)
   const nombre = (file as File).name
   const mime = blob.type || (file as File).type || 'image/jpeg'
   const ext = EXT_POR_MIME[mime] ?? nombre?.split('.').pop()?.toLowerCase() ?? 'jpg'
   const rnd = Math.random().toString(36).slice(2, 8)
-  const path = `${carpeta}_${Date.now()}_${rnd}.${ext}`
+  const path = nombreFijo ? `${carpeta}_${nombreFijo}.${ext}` : `${carpeta}_${Date.now()}_${rnd}.${ext}`
   const { error } = await supabase.storage.from(bucket).upload(path, blob, { upsert: false, contentType: mime })
-  if (error) {
+  if (error && !(nombreFijo && yaExisteEnStorage(error))) {
     const mb = (blob.size / 1_048_576).toFixed(1)
     throw new Error(`No se pudo subir la foto (${mime || 'sin tipo'}, ${mb} MB): ${error.message}`)
   }
