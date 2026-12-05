@@ -269,9 +269,11 @@ export async function subirFotoItem(
   instanceId: string,
   itemId: string,
   file: File | Blob,
+  /** [05-12-2026] Ruta fija (cola offline): un reintento no duplica la foto. */
+  nombreFijo?: string,
 ): Promise<string> {
   // Convierte a JPEG antes de subir: la HEIC del iPhone rebotaba (subirEvidencia).
-  return subirEvidencia(CHECKLIST_BUCKET_FOTOS, `checklist-v2/${instanceId}/${itemId}`, file)
+  return subirEvidencia(CHECKLIST_BUCKET_FOTOS, `checklist-v2/${instanceId}/${itemId}`, file, nombreFijo)
 }
 
 /**

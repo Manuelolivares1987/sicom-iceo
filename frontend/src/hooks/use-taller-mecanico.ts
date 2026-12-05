@@ -11,7 +11,7 @@ import type { MedicionItem } from '@/lib/services/taller-plan-semanal'
 import { quitarFotoItem } from '@/lib/services/checklist-v2'
 import {
   getOTs, getChecklistMecanico, queueItem, queueTiming, syncTallerPending, getPendingCount,
-  getPendientesOT, descartarPendiente, queueMedidores, getMedidoresLocales,
+  getPendientesOT, descartarPendiente, reintentarPendiente, queueMedidores, getMedidoresLocales,
   prepareTallerOffline, getRecursosMecanico, queueRecurso,
   getNotasMecanico, queueNota, type MecanicoOT,
 } from '@/lib/offline/taller-mecanico-sync'
@@ -61,6 +61,20 @@ export function usePendientesOT(otId: string, autoRefreshMs = 4000) {
   })
 }
 
+/** [05-12-2026] Volver a mandar un cierre que el servidor rechazó. */
+export function useReintentarPendiente(otId: string) {
+  const qc = useQueryClient()
+  return useMutation({
+    networkMode: 'always',
+    mutationFn: reintentarPendiente,
+    onSettled: () => {
+      qc.invalidateQueries({ queryKey: KEY_PENDING })
+      qc.invalidateQueries({ queryKey: KEY_OTS })
+      qc.invalidateQueries({ queryKey: keyChecklist(otId) })
+    },
+  })
+}
+
 export function useDescartarPendiente(otId: string) {
   const qc = useQueryClient()
   return useMutation({
@@ -68,6 +82,7 @@ export function useDescartarPendiente(otId: string) {
     mutationFn: descartarPendiente,
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: KEY_PENDING })
+      qc.invalidateQueries({ queryKey: KEY_OTS })
       qc.invalidateQueries({ queryKey: keyChecklist(otId) })
     },
   })
