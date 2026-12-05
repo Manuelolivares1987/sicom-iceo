@@ -39,7 +39,8 @@ function ComprobanteDoc({ e, logo, firma }: { e: EppEntrega, logo: string | null
           <View style={S.logoBox}>{logo ? <Image src={logo} style={S.logo} /> : <Text>PILLADO</Text>}</View>
           <View style={S.titleBox}>
             <Text style={S.title}>REGISTRO DE ENTREGA DE ELEMENTOS DE PROTECCIÓN PERSONAL</Text>
-            <Text style={S.sub}>DS 44 art. 13 · Folio {e.id.slice(0, 8).toUpperCase()}</Text>
+            <Text style={S.sub}>DS 44 art. 13</Text>
+            <Text style={[S.sub, { fontSize: 7 }]}>Folio {e.id.toUpperCase()}</Text>
           </View>
         </View>
 
@@ -102,11 +103,13 @@ function ComprobanteDoc({ e, logo, firma }: { e: EppEntrega, logo: string | null
               <Text style={{ fontSize: 7, color: '#4b5563' }}>Firma del trabajador</Text>
             </View>
           </View>
-          <View style={S.firma}>
-            <View style={{ height: 60 }} />
-            <View style={S.linea}>
-              <Text style={{ fontFamily: 'Helvetica-Bold' }}>{e.entregado_por_nombre ?? ' '}</Text>
-              <Text style={{ fontSize: 7, color: '#4b5563' }}>Entrega (supervisor / prevención)</Text>
+          {/* [MIG750] Antes había una línea de firma «Entrega» que siempre salía
+              vacía. Quien entrega queda identificado por su cuenta en SICOM. */}
+          <View style={[S.firma, { justifyContent: 'flex-end' }]}>
+            <View style={{ alignItems: 'center', paddingTop: 3 }}>
+              <Text style={{ fontSize: 7, color: '#4b5563' }}>Entregado por</Text>
+              <Text style={{ fontFamily: 'Helvetica-Bold' }}>{e.entregado_por_nombre ?? '—'}</Text>
+              <Text style={{ fontSize: 7, color: '#4b5563' }}>Registrado con su cuenta SICOM el {new Date(e.created_at).toLocaleDateString('es-CL')}</Text>
             </View>
           </View>
         </View>

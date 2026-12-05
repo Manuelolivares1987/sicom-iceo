@@ -7,6 +7,15 @@ interface SignaturePadProps {
   onCapture: (dataUrl: string) => void
   label?: string
   existingUrl?: string | null
+  /**
+   * Opt-in (EPP 05-12-2026): la firma se entrega sola al levantar el dedo, sin
+   * botón «Guardar firma». El lienzo queda a la vista (se puede seguir
+   * firmando) y «Borrar» avisa con onClear. Sin esta prop, nada cambia.
+   */
+  autoCapture?: boolean
+  onClear?: () => void
+  /** Alto del lienzo en modo autoCapture (clases tailwind). */
+  canvasClassName?: string
 }
 
 // Canvas de firma a mano alzada — mouse + touch. Al guardar devuelve PNG
@@ -15,6 +24,9 @@ export function SignaturePad({
   onCapture,
   label = 'Firma',
   existingUrl,
+  autoCapture = false,
+  onClear,
+  canvasClassName,
 }: SignaturePadProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const [drawing, setDrawing] = useState(false)
@@ -77,9 +89,11 @@ export function SignaturePad({
 
   const handleUp = (e: React.PointerEvent<HTMLCanvasElement>) => {
     e.preventDefault()
+    const estabaDibujando = drawing
     setDrawing(false)
     const c = canvasRef.current
-    if (c) c.releasePointerCapture(e.pointerId)
+    if (c && (!autoCapture || c.hasPointerCapture?.(e.pointerId))) c.releasePointerCapture(e.pointerId)
+    if (autoCapture && estabaDibujando && c && dirty) onCapture(c.toDataURL('image/png'))
   }
 
   const clear = () => {
@@ -92,6 +106,7 @@ export function SignaturePad({
     ctx.fillRect(0, 0, rect.width, rect.height)
     setDirty(false)
     setDataUrl(null)
+    if (autoCapture) onClear?.()
   }
 
   const save = () => {
@@ -100,6 +115,27 @@ export function SignaturePad({
     const url = c.toDataURL('image/png')
     setDataUrl(url)
     onCapture(url)
+  }
+
+  if (autoCapture) {
+    return (
+      <div className="space-y-2">
+        {label && <div className="text-sm font-medium text-gray-700">{label}</div>}
+        <canvas
+          ref={canvasRef}
+          aria-label={label}
+          className={canvasClassName ?? 'h-44 w-full touch-none cursor-crosshair rounded-xl border-2 border-dashed border-gray-400 bg-white'}
+          onPointerDown={handleDown}
+          onPointerMove={handleMove}
+          onPointerUp={handleUp}
+          onPointerLeave={handleUp}
+        />
+        <button type="button" onClick={clear} disabled={!dirty}
+                className="min-h-[48px] rounded-xl border border-gray-300 bg-white px-5 text-base font-medium text-gray-700 disabled:opacity-40">
+          Borrar y firmar de nuevo
+        </button>
+      </div>
+    )
   }
 
   return (

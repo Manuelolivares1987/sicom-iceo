@@ -21,6 +21,8 @@ import { useToast } from '@/hooks/use-toast'
 import { cn, todayISO } from '@/lib/utils'
 import { useFaenasPrevencion } from '@/hooks/use-prevencion-reportabilidad'
 import { EppEntregaForm } from '@/components/prevencion/epp-entrega-form'
+import { EppMiEquipo } from '@/components/prevencion/epp-mi-equipo'
+import { EnvioAutomaticoEpp, EntregasEppEnTelefono } from '@/components/prevencion/envio-automatico-epp'
 // [22-11-2026] Carga diferida: este módulo (PDF/Excel/Word) pesa cientos de kB y
 // solo se usa al apretar el botón; antes se bajaba al abrir la pantalla.
 const cargarPdfComprobanteEpp = () => import('@/components/prevencion/pdf-comprobante-epp')
@@ -90,9 +92,9 @@ export default function EppPanelPage() {
     <div className="space-y-4 p-4 sm:p-6">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h1 className="flex items-center gap-2 text-2xl font-bold"><HardHat className="h-6 w-6 text-orange-500" /> Entregas de EPP</h1>
+          <h1 className="flex items-center gap-2 text-2xl font-bold"><HardHat className="h-6 w-6 text-pillado-orange-500" /> Entregas de EPP</h1>
           <p className="text-sm text-muted-foreground">
-            Registro con firma del trabajador e instrucción de uso (DS 44 art. 13). No descuenta stock de bodega.
+            Qué recibió cada trabajador, con su firma y si se le explicó el uso. No descuenta stock de bodega.
           </p>
         </div>
         <Button onClick={() => setNueva(true)}><Plus className="mr-1.5 h-4 w-4" /> Nueva entrega</Button>
@@ -111,6 +113,10 @@ export default function EppPanelPage() {
           </CardContent></Card>
         ))}
       </div>
+
+      <EnvioAutomaticoEpp />
+      <EntregasEppEnTelefono />
+      <EppMiEquipo faenaId={faenaId} titulo={faenaId ? 'EPP por trabajador · faena elegida' : 'EPP por trabajador · todas las faenas'} />
 
       <div className="flex flex-wrap items-end gap-2">
         <Input label="Desde" type="date" value={desde} onChange={(e) => setDesde(e.target.value)} className="h-9 w-40" />

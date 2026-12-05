@@ -89,7 +89,11 @@ export async function getStockBodega(filters?: StockFilters) {
   }
 
   if (filters?.below_minimum) {
-    result = result.filter((s) => s.cantidad < (s.producto?.stock_minimo ?? 0))
+    // [MIG751] Solo mínimos reales: un producto sin mínimo (0) nunca avisa.
+    result = result.filter((s) => {
+      const min = Number(s.producto?.stock_minimo ?? 0)
+      return min > 0 && Number(s.cantidad) < min
+    })
   }
 
   return { data: result as StockBodega[] | null, error }
@@ -308,15 +312,17 @@ export async function registrarLineaConteo(data: {
   const diferencia = data.stock_fisico - stockSistema
   const difValorizada = Math.abs(diferencia) * (stockData?.costo_promedio ?? 0)
 
+  // [MIG751] Contar dos veces el mismo producto corrige la línea (antes
+  // reventaba con uq_conteo_producto y el bodeguero no entendía por qué).
   const { data: detalle, error } = await supabase
     .from('conteo_detalle')
-    .insert({
+    .upsert({
       conteo_id: data.conteo_id,
       producto_id: data.producto_id,
       stock_sistema: stockSistema,
       stock_fisico: data.stock_fisico,
       diferencia_valorizada: difValorizada,
-    })
+    }, { onConflict: 'conteo_id,producto_id' })
     .select('*, producto:productos(codigo, nombre, unidad_medida)')
     .single()
 
@@ -372,12 +378,40 @@ export async function transferirInventario(data: {
 
 // ── Aprobar conteo ────────────────────────────────────────────────
 
+// [MIG751] Aplica las diferencias al stock (movimiento + historial + lotes).
+// El backend exige permiso inventario/approve y firma con quien está conectado.
+export interface ResultadoAprobacionConteo {
+  conteo_id: string
+  ajustes_generados: number
+  ajustes_positivos: number
+  ajustes_negativos: number
+  valor_sobrante?: number
+  valor_faltante?: number
+  valor_neto?: number
+}
+
 export async function aprobarConteo(conteoId: string, supervisorId: string) {
   const { data: result, error } = await supabase.rpc('rpc_aprobar_conteo_inventario', {
     p_conteo_id: conteoId,
     p_supervisor_id: supervisorId,
   })
-  return { data: result, error }
+  return { data: result as ResultadoAprobacionConteo | null, error }
+}
+
+// [MIG751] Cerrar un conteo que no sirve (pegado, mal hecho) con motivo.
+export async function cancelarConteo(conteoId: string, motivo: string) {
+  const { data, error } = await supabase.rpc('rpc_cancelar_conteo_inventario', {
+    p_conteo_id: conteoId,
+    p_motivo: motivo,
+  })
+  return { data, error }
+}
+
+// [MIG751] Misma regla que el backend: ¿puede esta persona aprobar ajustes?
+export async function puedeAprobarInventario(): Promise<boolean> {
+  const { data, error } = await supabase.rpc('fn_inventario_puede_aprobar')
+  if (error) return false
+  return data === true
 }
 
 // ── Costos ────────────────────────────────────────────────────────
