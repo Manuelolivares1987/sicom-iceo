@@ -11,13 +11,20 @@
 //   3. ¿Cobro lo que facturo?                     → facturado vs cobrado por mes
 //   4. ¿A quién llamo hoy?                        → clientes / facturas abiertas
 // La ficha del cliente liga cada factura a las patentes que factura.
+//
+// [MIG763, 05-12-2026] Cobranza activa: arriba «Hoy en cobranza» (a quién
+// llamar, promesas del día e incumplidas) con Registrar gestión, Promesa de
+// pago y Preparar correo (borrador Pillado: SICOM NO envía correos a clientes).
+// La ficha del cliente suma la vista 360 (DSO, días reales de pago, tendencia,
+// bitácora, promesas, contactos y escalera de recordatorios APAGADA).
 // ============================================================================
 
 import { useMemo, useState } from 'react'
+import Link from 'next/link'
 import { useQuery } from '@tanstack/react-query'
 import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import {
-  AlertTriangle, CheckCircle2, Clock, Database, Search, ShieldAlert, Truck, X,
+  AlertTriangle, CheckCircle2, Clock, Database, Search, ShieldAlert, TrendingUp, Truck, X,
 } from 'lucide-react'
 import { useRequireAuth } from '@/hooks/use-require-auth'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
@@ -28,6 +35,12 @@ import {
   getCarteraCxc, getFichaCliente, clasificarPagador, SinPermisoFinanzas,
   type ClienteCxc, type DocumentoCxc, type EstadoDoc, type Pagador,
 } from '@/lib/services/cxc'
+import { getCobranzaHoy, type CobranzaHoy } from '@/lib/services/cobranza'
+import { HoyEnCobranza } from '@/components/finanzas/cobranza-hoy'
+import { Ficha360 } from '@/components/finanzas/ficha-360'
+import {
+  PrepararCorreoModal, PromesaModal, RegistrarGestionModal, type AccionCobranza,
+} from '@/components/finanzas/cobranza-acciones'
 
 // Paleta validada (skill dataviz: slots 1 y 2, claro y oscuro, CVD ΔE ≥ 26).
 const AZUL = '#257de0'
@@ -95,6 +108,9 @@ export default function CobranzaPage() {
   const [buscar, setBuscar] = useState('')
   const [verTabla, setVerTabla] = useState(false)
   const [ficha, setFicha] = useState<ClienteCxc | null>(null)
+  const [accion, setAccion] = useState<AccionCobranza | null>(null)
+  // «Hoy en cobranza» (MIG763). Si falla, la cartera se sigue viendo.
+  const hoy = useQuery({ queryKey: ['cobranza-hoy'], queryFn: getCobranzaHoy, meta: { sensible: true } })
 
   const clientes = useMemo(() => {
     const q = buscar.trim().toLowerCase()
@@ -117,6 +133,12 @@ export default function CobranzaPage() {
   }
 
   const r = data.resumen
+  const abrirFicha = (codAux: string, nombre: string) => {
+    setFicha(data.clientes.find((c) => c.cod_aux === codAux) ?? {
+      cod_aux: codAux, rut: null, cliente: nombre, deuda: null, vencido: null, abiertas: 0, facturas: 0, facturado: 0,
+      dias_pago_prom: null, dias_atraso_prom: null, pagadas_con_dato: 0, max_dias_vencida: null,
+    })
+  }
   const deudaTotal = r.por_vencer + r.vencido
   const tramos = [
     { id: '1_30', etiqueta: '1 a 30 días', v: r.tramos['1_30'] },
@@ -133,11 +155,22 @@ export default function CobranzaPage() {
           <h1 className="text-xl font-bold text-gray-900">Cobranza</h1>
           <p className="text-sm text-gray-500">Facturas emitidas desde el 01-01-2026, leídas de Softland.</p>
         </div>
-        <p className="inline-flex items-center gap-1 text-xs text-gray-500">
-          <Database className="h-3.5 w-3.5" aria-hidden="true" />
-          Softland al {data.sincronizado_at ? new Date(data.sincronizado_at).toLocaleString('es-CL', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }) : '—'}
-        </p>
+        <div className="flex flex-wrap items-center gap-3">
+          <Link href="/dashboard/finanzas/flujo-caja" className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-gray-300 px-3 text-sm font-medium text-gray-800 hover:bg-gray-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-pillado-green-600">
+            <TrendingUp className="h-4 w-4" aria-hidden="true" /> Flujo de caja
+          </Link>
+          <p className="inline-flex items-center gap-1 text-xs text-gray-500">
+            <Database className="h-3.5 w-3.5" aria-hidden="true" />
+            Softland al {data.sincronizado_at ? new Date(data.sincronizado_at).toLocaleString('es-CL', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }) : '—'}
+          </p>
+        </div>
       </div>
+
+      {/* 0. Hoy en cobranza (MIG763) */}
+      {hoy.data && <HoyEnCobranza data={hoy.data} onAccion={setAccion} onFicha={abrirFicha} />}
+      {hoy.error && !(hoy.error instanceof SinPermisoFinanzas) && (
+        <p className="text-sm text-red-700">No se pudo cargar «Hoy en cobranza»: {(hoy.error as Error).message}</p>
+      )}
 
       {/* 1. Tarjetas */}
       <div className="grid gap-3 sm:grid-cols-3">
@@ -271,7 +304,8 @@ export default function CobranzaPage() {
         promedio contra el vencimiento: Puntual ≤ 5 días · Normal ≤ 15 · Lento ≤ 30 · Moroso más de 30.
       </p>
 
-      {ficha && <FichaClienteModal cliente={ficha} onClose={() => setFicha(null)} />}
+      {ficha && <FichaClienteModal cliente={ficha} onClose={() => setFicha(null)} onAccion={setAccion} />}
+      {accion && <AccionModal accion={accion} documentos={data.documentos} hoy={hoy.data ?? null} onClose={() => setAccion(null)} />}
     </div>
   )
 }
@@ -313,7 +347,20 @@ function TablaFacturas({ docs, onCliente }: { docs: DocumentoCxc[]; onCliente: (
   )
 }
 
-function FichaClienteModal({ cliente, onClose }: { cliente: ClienteCxc; onClose: () => void }) {
+function AccionModal({ accion, documentos, hoy, onClose }: {
+  accion: AccionCobranza; documentos: DocumentoCxc[]; hoy: CobranzaHoy | null; onClose: () => void
+}) {
+  const { tipo, codAux, cliente } = accion
+  if (tipo === 'gestion') return <RegistrarGestionModal codAux={codAux} cliente={cliente} onClose={onClose} />
+  if (tipo === 'correo') return <PrepararCorreoModal codAux={codAux} cliente={cliente} documentos={documentos} onClose={onClose} />
+  const vigente = [...(hoy?.promesas_hoy ?? []), ...(hoy?.promesas_pendientes ?? [])].find((p) => p.cod_aux === codAux)
+  return (
+    <PromesaModal codAux={codAux} cliente={cliente} documentos={documentos.filter((d) => d.cod_aux === codAux)}
+                  promesaVigente={vigente ? { monto: vigente.monto, fecha: vigente.fecha_comprometida } : null} onClose={onClose} />
+  )
+}
+
+function FichaClienteModal({ cliente, onClose, onAccion }: { cliente: ClienteCxc; onClose: () => void; onAccion: (a: AccionCobranza) => void }) {
   const { data, isLoading, error } = useQuery({ queryKey: ['cxc-cliente', cliente.cod_aux], queryFn: () => getFichaCliente(cliente.cod_aux) })
   const p = clasificarPagador(cliente)
   return (
@@ -332,6 +379,8 @@ function FichaClienteModal({ cliente, onClose }: { cliente: ClienteCxc; onClose:
             {data.cliente.dia_plazo ? ` · Plazo ${data.cliente.dia_plazo} días` : ''}
           </p>
         )}
+        <Ficha360 codAux={cliente.cod_aux} cliente={cliente.cliente} onAccion={onAccion} />
+        <h3 className="text-sm font-semibold text-gray-900">Facturas 2026</h3>
         {isLoading && <div className="flex justify-center py-6"><Spinner /></div>}
         {error && <p className="text-sm text-red-700">No se pudo cargar la ficha: {(error as Error).message}</p>}
         {data && (

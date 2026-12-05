@@ -88,6 +88,9 @@ export default function OfflinePage() {
   const destino = volverA(originalPath)
   const color = (c: Chequeo) => c.estado === 'ok' ? 'text-green-700' : c.estado === 'falla' ? 'text-red-700' : 'text-gray-500'
   const ambosOk = sicom.estado === 'ok' && base.estado === 'ok'
+  // Las pantallas del panel abiertas con señal quedan en el service worker; si
+  // llega acá sin red, esa pantalla nunca se abrió con señal en este equipo.
+  const panelSinGuardar = !!originalPath?.startsWith('/dashboard') && (online === false || base.estado === 'falla')
 
   return (
     <div className="min-h-screen flex items-center justify-center p-4 bg-gradient-to-br from-amber-50 to-orange-100">
@@ -96,11 +99,26 @@ export default function OfflinePage() {
           <div className="rounded-full bg-amber-100 p-3">
             <WifiOff className="h-8 w-8 text-amber-700" />
           </div>
-          <h1 className="text-lg font-bold text-gray-900">No se pudo cargar esta pantalla</h1>
-          <p className="text-sm text-gray-600">
-            El teléfono no logró conectarse con SICOM. Puede pasar con señal pero sin datos,
-            o con una red que bloquea la página. Prueba de nuevo o cambia de red (WiFi / datos).
-          </p>
+          {/* [05-12-2026] Una pantalla del panel que nunca se abrió con señal en
+              este equipo no está guardada: se dice qué hacer, igual que
+              <AbraConSenal> (components/offline/sin-datos-sin-senal). */}
+          {panelSinGuardar ? (
+            <>
+              <h1 className="text-lg font-bold text-gray-900">Abra esta pantalla una vez con señal</h1>
+              <p className="text-sm text-gray-600">
+                Sin señal, esta pantalla del panel no está guardada en este equipo. Cuando la abra
+                con señal, queda guardada para la próxima vez. Las que ya abrió sí se ven.
+              </p>
+            </>
+          ) : (
+            <>
+              <h1 className="text-lg font-bold text-gray-900">No se pudo cargar esta pantalla</h1>
+              <p className="text-sm text-gray-600">
+                El teléfono no logró conectarse con SICOM. Puede pasar con señal pero sin datos,
+                o con una red que bloquea la página. Prueba de nuevo o cambia de red (WiFi / datos).
+              </p>
+            </>
+          )}
         </div>
 
         <button

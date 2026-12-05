@@ -33,7 +33,7 @@ import {
   useAutoSyncTaller, useNetworkStatus, useRecursosOT, useSolicitarRecurso,
   useNotasOT, useAgregarNota,
   useMedidoresOT, useGuardarMedidores,
-  usePendientesOT, useDescartarPendiente, useSyncTaller,
+  usePendientesOT, useDescartarPendiente, useReintentarPendiente, useSyncTaller,
 } from '@/hooks/use-taller-mecanico'
 
 function dataUrlToBlob(dataUrl: string): Blob {
@@ -947,6 +947,7 @@ function PendientesSubida({ otId, items }: { otId: string; items: ChecklistV3Ite
   const { data: pend = [] } = usePendientesOT(otId)
   const sync = useSyncTaller()
   const descartar = useDescartarPendiente(otId)
+  const reintentar = useReintentarPendiente(otId)
   const [confirmar, setConfirmar] = useState<string | null>(null)
   if (pend.length === 0) return null
 
@@ -974,9 +975,18 @@ function PendientesSubida({ otId, items }: { otId: string; items: ChecklistV3Ite
         <ul className="mt-2 space-y-1.5">
           {errores.map((p) => (
             <li key={p.local_id} className="rounded-lg border border-red-200 bg-white px-2.5 py-2 text-sm">
-              <div className="font-medium text-gray-800">{p.kind === 'medidores' ? 'Horas del camión' : nombreItem(p.instance_item_id)}</div>
+              <div className="font-medium text-gray-800">{p.kind === 'medidores' ? 'Horas del camión'
+                : p.kind === 'timing' && p.accion === 'finalizar' ? 'Cierre del trabajo (tu firma sigue guardada)'
+                : p.kind === 'nota' ? 'Nota para el jefe'
+                : nombreItem(p.instance_item_id)}</div>
               <div className="mt-0.5 break-words text-red-700">{p.last_error ?? 'Error desconocido'}</div>
-              <div className="mt-1.5 flex justify-end">
+              <div className="mt-1.5 flex flex-wrap items-center justify-end gap-3">
+                {p.rechazo && confirmar !== p.local_id && (
+                  <button type="button" onClick={() => reintentar.mutate(p.local_id)} disabled={reintentar.isPending}
+                          className="min-h-[44px] rounded-lg bg-pillado-green-solid px-3 font-semibold text-white disabled:opacity-50">
+                    Reintentar el cierre
+                  </button>
+                )}
                 {confirmar === p.local_id ? (
                   <span className="flex items-center gap-2">
                     <span className="text-gray-600">¿Descartar? Se pierde lo que no subió.</span>
@@ -1361,7 +1371,22 @@ export default function MecanicoOTPage() {
 
       {/* ── Pasos: 1. horas del camión → 2. Empezar → checklist → 3. Terminé ──
           Nunca un botón gris mudo: si algo falta, el botón lo dice y lleva ahí. */}
-      {otNoDisponible ? (
+      {ot?.cierre_local === 'rechazado' && (
+        <div role="alert" className="rounded-2xl border-2 border-red-400 bg-red-50 p-3 text-base text-red-900">
+          <p className="font-bold">No se pudo cerrar este trabajo</p>
+          <p className="mt-0.5">{ot.cierre_motivo}</p>
+          <p className="mt-0.5 text-sm">Tu firma y tus fotos siguen guardadas en el teléfono.</p>
+        </div>
+      )}
+      {ot?.cierre_local === 'por_subir' ? (
+        <div className="space-y-2 rounded-2xl border-2 border-pillado-green-500 bg-pillado-green-50 p-4">
+          <p className="text-lg font-bold text-pillado-green-800">✓ Terminada · por subir</p>
+          <p className="text-base text-pillado-green-800">
+            Quedó guardada en el teléfono con tu firma. Se envía sola cuando haya señal: puedes seguir con otro trabajo.
+          </p>
+          <BotonGrande tono="blanco" href="/m/taller">Volver a tu trabajo de hoy</BotonGrande>
+        </div>
+      ) : otNoDisponible ? (
         <div className="space-y-2 rounded-2xl border-2 border-blue-200 bg-blue-50 p-4">
           <p className="text-base font-medium text-blue-800">
             Este trabajo ya no está en tu lista: probablemente ya se terminó.

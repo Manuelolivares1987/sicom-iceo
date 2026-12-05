@@ -24,6 +24,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { WifiOff } from 'lucide-react'
+import { useRequiereSenal } from '@/hooks/use-senal'
+import { DatosDeHace } from '@/components/offline/datos-de-hace'
 import {
   PackagePlus, Search, X, Plus, Loader2, CheckCircle2, AlertTriangle, Truck, Building2,
   FileText, Camera, ChevronDown, ChevronUp, ArrowLeft, Bell, Receipt,
@@ -78,6 +81,9 @@ export default function IngresoBodegaPage() {
   const { perfil, loading } = useRequireAuth()
   const toast = useToast()
   const qc = useQueryClient()
+  // [Ola 2 offline] Ingresar crea capas FIFO con el costo de la factura y
+  // cierra pedidos de OC: exige señal. Se puede armar el ingreso sin señal.
+  const { puede: conSenal, motivo: sinSenal } = useRequiereSenal()
 
   // ── Documento ──────────────────────────────────────────────────────────
   const [proveedor, setProveedor] = useState<ProveedorBusqueda | null>(null)
@@ -351,7 +357,7 @@ export default function IngresoBodegaPage() {
                   {RUBROS.map((r) => <option key={r.rubro} value={r.rubro}>{r.rubro}</option>)}
                 </select>
                 <div className="flex gap-2">
-                  <Button type="button" size="sm" onClick={crearProveedor} disabled={busy}>Crear</Button>
+                  <Button type="button" size="sm" onClick={crearProveedor} disabled={busy || !conSenal}>{conSenal ? 'Crear' : sinSenal}</Button>
                   <Button type="button" size="sm" variant="outline" onClick={() => setCrearProv(false)}>Cancelar</Button>
                 </div>
               </div>
@@ -458,7 +464,7 @@ export default function IngresoBodegaPage() {
               <Input value={nuevoProdUnidad} onChange={(e) => setNuevoProdUnidad(e.target.value)} placeholder="un" />
               <Input value={nuevoProdCodigo} onChange={(e) => setNuevoProdCodigo(e.target.value)} placeholder="Código (opcional)" className="font-mono" />
               <div className="flex gap-2">
-                <Button type="button" size="sm" onClick={crearProducto} disabled={busy}>Crear y agregar</Button>
+                <Button type="button" size="sm" onClick={crearProducto} disabled={busy || !conSenal}>{conSenal ? 'Crear y agregar' : sinSenal}</Button>
                 <Button type="button" size="sm" variant="outline" onClick={() => setCrearProd(false)}>Cancelar</Button>
               </div>
             </div>
@@ -542,9 +548,10 @@ export default function IngresoBodegaPage() {
               <span className="truncate">{proveedor?.nombre} · {DOC_TIPOS.find((d) => d.v === docTipo)?.t} {docNumero} · {lineas.length} producto(s) · {formatCLP(total)}</span>
             ) : null}
           </div>
-          <Button type="button" onClick={ingresar} disabled={!listo || busy} size="lg" className="bg-emerald-600 hover:bg-emerald-700">
-            {busy ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <PackagePlus className="mr-2 h-4 w-4" />}
-            Ingresar a stock
+          <Button type="button" onClick={ingresar} disabled={!listo || busy || !conSenal} size="lg" className="bg-emerald-600 hover:bg-emerald-700"
+            title={conSenal ? undefined : 'Necesita señal: el ingreso no se puede dejar pendiente'}>
+            {busy ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : conSenal ? <PackagePlus className="mr-2 h-4 w-4" /> : <WifiOff className="mr-2 h-4 w-4" />}
+            {conSenal ? 'Ingresar a stock' : `Ingresar a stock · ${sinSenal}`}
           </Button>
         </div>
       </div>
@@ -554,6 +561,7 @@ export default function IngresoBodegaPage() {
         <CardContent className="p-5">
           <div className="mb-3 flex items-center gap-2 text-sm font-bold text-gray-900">
             <Receipt className="h-4 w-4 text-gray-500" /> Últimos ingresos
+            <DatosDeHace queryKey={['ingresos-recientes']} className="ml-auto" />
           </div>
           {recientes.length === 0 ? (
             <div className="text-sm text-gray-500">Todavía no hay ingresos.</div>

@@ -16,28 +16,41 @@ import { cn, formatCLP, todayISO, errorMessage } from '@/lib/utils'
 import { useToast } from '@/contexts/toast-context'
 import { useAuth } from '@/contexts/auth-context'
 import {
-  useEstanquesActivos, useFaenas, useActivos, useRegistrarSalidaCombustible,
+  useEstanquesActivos, useFaenas, useActivos,
 } from '@/hooks/use-combustible-cpp'
 import { useOTsValidasSalida, useCECO } from '@/hooks/use-bodega-salida-fifo'
 import type {
-  SalidaCombustiblePayload, DestinoSalidaCombustible, PropuestaLitrosEquipo,
+  DestinoSalidaCombustible, PropuestaLitrosEquipo,
   CargasExternoDelDia,
 } from '@/lib/services/combustible-cpp'
 import { getPropuestaLitrosEquipo, getCargasExternoDelDia } from '@/lib/services/combustible-cpp'
-import { uploadEvidenciaCombustible } from '@/lib/services/combustible'
 import {
   getVehiculosExternosAutorizados,
   type VehiculoExternoAutorizado,
 } from '@/lib/services/combustible'
 import { capturarFotoConGeo, FotoGeoError } from '@/lib/services/foto-geo'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { WifiOff } from 'lucide-react'
+import { useEnLinea } from '@/hooks/use-senal'
+import { DatosDeHace } from '@/components/offline/datos-de-hace'
+import { AbraConSenal, useSinDatosSinSenal } from '@/components/offline/sin-datos-sin-senal'
+import { RUTA_PENDIENTES } from '@/components/offline/estado-conexion'
+import { dataUrlABlob, ejecutarOEncolar } from '@/lib/offline/operacion-con-archivos'
+import { opSalidaCombustible, type SalidaPanel } from '@/lib/offline/bodega-panel-offline'
 
+// [Ola 2 offline] La foto se sella (GPS + hora) al sacarla y queda en el
+// teléfono; se sube al registrar la carga (o cuando vuelva la señal).
 interface FotoSellada {
-  url: string
+  blob: Blob
+  url: string        // vista previa local (blob:)
   lat: number
   lon: number
   ts:  string
   accuracy: number
 }
+
+const CLAVE_EXTERNOS = ['combustible', 'externos-autorizados'] as const
+const CLAVE_ESTANQUES = ['combustible', 'estanques-activos'] as const
 
 const DESTINOS: { v: DestinoSalidaCombustible; label: string; hint: string }[] = [
   { v: 'equipo',          label: 'Equipo / vehículo', hint: 'Despacho a un activo del maestro o vehículo externo autorizado' },
@@ -48,18 +61,14 @@ const DESTINOS: { v: DestinoSalidaCombustible; label: string; hint: string }[] =
   { v: 'venta_externa',   label: 'Venta externa',     hint: 'Cliente externo identificado por nombre' },
 ]
 
-function dataUrlToBlob(dataUrl: string): Blob {
-  const base64 = dataUrl.split(',')[1] ?? ''
-  const bin = atob(base64)
-  const buf = new Uint8Array(bin.length)
-  for (let i = 0; i < bin.length; i++) buf[i] = bin.charCodeAt(i)
-  return new Blob([buf], { type: 'image/png' })
-}
-
 export function SalidaCombustibleForm() {
   const router = useRouter()
   const toast = useToast()
   const { user } = useAuth()
+  const qc = useQueryClient()
+  const enLinea = useEnLinea()
+  // [Ola 2 offline] Cargas que quedaron en el teléfono en esta visita.
+  const [guardadasSinSenal, setGuardadasSinSenal] = useState(0)
 
   const [estanqueId, setEstanqueId] = useState('')
   const [litros, setLitros]         = useState<number | ''>('')
@@ -76,7 +85,12 @@ export function SalidaCombustibleForm() {
   // MIG64
   const [esExterno, setEsExterno]           = useState(false)
   const [vehiculoExternoId, setVehiculoExternoId] = useState('')
-  const [externos, setExternos]             = useState<VehiculoExternoAutorizado[]>([])
+  // [Ola 2 offline] Por React Query: así la lista queda guardada en el equipo.
+  const { data: externos = [] } = useQuery({
+    queryKey: CLAVE_EXTERNOS, queryFn: getVehiculosExternosAutorizados, staleTime: 5 * 60_000,
+    enabled: destino === 'equipo',
+  })
+  const setExternos = (todos: VehiculoExternoAutorizado[]) => qc.setQueryData(CLAVE_EXTERNOS, todos)
   const [nombreReceptor, setNombreReceptor] = useState('')
   const [rutReceptor, setRutReceptor]       = useState('')
   const [firmaDataUrl, setFirmaDataUrl]     = useState<string | null>(null)
@@ -108,13 +122,7 @@ export function SalidaCombustibleForm() {
   const { data: ots } = useOTsValidasSalida()
   const { data: cecos } = useCECO()
   const { data: faenas } = useFaenas()
-  const registrar = useRegistrarSalidaCombustible()
-
-  useEffect(() => {
-    if (destino === 'equipo') {
-      getVehiculosExternosAutorizados().then(setExternos).catch(() => { /* skip */ })
-    }
-  }, [destino])
+  const sinDatos = useSinDatosSinSenal(estanques !== undefined)
 
   useEffect(() => {
     if (destino !== 'equipo') setEsExterno(false)
@@ -122,9 +130,9 @@ export function SalidaCombustibleForm() {
 
   // Cargar propuesta histórica cuando se elige un equipo
   useEffect(() => {
-    if (!equipoId || esExterno) { setPropuesta(null); return }
-    getPropuestaLitrosEquipo(equipoId).then(({ data }) => setPropuesta(data ?? null))
-  }, [equipoId, esExterno])
+    if (!equipoId || esExterno || !enLinea) { setPropuesta(null); return }
+    getPropuestaLitrosEquipo(equipoId).then(({ data }) => setPropuesta(data ?? null)).catch(() => setPropuesta(null))
+  }, [equipoId, esExterno, enLinea])
 
   // MIG437: apenas se elige la patente externa se revisa si ya recibió
   // combustible ese día. El aviso llega antes de llenar el resto del
@@ -132,14 +140,17 @@ export function SalidaCombustibleForm() {
   useEffect(() => {
     setAutorizarRecarga(false)
     setMotivoRecarga('')
-    if (!esExterno || !vehiculoExternoId) { setCargasDia(null); return }
+    // [Ola 2 offline] Sin señal no se puede revisar: el servidor lo decide al
+    // subir (si ya cargó, queda «no aceptada» en Pendientes).
+    if (!esExterno || !vehiculoExternoId || !enLinea) { setCargasDia(null); return }
     let vigente = true
     setBuscando(true)
     getCargasExternoDelDia(vehiculoExternoId, fecha || null)
       .then(({ data }) => { if (vigente) setCargasDia(data ?? null) })
+      .catch(() => { if (vigente) setCargasDia(null) })
       .finally(() => { if (vigente) setBuscando(false) })
     return () => { vigente = false }
-  }, [esExterno, vehiculoExternoId, fecha])
+  }, [esExterno, vehiculoExternoId, fecha, enLinea])
 
   const estanque = estanques?.find((e) => e.id === estanqueId)
   const litrosNum = typeof litros === 'number' ? litros : 0
@@ -206,6 +217,7 @@ export function SalidaCombustibleForm() {
 
   const canSubmit = errores.length === 0 && !submitting && !buscandoCargas
 
+  if (sinDatos) return <AbraConSenal que="los estanques" />
   if (loadEst) {
     return <div className="flex justify-center py-10"><Spinner /></div>
   }
@@ -219,11 +231,12 @@ export function SalidaCombustibleForm() {
         usuarioEmail: user?.email ?? null,
         contexto: `Salida combustible · ${estanque?.codigo ?? ''} · ${tipo.toUpperCase()}`,
       })
-      const sealedFile = new File([sello.blob], `${tipo}_${Date.now()}.jpg`, { type: 'image/jpeg' })
-      const { url, error } = await uploadEvidenciaCombustible(sealedFile, { tipo: 'medidor', estanqueId })
-      if (error || !url) throw error ?? new Error('No se pudo subir')
-
-      const data: FotoSellada = { url, lat: sello.lat, lon: sello.lon, ts: sello.ts, accuracy: sello.accuracy }
+      // [Ola 2 offline] Se queda en el teléfono hasta registrar: se sube junto
+      // con la carga, con o sin señal (ruta fija por client_uuid).
+      const data: FotoSellada = {
+        blob: sello.blob, url: URL.createObjectURL(sello.blob),
+        lat: sello.lat, lon: sello.lon, ts: sello.ts, accuracy: sello.accuracy,
+      }
       if (tipo === 'inicial') setFotoInicial(data)
       else if (tipo === 'final') setFotoFinal(data)
       else setFotoPatente(data)
@@ -235,13 +248,12 @@ export function SalidaCombustibleForm() {
     }
   }
 
-  async function subirFirma(): Promise<string | null> {
-    if (!firmaDataUrl || !estanqueId) return null
-    const blob = dataUrlToBlob(firmaDataUrl)
-    const file = new File([blob], `firma_${Date.now()}.png`, { type: 'image/png' })
-    const { url, error } = await uploadEvidenciaCombustible(file, { tipo: 'medidor', estanqueId })
-    if (error) throw error
-    return url
+  function limpiarDespuesDeGuardar() {
+    for (const f of [fotoInicial, fotoFinal, fotoPatente]) if (f) URL.revokeObjectURL(f.url)
+    setLitros(''); setEquipoId(''); setOtId(''); setCecoId(''); setFaenaId(''); setClienteNombre('')
+    setMotivo(''); setObservacion(''); setVehiculoExternoId(''); setNombreReceptor(''); setRutReceptor('')
+    setFirmaDataUrl(null); setKilometraje(''); setFotoInicial(null); setFotoFinal(null); setFotoPatente(null)
+    setLecturaIni(''); setLecturaFin(''); setAutorizarRecarga(false); setMotivoRecarga('')
   }
 
   const onSubmit = async () => {
@@ -250,68 +262,77 @@ export function SalidaCombustibleForm() {
       return
     }
     setSubmitting(true)
+    const vars: SalidaPanel = {
+      estanque_id: estanqueId,
+      litros: litrosNum,
+      destino_tipo: destino,
+      motivo: motivo.trim(),
+      equipo_id: requiereEquipo && !esExterno ? equipoId : null,
+      ot_id: requiereOT ? otId : null,
+      ceco_id: requiereCECO ? cecoId : null,
+      faena_id: requiereFaena ? faenaId : null,
+      cliente_nombre: requiereCliente ? clienteNombre.trim() : null,
+      // Si es hoy, enviamos null para que el RPC use NOW() y quede la HORA real.
+      // Si está retrofechada, se guarda como fecha-solo (sin hora inventada).
+      // [Ola 2 offline] Si sube tarde (sin señal), se usa hecho_at: la hora real.
+      fecha_movimiento: !fecha || fecha === todayISO() ? null : `${fecha}T00:00:00Z`,
+      hecho_at: new Date().toISOString(),
+      observacion: observacion.trim() || null,
+      vehiculo_externo_id: esExterno ? vehiculoExternoId : null,
+      nombre_receptor:          nombreReceptor.trim() || null,
+      rut_receptor:             rutReceptor.trim() || null,
+      // MIG66
+      foto_medidor_inicial_lat: fotoInicial?.lat ?? null,
+      foto_medidor_inicial_lon: fotoInicial?.lon ?? null,
+      foto_medidor_inicial_ts:  fotoInicial?.ts ?? null,
+      foto_medidor_final_lat:   fotoFinal?.lat ?? null,
+      foto_medidor_final_lon:   fotoFinal?.lon ?? null,
+      foto_medidor_final_ts:    fotoFinal?.ts ?? null,
+      foto_patente_lat:         fotoPatente?.lat ?? null,
+      foto_patente_lon:         fotoPatente?.lon ?? null,
+      foto_patente_ts:          fotoPatente?.ts ?? null,
+      lectura_medidor_inicial_lt: typeof lecturaIni === 'number' ? lecturaIni : null,
+      lectura_medidor_final_lt:   typeof lecturaFin === 'number' ? lecturaFin : null,
+      // MIG78
+      kilometraje_vehiculo:       esExterno && typeof kilometraje === 'number' ? kilometraje : null,
+      // MIG437
+      autorizar_recarga_dia:      yaCargadaHoy && autorizarRecarga,
+      motivo_recarga_dia:         yaCargadaHoy && autorizarRecarga ? motivoRecarga.trim() : null,
+    }
+    const destinoTxt = esExterno
+      ? (externos.find((v) => v.id === vehiculoExternoId)?.patente ?? 'patente externa')
+      : requiereEquipo ? (activos?.find((a) => a.id === equipoId)?.codigo ?? 'equipo') : destino
     try {
-      let firmaUrl: string | null = null
-      if (firmaDataUrl) {
-        try { firmaUrl = await subirFirma() }
-        catch (e) { toast.error(`Firma: ${(e as Error).message}`); setSubmitting(false); return }
-      }
-
-      const payload: SalidaCombustiblePayload = {
-        estanque_id: estanqueId,
-        litros: litrosNum,
-        destino_tipo: destino,
-        motivo: motivo.trim(),
-        equipo_id: requiereEquipo && !esExterno ? equipoId : null,
-        ot_id: requiereOT ? otId : null,
-        ceco_id: requiereCECO ? cecoId : null,
-        faena_id: requiereFaena ? faenaId : null,
-        cliente_nombre: requiereCliente ? clienteNombre.trim() : null,
-        // Si es hoy, enviamos null para que el RPC use NOW() y quede la HORA real.
-        // Si está retrofechada, se guarda como fecha-solo (sin hora inventada).
-        fecha_movimiento: !fecha || fecha === todayISO() ? null : `${fecha}T00:00:00Z`,
-        observacion: observacion.trim() || null,
-        vehiculo_externo_id: esExterno ? vehiculoExternoId : null,
-        foto_medidor_inicial_url: fotoInicial?.url ?? null,
-        foto_medidor_final_url:   fotoFinal?.url ?? null,
-        foto_patente_url:         fotoPatente?.url ?? null,
-        firma_receptor_url:       firmaUrl,
-        nombre_receptor:          nombreReceptor.trim() || null,
-        rut_receptor:             rutReceptor.trim() || null,
-        // MIG66
-        foto_medidor_inicial_lat: fotoInicial?.lat ?? null,
-        foto_medidor_inicial_lon: fotoInicial?.lon ?? null,
-        foto_medidor_inicial_ts:  fotoInicial?.ts ?? null,
-        foto_medidor_final_lat:   fotoFinal?.lat ?? null,
-        foto_medidor_final_lon:   fotoFinal?.lon ?? null,
-        foto_medidor_final_ts:    fotoFinal?.ts ?? null,
-        foto_patente_lat:         fotoPatente?.lat ?? null,
-        foto_patente_lon:         fotoPatente?.lon ?? null,
-        foto_patente_ts:          fotoPatente?.ts ?? null,
-        lectura_medidor_inicial_lt: typeof lecturaIni === 'number' ? lecturaIni : null,
-        lectura_medidor_final_lt:   typeof lecturaFin === 'number' ? lecturaFin : null,
-        // MIG78
-        kilometraje_vehiculo:       esExterno && typeof kilometraje === 'number' ? kilometraje : null,
-        // MIG437
-        autorizar_recarga_dia:      yaCargadaHoy && autorizarRecarga,
-        motivo_recarga_dia:         yaCargadaHoy && autorizarRecarga ? motivoRecarga.trim() : null,
-      }
-
-      registrar.mutate(payload, {
-        onSuccess: (data) => {
-          const w = (data as unknown as { warning_medidor?: string | null }).warning_medidor
-          if (w) toast.info(`Aviso: ${w}`)
-          toast.success(`Salida ${data.folio}: ${data.litros_salida} lt @ ${formatCLP(data.cpp_vigente)} = ${formatCLP(data.costo_total)}`)
-          router.push('/dashboard/combustible')
+      const r = await ejecutarOEncolar({
+        tipo: opSalidaCombustible.tipo,
+        ejecutar: opSalidaCombustible.ejecutar,
+        resumen: `Combustible · ${litrosNum} lt a ${destinoTxt} · ${estanque?.codigo ?? 'estanque'}`,
+        vars,
+        blobs: {
+          foto_ini: fotoInicial?.blob, foto_fin: fotoFinal?.blob, foto_patente: fotoPatente?.blob,
+          firma: firmaDataUrl ? dataUrlABlob(firmaDataUrl) : null,
         },
-        onError: (err: unknown) => {
-          toast.error(errorMessage(err, 'Error al registrar salida'))
-          setSubmitting(false)
-        },
-        onSettled: () => setSubmitting(false),
       })
+      if (r.estado === 'subido') {
+        const data = r.resultado
+        const w = (data as unknown as { warning_medidor?: string | null }).warning_medidor
+        if (w) toast.info(`Aviso: ${w}`)
+        toast.success(`Salida ${data.folio}: ${data.litros_salida} lt @ ${formatCLP(data.cpp_vigente)} = ${formatCLP(data.costo_total)}`)
+        void qc.invalidateQueries({ queryKey: ['combustible'] })
+        router.push('/dashboard/combustible')
+        return
+      }
+      // Sin señal: queda en el teléfono y se sube sola. El stock que se ve baja
+      // ya, para no despachar dos veces lo mismo mientras tanto.
+      qc.setQueryData(CLAVE_ESTANQUES, (prev: typeof estanques) => prev?.map((e) => e.id === estanqueId
+        ? { ...e, stock_teorico_lt: Math.max(0, Number(e.stock_teorico_lt) - litrosNum) } : e))
+      setGuardadasSinSenal((n) => n + 1)
+      limpiarDespuesDeGuardar()
+      toast.success('Sin señal: la carga quedó guardada en el teléfono y se sube sola cuando vuelva la señal.')
+      window.scrollTo({ top: 0, behavior: 'smooth' })
     } catch (e) {
       toast.error(errorMessage(e, 'Error al registrar salida'))
+    } finally {
       setSubmitting(false)
     }
   }
@@ -326,7 +347,24 @@ export function SalidaCombustibleForm() {
           <ArrowDownRight className="h-5 w-5 text-amber-700" />
           Salida valorizada de combustible
         </h1>
+        <DatosDeHace queryKey={CLAVE_ESTANQUES} className="ml-auto" />
       </div>
+
+      {/* [Ola 2 offline] Sin señal se carga igual: queda en el teléfono y se sube sola. */}
+      {(!enLinea || guardadasSinSenal > 0) && (
+        <div role="status" data-testid="salida-sin-senal"
+          className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
+          <WifiOff className="h-4 w-4 shrink-0" aria-hidden />
+          <span className="font-semibold">
+            {guardadasSinSenal > 0
+              ? `${guardadasSinSenal} carga${guardadasSinSenal === 1 ? '' : 's'} guardada${guardadasSinSenal === 1 ? '' : 's'} en el teléfono: se suben solas cuando vuelva la señal.`
+              : 'Sin señal: puede cargar igual. Las fotos y la firma quedan en el teléfono y se suben solas.'}
+          </span>
+          <a href={RUTA_PENDIENTES} className="ml-auto rounded-lg border border-amber-400 bg-white px-3 py-1 text-xs font-bold hover:bg-amber-100">
+            Ver pendientes
+          </a>
+        </div>
+      )}
 
       <div className="rounded-lg border border-blue-200 bg-blue-50 p-3 text-xs text-blue-900 flex items-start gap-2">
         <AlertCircle className="h-4 w-4 mt-0.5 shrink-0" />
@@ -430,6 +468,15 @@ export function SalidaCombustibleForm() {
                   Obligatorio para calcular rendimiento (lt/km) del vehículo externo.
                 </div>
               </div>
+            </div>
+          )}
+
+          {/* [Ola 2 offline] Sin señal no se puede revisar si ya cargó hoy. */}
+          {requiereEquipo && esExterno && vehiculoExternoId && !enLinea && (
+            <div className="flex items-start gap-2 rounded-lg border border-amber-300 bg-amber-50 p-2 text-xs text-amber-900">
+              <WifiOff className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden />
+              Sin señal no se puede revisar si esta patente ya cargó hoy. Si ya cargó, al subir la
+              carga queda «no aceptada» en Pendientes y una jefatura decide.
             </div>
           )}
 
@@ -740,7 +787,7 @@ export function SalidaCombustibleForm() {
           <Button variant="outline" onClick={() => router.back()} disabled={submitting}>Cancelar</Button>
           <Button onClick={onSubmit} disabled={!canSubmit}>
             {submitting ? <Spinner className="h-4 w-4 mr-2" /> : <Save className="h-4 w-4 mr-2" />}
-            {submitting ? 'Registrando...' : 'Registrar salida'}
+            {submitting ? 'Registrando...' : enLinea ? 'Registrar salida' : 'Guardar salida (sin señal)'}
           </Button>
         </CardContent>
       </Card>

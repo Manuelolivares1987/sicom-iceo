@@ -58,6 +58,7 @@ import {
   FileWarning,
   PackagePlus,
   KeyRound,
+  LineChart,
 } from 'lucide-react'
 import { useNcPorDecidir } from '@/hooks/use-nc-por-decidir'
 import { cn } from '@/lib/utils'
@@ -173,6 +174,12 @@ const navGroups: NavGroup[] = [
             badge: 'Nuevo',
             roles: ['administrador', 'gerencia', 'subgerente_operaciones'],
             tooltip: 'Cartola Santander contra facturas: sugerencias que aprenden y archivo para Softland',
+          },
+          {
+            label: 'Flujo de caja', href: '/dashboard/finanzas/flujo-caja', icon: LineChart,
+            badge: 'Nuevo',
+            roles: ['administrador', 'gerencia', 'subgerente_operaciones'],
+            tooltip: 'Cobros esperados semana a semana según cómo paga cada cliente, y lo que está en riesgo',
           },
         ],
       },
@@ -595,9 +602,23 @@ interface SidebarProps {
   onClose?: () => void
 }
 
-export default function Sidebar({ collapsed, onToggle, onClose }: SidebarProps) {
-  const pathname = usePathname()
-  const { perfil, signOut } = useAuth()
+export type GrupoVisible = {
+  group: NavGroup
+  itemsVisibles: NavItem[]
+  subsectionsVisibles: NavSubsection[]
+}
+
+/** Una entrada del menú que esta persona puede ver, con el grupo donde vive. */
+export type EntradaMenu = { label: string; href: string; icon: any; grupo?: string; tooltip?: string }
+
+/**
+ * Lo que esta persona ve en el menú, ya filtrado por permisos, cargo, ámbito y
+ * faena. Es LA fuente: la barra lateral la dibuja y el buscador global (Ctrl+K)
+ * la usa para ofrecer «Pantallas» — así nunca ofrece una pantalla que el menú
+ * no le muestra.
+ */
+export function useMenuVisible(): { grupos: GrupoVisible[]; grupoFaena: NavGroup | null } {
+  const { perfil } = useAuth()
   const {
     canView, canViewExtended, esOperadorCalamaSolo, esSupervisorCalamaSolo,
     esComercialSolo, faenaExclusiva, isAdminGlobal,
@@ -648,6 +669,80 @@ export default function Sidebar({ collapsed, onToggle, onClose }: SidebarProps) 
     const g: NavGroup = { label: `Operación ${corto}`, items }
     return g
   }, [faenaSolo])
+
+  const ambito = (perfil as { ambito?: string } | null)?.ambito ?? 'todos'
+  const grupos: GrupoVisible[] = []
+  for (const group of (grupoFaena ? [grupoFaena] : navGroups)) {
+    // Los grupos de administrador no pasan por permisos de módulo: son
+    // atajos a pantallas que ya existen, no un permiso nuevo.
+    if (group.soloAdmin && !esAdminGlobal) continue
+    // Restringidos a Calama: solo mostrar grupo Operacion Calama.
+    if ((operadorCalamaSolo || supervisorCalamaSolo) && group.label !== 'Operación Calama') continue
+    // Perfil comercial: solo el grupo Negocio (Contratos, Comercial, Consolidado).
+    if (comercialSolo && group.label !== 'Negocio') continue
+    // Ámbito de vista (MIG233): jefe Calama ve solo Calama/ENEX/Flota;
+    // Coquimbo ve todo menos Calama/ENEX. 'todos' = vista completa.
+    if (ambito === 'calama' && group.label && !GRUPOS_VISTA_CALAMA.includes(group.label)) continue
+    if (ambito === 'coquimbo' && group.label && GRUPOS_SOLO_CALAMA.includes(group.label)) continue
+
+    // Filtro de visibilidad: aplica las mismas reglas de permisos a items
+    // planos y a items dentro de subsections.
+    const filterItem = (item: NavItem) => {
+      // El menú de faena ya viene acotado: sus items no vuelven a pasar
+      // por los permisos de módulo, o una planificadora sin el módulo de
+      // mantenimiento se quedaría sin ver sus propias OT.
+      if (grupoFaena) return true
+      if (group.soloAdmin) return true
+      if (operadorCalamaSolo) return item.href === '/m/calama'
+      if (supervisorCalamaSolo) {
+        return item.extendedModule === 'operacion_calama' && item.href !== '/m/calama'
+      }
+      // `roles` acota POR CARGO dónde aparece el acceso; el módulo sigue
+      // siendo el que decide si la persona puede o no. Si el item declara
+      // los dos, tienen que cumplirse ambos.
+      if (item.roles && !item.roles.includes(perfil?.rol ?? '')) return false
+      if (item.excluirRoles?.includes(perfil?.rol ?? '')) return false
+      if (item.ambitos && !item.ambitos.includes(ambito)) return false
+      if (item.module) return canView(item.module)
+      if (item.extendedModule) return canViewExtended(item.extendedModule)
+      return true
+    }
+
+    const itemsVisibles = (group.items ?? []).filter(filterItem)
+    const subsectionsVisibles = (group.subsections ?? [])
+      .map((s) => ({ label: s.label, items: s.items.filter(filterItem) }))
+      .filter((s) => s.items.length > 0)
+
+    if (itemsVisibles.length === 0 && subsectionsVisibles.length === 0) continue
+    grupos.push({ group, itemsVisibles, subsectionsVisibles })
+  }
+  return { grupos, grupoFaena }
+}
+
+/** Las entradas visibles del menú, en una lista plana y sin repetir destino+nombre. */
+export function useEntradasMenu(): EntradaMenu[] {
+  const { grupos } = useMenuVisible()
+  const vistas = new Set<string>()
+  const out: EntradaMenu[] = []
+  for (const { group, itemsVisibles, subsectionsVisibles } of grupos) {
+    const todos = [
+      ...itemsVisibles.map((it) => ({ it, grupo: group.label })),
+      ...subsectionsVisibles.flatMap((s) => s.items.map((it) => ({ it, grupo: group.label ? `${group.label} · ${s.label}` : s.label }))),
+    ]
+    for (const { it, grupo } of todos) {
+      const k = `${it.href}|${it.label}`
+      if (vistas.has(k)) continue
+      vistas.add(k)
+      out.push({ label: it.label, href: it.href, icon: it.icon, grupo, tooltip: it.tooltip })
+    }
+  }
+  return out
+}
+
+export default function Sidebar({ collapsed, onToggle, onClose }: SidebarProps) {
+  const pathname = usePathname()
+  const { perfil, signOut } = useAuth()
+  const { grupos, grupoFaena } = useMenuVisible()
 
   // ── Acordeón: grupos colapsables, persistido en localStorage ──
   // Se guarda abierto/cerrado POR GRUPO y no la lista de abiertos: con una
@@ -749,50 +844,7 @@ export default function Sidebar({ collapsed, onToggle, onClose }: SidebarProps) 
 
       {/* Navigation agrupada */}
       <nav className="flex-1 space-y-3 overflow-y-auto px-2 py-3">
-        {(grupoFaena ? [grupoFaena] : navGroups).map((group, idx) => {
-          // Los grupos de administrador no pasan por permisos de módulo: son
-          // atajos a pantallas que ya existen, no un permiso nuevo.
-          if (group.soloAdmin && !esAdminGlobal) return null
-          // Restringidos a Calama: solo mostrar grupo Operacion Calama.
-          if ((operadorCalamaSolo || supervisorCalamaSolo) && group.label !== 'Operación Calama') return null
-          // Perfil comercial: solo el grupo Negocio (Contratos, Comercial, Consolidado).
-          if (comercialSolo && group.label !== 'Negocio') return null
-          // Ámbito de vista (MIG233): jefe Calama ve solo Calama/ENEX/Flota;
-          // Coquimbo ve todo menos Calama/ENEX. 'todos' = vista completa.
-          const ambito = (perfil as { ambito?: string } | null)?.ambito ?? 'todos'
-          if (ambito === 'calama' && group.label && !GRUPOS_VISTA_CALAMA.includes(group.label)) return null
-          if (ambito === 'coquimbo' && group.label && GRUPOS_SOLO_CALAMA.includes(group.label)) return null
-
-          // Filtro de visibilidad: aplica las mismas reglas de permisos a items
-          // planos y a items dentro de subsections.
-          const filterItem = (item: NavItem) => {
-            // El menú de faena ya viene acotado: sus items no vuelven a pasar
-            // por los permisos de módulo, o una planificadora sin el módulo de
-            // mantenimiento se quedaría sin ver sus propias OT.
-            if (grupoFaena) return true
-            if (group.soloAdmin) return true
-            if (operadorCalamaSolo) return item.href === '/m/calama'
-            if (supervisorCalamaSolo) {
-              return item.extendedModule === 'operacion_calama' && item.href !== '/m/calama'
-            }
-            // `roles` acota POR CARGO dónde aparece el acceso; el módulo sigue
-            // siendo el que decide si la persona puede o no. Si el item declara
-            // los dos, tienen que cumplirse ambos.
-            if (item.roles && !item.roles.includes(perfil?.rol ?? '')) return false
-            if (item.excluirRoles?.includes(perfil?.rol ?? '')) return false
-            if (item.ambitos && !item.ambitos.includes(ambito)) return false
-            if (item.module) return canView(item.module)
-            if (item.extendedModule) return canViewExtended(item.extendedModule)
-            return true
-          }
-
-          const itemsVisibles = (group.items ?? []).filter(filterItem)
-          const subsectionsVisibles = (group.subsections ?? [])
-            .map((s) => ({ label: s.label, items: s.items.filter(filterItem) }))
-            .filter((s) => s.items.length > 0)
-
-          if (itemsVisibles.length === 0 && subsectionsVisibles.length === 0) return null
-
+        {grupos.map(({ group, itemsVisibles, subsectionsVisibles }, idx) => {
           // Acordeón: abierto si la barra está colapsada (modo iconos), si el
           // grupo no tiene label, si el usuario lo abrió, o si contiene la ruta activa.
           //

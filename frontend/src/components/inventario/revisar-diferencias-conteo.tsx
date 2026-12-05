@@ -27,6 +27,8 @@ import {
 } from '@/hooks/use-inventario'
 import { useToast } from '@/contexts/toast-context'
 import type { ResultadoAprobacionConteo } from '@/lib/services/inventario'
+import { WifiOff } from 'lucide-react'
+import { useRequiereSenal } from '@/hooks/use-senal'
 
 type LineaConteo = {
   id: string
@@ -71,6 +73,10 @@ export function RevisarDiferenciasConteo({
   const { data: puedeAprobar = false, isLoading: cargandoPermiso } = usePuedeAprobarInventario()
   const aprobar = useAprobarConteo()
   const cancelar = useCancelarConteo()
+  // [Ola 2 offline] Ajustar el stock cambia el saldo según lo que hay AHORA en
+  // el servidor: no se deja pendiente. Cancelar tampoco.
+  const { puede: conSenal } = useRequiereSenal()
+  const sinSenalTxt = <><WifiOff className="h-5 w-5" aria-hidden /> (necesita señal)</>
 
   const [soloDiferencias, setSoloDiferencias] = useState(true)
   const [confirmando, setConfirmando] = useState(false)
@@ -293,9 +299,9 @@ export function RevisarDiferenciasConteo({
                     </span>
                   </p>
                   <div className="flex flex-col gap-2 sm:flex-row">
-                    <Button size="lg" className="flex-1" onClick={handleAprobar} loading={aprobar.isPending}>
+                    <Button size="lg" className="flex-1" onClick={handleAprobar} loading={aprobar.isPending} disabled={!conSenal}>
                       <ShieldCheck className="h-5 w-5" />
-                      Sí, ajustar el stock
+                      Sí, ajustar el stock{!conSenal && sinSenalTxt}
                     </Button>
                     <Button size="lg" variant="ghost" className="flex-1" onClick={() => setConfirmando(false)}>
                       Volver
@@ -303,9 +309,10 @@ export function RevisarDiferenciasConteo({
                   </div>
                 </div>
               ) : (
-                <Button size="lg" className="w-full text-lg" onClick={() => setConfirmando(true)}>
+                <Button size="lg" className="w-full text-lg" onClick={() => setConfirmando(true)} disabled={!conSenal}
+                  title={conSenal ? undefined : 'Necesita señal: esta acción no se puede dejar pendiente'}>
                   <ShieldCheck className="h-5 w-5" />
-                  Aprobar y ajustar el stock
+                  Aprobar y ajustar el stock{!conSenal && sinSenalTxt}
                 </Button>
               )
             ) : (
@@ -354,11 +361,11 @@ export function RevisarDiferenciasConteo({
                   size="lg"
                   variant="danger"
                   className="flex-1"
-                  disabled={motivo.trim().length < 5}
+                  disabled={motivo.trim().length < 5 || !conSenal}
                   loading={cancelar.isPending}
                   onClick={handleCancelar}
                 >
-                  Cancelar conteo
+                  Cancelar conteo{!conSenal && sinSenalTxt}
                 </Button>
                 <Button size="lg" variant="ghost" className="flex-1" onClick={() => setCancelando(false)}>
                   Volver
