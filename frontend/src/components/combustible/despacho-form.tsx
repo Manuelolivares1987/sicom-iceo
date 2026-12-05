@@ -1,5 +1,6 @@
 'use client'
 
+import { PatenteExternaRapida } from '@/components/combustible/patente-externa-rapida'
 import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { ArrowLeft, Save, AlertCircle, ShieldCheck, Lock } from 'lucide-react'
@@ -279,6 +280,7 @@ export function DespachoSellosForm() {
                     onChange={setVehiculoExternoId}
                     opciones={externos.map((v) => ({ v: v.id, label: `${v.patente} · ${v.empresa}` }))}
                   />
+                  <PatenteExternaRapida externos={externos} onCreada={(todos, nueva) => { setExternos(todos); setVehiculoExternoId(nueva.id) }} />
                   <div>
                     <label className="block text-xs font-medium text-gray-700 mb-1">
                       Kilometraje del vehículo * (km)

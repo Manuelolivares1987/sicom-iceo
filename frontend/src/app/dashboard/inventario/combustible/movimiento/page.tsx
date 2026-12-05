@@ -1,5 +1,6 @@
 'use client'
 
+import { PatenteExternaRapida } from '@/components/combustible/patente-externa-rapida'
 import { useEffect, useMemo, useState } from 'react'
 import { useSearchParams, useRouter } from 'next/navigation'
 import Link from 'next/link'
@@ -583,6 +584,7 @@ export default function NuevoMovimientoPage() {
             </div>
 
             {esExterno ? (
+              <>
               <select
                 value={vehiculoExternoId}
                 onChange={(e) => setVehiculoExternoId(e.target.value)}
@@ -594,6 +596,8 @@ export default function NuevoMovimientoPage() {
                   </option>
                 ))}
               </select>
+              <PatenteExternaRapida externos={externos} onCreada={(todos, nueva) => { setExternos(todos); setVehiculoExternoId(nueva.id) }} />
+              </>
             ) : (
               <>
             <div className="grid grid-cols-2 gap-2">
