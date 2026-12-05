@@ -21,6 +21,9 @@ import { useToast } from '@/contexts/toast-context'
 import { isoToday } from '@/lib/semana'
 import { errorMessage } from '@/lib/utils'
 import { getTecnicosTaller } from '@/lib/services/certificados-activo'
+import { useEnLinea } from '@/hooks/use-senal'
+import { DatosDeHace } from '@/components/offline/datos-de-hace'
+import { AbraConSenal, useSinDatosSinSenal } from '@/components/offline/sin-datos-sin-senal'
 import {
   aprobarActividad, cancelarActividad, crearActividad, crearPantallaTaller, getCamionesPlanificables, getGanttTaller,
   getPantallasTaller, getTiposActividad, rechazarActividad, reprogramarActividad, revocarPantallaTaller,
@@ -334,16 +337,21 @@ export default function GanttTallerPage() {
   const [nueva, setNueva] = useState<Prefijo | null>(null)
   const [detalle, setDetalle] = useState<{ barra: BarraGantt; patente: string } | null>(null)
   const [mover, setMover] = useState<Mover | null>(null)
-  const puedePlanificar = ROLES_PLANIFICA.includes(rol ?? '')
-  const puedeAprobar = ROLES_APRUEBA.includes(rol ?? '')
+  // [Ola 1 offline] Sin señal el Gantt es de solo lectura: planificar, mover
+  // una barra o aprobar evidencia no se dejan pendientes.
+  const enLinea = useEnLinea()
+  const puedePlanificar = ROLES_PLANIFICA.includes(rol ?? '') && enLinea
+  const puedeAprobar = ROLES_APRUEBA.includes(rol ?? '') && enLinea
   const desde = lunesDe(hoy, semanas)
   const hasta = sumarDias(desde, 12)
   const dias = useMemo(() => diasVisibles(desde, hasta), [desde, hasta])
-  const { data, isLoading, error } = useQuery({
+  const { data, isLoading, error: errorConsulta, dataUpdatedAt } = useQuery({
     queryKey: ['gantt-taller', desde, hasta, operacion],
     queryFn: () => getGanttTaller(desde, hasta, operacion),
     refetchInterval: 120_000,
   })
+  const error = data ? null : errorConsulta
+  const sinDatos = useSinDatosSinSenal(data !== undefined)
   const refrescar = () => {
     qc.invalidateQueries({ queryKey: ['gantt-taller'] })
     setNueva(null); setDetalle(null); setMover(null)
@@ -360,6 +368,7 @@ export default function GanttTallerPage() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="flex items-center gap-2 text-xl font-bold text-gray-900"><CalendarRange className="h-5 w-5 text-orange-600" />Gantt del taller</h1>
+          <DatosDeHace actualizado={data ? dataUpdatedAt : null} className="mt-1" />
           <p className="text-sm text-gray-500">Lo que le toca a cada camión. Toca un día para planificar; arrastra una barra para moverla.</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -392,8 +401,9 @@ export default function GanttTallerPage() {
         </section>
       )}
 
+      {sinDatos && <AbraConSenal que="esta semana del Gantt" />}
       {isLoading && <div className="flex justify-center p-8"><Spinner /></div>}
-      {error && <p className="rounded-lg bg-red-50 p-3 text-sm text-red-800">{errorMessage(error)}</p>}
+      {error && !sinDatos && <p className="rounded-lg bg-red-50 p-3 text-sm text-red-800">{errorMessage(error)}</p>}
       {data && (
         <div className="overflow-x-auto rounded-lg border border-gray-200 bg-white">
           <div className="flex" style={{ minWidth: 1040 }}>

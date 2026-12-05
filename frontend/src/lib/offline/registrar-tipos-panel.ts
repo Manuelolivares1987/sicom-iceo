@@ -16,5 +16,7 @@
 // Entrega de EPP (MIG750): ya va por la bandeja; se registra también acá para
 // que se suba desde cualquier pantalla del panel, no solo desde Prevención.
 import '@/lib/offline/epp-entrega-offline'
+// Ola 1: notas, pedido de repuesto y medidores desde el detalle de OT del panel.
+import '@/lib/offline/taller-panel-offline'
 
 export const TIPOS_PANEL_REGISTRADOS = true

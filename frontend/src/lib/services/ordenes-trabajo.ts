@@ -84,6 +84,24 @@ export async function getOrdenTrabajoById(id: string) {
   return { data: data as OrdenTrabajo | null, error }
 }
 
+/**
+ * [Ola 1 offline 05-12-2026] Las OT abiertas (con el mismo detalle que
+ * getOrdenTrabajoById) en UNA consulta con tope, para dejarlas en el equipo y
+ * que abran sin señal. Con `responsableId`, solo las de esa persona.
+ */
+export async function getOTsAbiertasParaPrecarga(opts: { responsableId?: string | null; limite?: number } = {}) {
+  let q = supabase
+    .from('ordenes_trabajo')
+    .select(OT_DETAIL_SELECT)
+    .in('estado', ['creada', 'asignada', 'en_ejecucion', 'pausada', 'ejecutada_ok', 'ejecutada_con_observaciones'])
+  if (opts.responsableId) q = q.eq('responsable_id', opts.responsableId)
+  const { data, error } = await q
+    .order('created_at', { ascending: false })
+    .limit(Math.min(Math.max(opts.limite ?? 30, 1), 30))
+  if (error) throw error
+  return (data ?? []) as unknown as OrdenTrabajo[]
+}
+
 export interface CreateOTParams {
   tipo: TipoOT
   contrato_id: string

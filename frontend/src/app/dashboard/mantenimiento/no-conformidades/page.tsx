@@ -52,6 +52,10 @@ import { PlanificarOsModal } from '@/components/mantenimiento/planificar-os-moda
 import { InformesRecobroEnCurso } from '@/components/mantenimiento/informes-recobro-en-curso'
 import { cn } from '@/lib/utils'
 import { BarraArchivar } from '@/components/ui/barra-archivar'
+import { DatosDeHace } from '@/components/offline/datos-de-hace'
+import { estaEnLinea } from '@/lib/conectividad'
+import { TEXTO_NECESITA_SENAL } from '@/hooks/use-senal'
+import { AbraConSenal, useSinDatosSinSenal } from '@/components/offline/sin-datos-sin-senal'
 
 // [MIG402] Los nombres del grupo de trabajo, sin repetidos. El modal del
 // conjunto lee `equipo.grupos` —que es la suma de TODAS las NC del equipo— y al
@@ -165,7 +169,10 @@ export default function NoConformidadesPage() {
   const toast = useToast()
   // [26-08] Se traen todas y se filtran con los contadores de arriba, que son
   // el único filtro de la pantalla desde que salió la fila duplicada.
-  const { data: ncs = [], isLoading } = useQuery({ queryKey: ['nc-recepcion'], queryFn: () => getNcRecepcion(), staleTime: 20_000 })
+  const { data: ncsData, isLoading, dataUpdatedAt: ncsAt } = useQuery({ queryKey: ['nc-recepcion'], queryFn: () => getNcRecepcion(), staleTime: 20_000 })
+  const ncs = useMemo(() => ncsData ?? [], [ncsData])
+  // [Ola 1 offline] Sin señal: lo último guardado; si nunca se abrió, se dice.
+  const ncSinDatos = useSinDatosSinSenal(ncsData !== undefined)
 
   // [MIG405] Seleccionar equipos para guardarlos en el historial. Se elige por
   // EQUIPO y se archivan todas sus NC: en esta pantalla el conjunto de la
@@ -330,6 +337,8 @@ export default function NoConformidadesPage() {
       <div className="flex items-start justify-between flex-wrap gap-3">
         <div>
           <h1 className="text-2xl font-bold flex items-center gap-2"><AlertTriangle className="h-6 w-6 text-orange-600" /> No Conformidades por equipo</h1>
+          <DatosDeHace actualizado={ncsData ? ncsAt : null} className="mt-1" />
+          {ncSinDatos && <AbraConSenal compacto que="los problemas y repuestos" className="mt-2" />}
           <p className="text-sm text-muted-foreground">
             Las NC llegan solas desde el taller y la recepción, y aquí se trabajan como el taller:
             TODO el conjunto de la patente junto — recursos, vale de bodega y UNA OT correctiva por equipo.
@@ -1080,6 +1089,8 @@ function InsumosNC({ ncId, puedeGestionar, otId }: {
   }
 
   const validar = async (id: string, accion: 'aprobar' | 'rechazar', cantOriginal: number) => {
+    // [Ola 1 offline] Aprobar/rechazar, agregar con vale o emitir el vale no se dejan pendientes.
+    if (!estaEnLinea()) { toast.error(`${TEXTO_NECESITA_SENAL}: esto no se puede dejar pendiente`); return }
     setBusy(true)
     try {
       const txt = cantidades[id]
@@ -1712,6 +1723,8 @@ function InsumosOperadorNC({ nc, todaOT, otIds }: { nc: NcRecepcion; todaOT?: bo
   const pendientes = lista.filter((r) => r.estado === 'solicitado').length
 
   async function validar(r: OTRecurso, accion: 'aprobar' | 'rechazar') {
+    // [Ola 1 offline] Aprobar/rechazar, agregar con vale o emitir el vale no se dejan pendientes.
+    if (!estaEnLinea()) { toast.error(`${TEXTO_NECESITA_SENAL}: esto no se puede dejar pendiente`); return }
     setBusy(true)
     try {
       const cantTxt = cantidades[r.id]
@@ -1727,6 +1740,8 @@ function InsumosOperadorNC({ nc, todaOT, otIds }: { nc: NcRecepcion; todaOT?: bo
   async function agregarItem() {
     const n = Number(cant)
     if (!n || n <= 0 || (!prod && q.trim().length < 3) || !nc.ot_id) return
+    // [Ola 1 offline] Aprobar/rechazar, agregar con vale o emitir el vale no se dejan pendientes.
+    if (!estaEnLinea()) { toast.error(`${TEXTO_NECESITA_SENAL}: esto no se puede dejar pendiente`); return }
     setBusy(true)
     try {
       const fotos = fotoItem ? [await subirFotoRecurso(nc.ot_id, fotoItem)] : null
@@ -1743,6 +1758,8 @@ function InsumosOperadorNC({ nc, todaOT, otIds }: { nc: NcRecepcion; todaOT?: bo
   }
   async function emitirVale() {
     if (!firma || !nc.ot_id) return
+    // [Ola 1 offline] Aprobar/rechazar, agregar con vale o emitir el vale no se dejan pendientes.
+    if (!estaEnLinea()) { toast.error(`${TEXTO_NECESITA_SENAL}: esto no se puede dejar pendiente`); return }
     setBusy(true)
     try {
       const url = await subirFirmaTicket(firma, 'vale-nc')

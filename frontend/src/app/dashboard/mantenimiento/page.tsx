@@ -48,6 +48,7 @@ import {
 } from '@/hooks/use-mantenimiento'
 import { useOrdenesTrabajo } from '@/hooks/use-ordenes-trabajo'
 import { CrearOTModal } from '@/components/ot/crear-ot-modal'
+import { rutaDetalleOT } from '@/lib/rutas-ot'
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -964,7 +965,7 @@ function PlanSemanalTab() {
                           {dayOTs.map((ot: any) => (
                             <div
                               key={ot.id}
-                              onClick={() => router.push(`/dashboard/ordenes-trabajo/${ot.id}`)}
+                              onClick={() => router.push(rutaDetalleOT(ot.id))}
                               className="flex items-center gap-3 rounded-lg border border-gray-200 bg-white p-3 cursor-pointer hover:bg-gray-50 transition-colors"
                             >
                               <div className="flex-1 min-w-0 flex flex-wrap items-center gap-2">

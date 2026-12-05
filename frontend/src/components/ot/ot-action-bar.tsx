@@ -13,6 +13,7 @@ import {
 import { Button } from '@/components/ui/button'
 import type { EstadoOT } from '@/types/database'
 import { getActionButtons } from '@/domain/ot/transitions'
+import { useRequiereSenal } from '@/hooks/use-senal'
 
 // ---------------------------------------------------------------------------
 // Icon mapping from string names to Lucide components
@@ -76,6 +77,9 @@ function getHandler(
 export function OTActionBar(props: OTActionBarProps) {
   const { estado, loading } = props
   const buttons = getActionButtons(estado)
+  // [Ola 1 offline 05-12-2026] Iniciar, pausar, finalizar (con firma) o marcar
+  // no ejecutada cambian el estado de la OT: no se dejan pendientes sin señal.
+  const { puede, motivo } = useRequiereSenal()
 
   // Filter out buttons without a handler
   const renderableButtons = buttons.filter((btn) => getHandler(btn.estado, props) !== null)
@@ -95,10 +99,11 @@ export function OTActionBar(props: OTActionBarProps) {
               size="lg"
               className="flex-1 sm:flex-none"
               onClick={handler}
-              disabled={loading}
+              disabled={loading || !puede}
+              title={!puede ? `${motivo}: esta acción no se puede dejar pendiente` : undefined}
             >
               {Icon && <Icon className="h-5 w-5" />}
-              {btn.label}
+              {btn.label}{!puede && ` · ${motivo}`}
             </Button>
           )
         })}

@@ -15,6 +15,7 @@ import { useOrdenesTrabajo, useOTsStats } from '@/hooks/use-ordenes-trabajo'
 import { useVerificacionesPendientes } from '@/hooks/use-verificacion'
 import { useAlertasNoLeidas } from '@/hooks/use-alertas'
 import { useFlotaVehicular } from '@/hooks/use-flota'
+import { rutaDetalleOT } from '@/lib/rutas-ot'
 
 // ────────────────────────────────────────────────────────────
 // Dashboard Operaciones — supervisor / jefe_mantenimiento / planificador
@@ -170,7 +171,7 @@ export function OperationsDashboard() {
                 {otsEmergencia.map((ot: any) => (
                   <Link
                     key={ot.id}
-                    href={`/dashboard/ordenes-trabajo/${ot.id}`}
+                    href={rutaDetalleOT(ot.id)}
                     className="flex items-center justify-between gap-2 rounded border border-red-200 bg-white p-2 hover:bg-red-50 text-sm"
                   >
                     <div>
@@ -210,7 +211,7 @@ export function OperationsDashboard() {
                   otsAsignadasAbiertas.map((ot: any) => (
                     <Link
                       key={ot.id}
-                      href={`/dashboard/ordenes-trabajo/${ot.id}`}
+                      href={rutaDetalleOT(ot.id)}
                       className="flex items-center justify-between border-b py-1.5 hover:bg-gray-50 text-sm last:border-0"
                     >
                       <div className="flex-1 min-w-0">
