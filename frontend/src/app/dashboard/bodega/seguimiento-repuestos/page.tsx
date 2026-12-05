@@ -25,6 +25,10 @@ import { buscarProductos, } from '@/lib/services/ot-materiales'
 import { enviarCorreoCompras } from '@/lib/services/correo-compras'
 import { listarProveedoresActivos } from '@/lib/services/bodega-oc'
 import { todayISO } from '@/lib/utils'
+import { WifiOff } from 'lucide-react'
+import { useEnLinea } from '@/hooks/use-senal'
+import { DatosDeHace } from '@/components/offline/datos-de-hace'
+import { AbraConSenal, useSinDatosSinSenal } from '@/components/offline/sin-datos-sin-senal'
 
 type Filtro = 'pedidos' | 'por_comprar' | 'en_compra' | 'recibido' | 'todos'
 type ProductoLite = { id: string; codigo: string | null; nombre: string; unidad_medida: string | null }
@@ -147,6 +151,7 @@ function EquiposEsperando({ filas, seleccionado, onSel }: {
 // Buscador/creador de producto para pedidos en texto libre.
 function VincularProducto({ recurso, onDone }: { recurso: OTRecursoSeguimiento; onDone: () => void }) {
   const toast = useToast()
+  const enLineaV = useEnLinea()
   const [q, setQ] = useState(recurso.descripcion ?? '')
   const [resultados, setResultados] = useState<ProductoLite[]>([])
   const [creando, setCreando] = useState(false)
@@ -213,7 +218,7 @@ function VincularProducto({ recurso, onDone }: { recurso: OTRecursoSeguimiento; 
         {resultados.length > 0 && (
           <div className="overflow-hidden rounded-lg border border-gray-200">
             {resultados.map((p) => (
-              <button key={p.id} disabled={busy} onClick={() => vincular(p.id)}
+              <button key={p.id} disabled={busy || !enLineaV} title={enLineaV ? undefined : 'Necesita señal'} onClick={() => vincular(p.id)}
                       className="flex w-full items-center gap-2 border-b border-gray-100 bg-white px-3 py-2 text-left text-sm last:border-0 hover:bg-gray-50 disabled:opacity-50">
                 <span className="flex-1">{p.nombre}</span>
                 {p.codigo && <span className="font-mono text-[10px] text-gray-500">{p.codigo}</span>}
@@ -221,7 +226,7 @@ function VincularProducto({ recurso, onDone }: { recurso: OTRecursoSeguimiento; 
             ))}
           </div>
         )}
-        <Button variant="outline" disabled={busy || q.trim().length < 3} onClick={crear} className="w-full">
+        <Button variant="outline" disabled={busy || q.trim().length < 3 || !enLineaV} onClick={crear} className="w-full">
           {creando ? <Spinner className="h-4 w-4 mr-1" /> : <Plus className="h-4 w-4 mr-1" />}
           No existe — crear producto «{q.trim() || recurso.descripcion}»
         </Button>
@@ -242,6 +247,8 @@ export default function SeguimientoRepuestosPage() {
     queryFn: getSeguimientoRecursos,
     staleTime: 15_000,
   })
+  const enLinea = useEnLinea()
+  const sinDatos = useSinDatosSinSenal(filas !== undefined)
   const { data: provData } = useQuery({
     queryKey: ['proveedores-activos'],
     queryFn: async () => (await listarProveedoresActivos()).data ?? [],
@@ -341,11 +348,14 @@ export default function SeguimientoRepuestosPage() {
           <Button variant="outline" onClick={() => refetch()} disabled={isFetching}>
             <RefreshCw className={`h-4 w-4 ${isFetching ? 'animate-spin' : ''}`} />
           </Button>
-          <Button disabled={nSel === 0} onClick={() => setOcOpen(true)}>
-            <ShoppingCart className="h-4 w-4 mr-1" /> Solicitar OC ({nSel})
+          <Button disabled={nSel === 0 || !enLinea} title={enLinea ? undefined : 'Necesita señal'} onClick={() => setOcOpen(true)}>
+            {enLinea ? <ShoppingCart className="h-4 w-4 mr-1" /> : <WifiOff className="h-4 w-4 mr-1" />} {enLinea ? `Solicitar OC (${nSel})` : 'Solicitar OC · Necesita señal'}
           </Button>
         </div>
       </div>
+      {/* [Ola 2 offline] Sin señal: solo lectura (comprar es dinero, exige señal). */}
+      <DatosDeHace queryKey={['seguimiento-repuestos']} />
+      {sinDatos && <AbraConSenal que="Comprar repuestos" />}
 
       <EquiposEsperando filas={filas ?? []} seleccionado={equipoSel} onSel={setEquipoSel} />
 
@@ -491,7 +501,7 @@ export default function SeguimientoRepuestosPage() {
                           </div>
                         )}
                         {f.estado === 'en_compra' && !f.oc_numero_externo && (
-                          <button onClick={() => pedirNumeroSoftland(f)} disabled={numExterno.isPending}
+                          <button onClick={() => pedirNumeroSoftland(f)} disabled={numExterno.isPending || !enLinea}
                                   className="mt-0.5 rounded border border-purple-300 bg-purple-50 px-1.5 py-0.5 text-[10px] font-semibold text-purple-700 disabled:opacity-50">
                             + N° OC Softland
                           </button>
@@ -560,7 +570,7 @@ export default function SeguimientoRepuestosPage() {
           </div>
           <ModalFooter>
             <Button variant="outline" onClick={() => setOcOpen(false)}><X className="h-4 w-4 mr-1" /> Cancelar</Button>
-            <Button disabled={!proveedor || generarOc.isPending}
+            <Button disabled={!proveedor || generarOc.isPending || !enLinea}
                     onClick={() => generarOc.mutate({
                       recursoIds: Array.from(sel), proveedorId: proveedor,
                       numeroOc: numeroOc.trim() || null, fechaEntrega: eta || null,
@@ -592,7 +602,7 @@ export default function SeguimientoRepuestosPage() {
             <Button variant="outline" onClick={() => setCotizar(null)} disabled={cotizarBusy}>
               No, por ahora
             </Button>
-            <Button disabled={cotizarBusy} onClick={confirmarCotizar}>
+            <Button disabled={cotizarBusy || !enLinea} onClick={confirmarCotizar}>
               {cotizarBusy ? <Spinner className="h-4 w-4 mr-1" /> : <ShoppingCart className="h-4 w-4 mr-1" />}
               Sí, enviar correo
             </Button>

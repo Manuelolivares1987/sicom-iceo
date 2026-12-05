@@ -78,3 +78,34 @@ test('a11y login: theme-color corporativo y foco visible con Tab', async ({ page
     await page.keyboard.press('Tab')
   }
 })
+
+// [MIG759] Buscador global abierto con resultados: diálogo modal, combobox y
+// listbox agrupado sin violaciones graves.
+test('a11y buscador global (Ctrl+K) con resultados', async ({ page, fake, conSesion }) => {
+  fake.comoPerfil({ rol: 'jefe_mantenimiento', nombre_completo: 'Rodrigo Cortés' }, null)
+  fake.rpcs.rpc_taller_hoy = () => ({
+    repuestos_por_aprobar: 0, repuestos_mas_viejo_dias: null, nc_sin_planificar: 0, nc_mas_vieja_dias: null,
+    atrasadas: 0, atrasadas_lista: [], calidad_abiertos: 0, calidad_por_firmar: 0, calidad_rechazados: 0,
+    por_cerrar: 0, por_cerrar_lista: [], salida_disponibles: 0, salida_sin_liberar: 0, salida_sin_liberar_lista: [],
+    equipo_ahora: [], calculado_at: new Date().toISOString(),
+  })
+  fake.rpcs.buscar_global = () => [
+    { tipo: 'equipo', id: 'e1', titulo: 'RPSY-68', subtitulo: 'Camión Pluma · operativo', href: '/dashboard/activos/e1' },
+    { tipo: 'producto', id: 'p1', titulo: 'Filtro de aceite', subtitulo: 'FIL-001 · repuestos · un', href: '/dashboard/inventario?q=FIL-001' },
+  ]
+  await conSesion()
+  await page.goto('/dashboard/mantenimiento/hoy/')
+  await expect(page.getByText(/Todo al día/)).toBeVisible({ timeout: 30_000 })
+  await page.keyboard.press('Control+k')
+  const dialogo = page.getByRole('dialog', { name: 'Buscar en SICOM' })
+  await dialogo.getByRole('combobox').fill('rpsy')
+  await expect(dialogo.getByRole('option', { name: /RPSY-68/ })).toBeVisible()
+  await page.addScriptTag({ content: AXE })
+  const v = await page.evaluate(async () => {
+    const r = await (window as unknown as { axe: { run: (c: unknown, o: unknown) => Promise<{ violations: unknown[] }> } })
+      .axe.run('[role="dialog"]', { runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'] } })
+    return r.violations
+  }) as Violacion[]
+  for (const x of v) console.log(`[a11y] buscador ${x.impact} ${x.id} — ${x.help} :: ${x.nodes.slice(0, 2).map((n) => n.html.slice(0, 120)).join(' | ')}`)
+  expect(v.filter((x) => x.impact === 'critical' || x.impact === 'serious').map((x) => `${x.id}: ${x.help}`)).toEqual([])
+})

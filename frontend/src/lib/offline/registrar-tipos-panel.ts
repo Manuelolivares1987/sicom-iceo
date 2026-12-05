@@ -18,5 +18,7 @@
 import '@/lib/offline/epp-entrega-offline'
 // Ola 1: notas, pedido de repuesto y medidores desde el detalle de OT del panel.
 import '@/lib/offline/taller-panel-offline'
+// Ola 2: carga de combustible (con fotos y firma), entrega de vales y conteo físico.
+import '@/lib/offline/bodega-panel-offline'
 
 export const TIPOS_PANEL_REGISTRADOS = true

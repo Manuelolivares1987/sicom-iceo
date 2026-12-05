@@ -14,7 +14,7 @@
 //   · «Historial de un producto» con buscador de verdad.
 // ============================================================================
 
-import { useState, useMemo } from 'react'
+import { useState, useMemo, useEffect } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import Link from 'next/link'
 import { getCategoriasProducto } from '@/lib/services/producto-categorias'
@@ -68,6 +68,9 @@ import {
   TableCell,
 } from '@/components/ui/table'
 import { formatCLP, formatDate, cn } from '@/lib/utils'
+import { useEnLinea } from '@/hooks/use-senal'
+import { DatosDeHace } from '@/components/offline/datos-de-hace'
+import { AbraConSenal, useSinDatosSinSenal } from '@/components/offline/sin-datos-sin-senal'
 import {
   useStockBodega,
   useValorizacionTotal,
@@ -306,6 +309,11 @@ const selectClass =
 export default function InventarioPage() {
   const [activeTab, setActiveTab] = useState('stock')
   const [search, setSearch] = useState('')
+  // Desde el buscador global (Ctrl+K): /dashboard/inventario?q=<código> abre filtrado.
+  useEffect(() => {
+    const q = new URLSearchParams(window.location.search).get('q')
+    if (q) setSearch(q)
+  }, [])
   const [categoriaFilter, setCategoriaFilter] = useState('Todas')
   const { data: catalogoCategorias = [] } = useQuery({ queryKey: ['producto-categorias-activas'], queryFn: () => getCategoriasProducto(true), staleTime: 300_000 })
   const [bodegaFilter, setBodegaFilter] = useState('')
@@ -317,6 +325,10 @@ export default function InventarioPage() {
 
   const { data: stockData, isLoading: loadingStock } = useStockBodega(stockFilters)
   const { data: valorizacion, isLoading: loadingValorizacion } = useValorizacionTotal()
+  // [Ola 2 offline] El stock en unidades se ve sin señal (lo último cargado);
+  // la valorización total no se guarda en el equipo (es costo).
+  const enLinea = useEnLinea()
+  const sinDatosStock = useSinDatosSinSenal(stockData !== undefined)
   const { data: bodegas } = useBodegas()
   const { data: conteosPorAprobar } = useConteos({ estado: 'completado' })
 
@@ -418,7 +430,7 @@ export default function InventarioPage() {
             <div>
               <p className="text-xs text-gray-500">Valor de lo que hay en bodega</p>
               <p className="text-xl font-bold tabular-nums text-gray-900">
-                {loadingValorizacion ? '...' : formatCLP(valorizacion ?? 0)}
+                {loadingValorizacion ? '...' : valorizacion === undefined && !enLinea ? 'Sin señal' : formatCLP(valorizacion ?? 0)}
               </p>
             </div>
           </CardContent>
@@ -519,7 +531,8 @@ export default function InventarioPage() {
             </CardContent>
           </Card>
 
-          {loadingStock ? (
+          <DatosDeHace queryKey={['stock-bodega', stockFilters]} />
+          {sinDatosStock ? <AbraConSenal que="el stock" /> : loadingStock ? (
             <div className="flex justify-center py-16">
               <Spinner size="lg" className="text-pillado-green-600" />
             </div>

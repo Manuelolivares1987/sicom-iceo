@@ -79,6 +79,14 @@ function dataUrlToBlob(dataUrl: string): Blob {
   return new Blob([arr], { type: mime })
 }
 
+/** [Ola 2 offline] Firma a ruta fija por client_uuid: reintentar no la duplica (409 = ya estaba). */
+export async function subirFirmaTicketFija(firma: Blob, clientUuid: string): Promise<string> {
+  const path = `bodega-tickets/bodeguero_${clientUuid}.png`
+  const { error } = await supabase.storage.from(FIRMA_BUCKET).upload(path, firma, { contentType: 'image/png', upsert: false })
+  if (error && !(String((error as { statusCode?: unknown }).statusCode ?? '') === '409' || /already exists|duplicate/i.test(error.message))) throw error
+  return supabase.storage.from(FIRMA_BUCKET).getPublicUrl(path).data.publicUrl
+}
+
 export async function subirFirmaTicket(dataUrl: string, prefijo = 'ticket'): Promise<string> {
   const path = `bodega-tickets/${prefijo}_${Date.now()}.png`
   const { error } = await supabase.storage.from(FIRMA_BUCKET).upload(path, dataUrlToBlob(dataUrl), { contentType: 'image/png' })
@@ -330,11 +338,14 @@ export async function entregarTicket(params: {
   ticketId: string; bodegaId: string
   entregas: { ticket_item_id: string; cantidad: number }[]
   entregadoA?: string | null; firmaBodegueroUrl?: string | null
+  /** [MIG761] Identificador del teléfono: reintentar con el mismo no entrega dos veces. */
+  clientUuid?: string | null
 }) {
   const { data, error } = await supabase.rpc('rpc_entregar_ticket_bodega', {
     p_ticket_id: params.ticketId, p_bodega_id: params.bodegaId,
     p_entregas: params.entregas, p_entregado_a: params.entregadoA ?? null,
     p_firma_bodeguero_url: params.firmaBodegueroUrl ?? null,
+    ...(params.clientUuid ? { p_client_uuid: params.clientUuid } : {}),
   })
   if (error) throw error
   return data as { success: boolean; despacho_folio: string | null; estado: EstadoTicket }

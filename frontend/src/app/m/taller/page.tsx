@@ -12,6 +12,7 @@ import { Spinner } from '@/components/ui/spinner'
 import { getMiTecnicoId } from '@/lib/services/taller-os'
 import { getTecnicosActivos } from '@/lib/services/taller-plan-semanal'
 import { conRespaldo } from '@/lib/offline/terreno-cache'
+import { estaEnLinea } from '@/lib/conectividad'
 import { EncabezadoPillado, Seccion } from '@/components/operaciones/ui'
 import {
   EstadoEnvio, QuienEres, TarjetaTrabajo, FilaRepuesto, useRepuestosEstado, ordenarRepuestos,
@@ -146,11 +147,13 @@ export default function MecanicoHomePage() {
   // El mismo catálogo con que la OT resuelve quién pone el tiempo (MIG448):
   // un nombre que no está acá no sirve para el reloj, así que la pantalla
   // «¿Quién eres?» solo ofrece estos.
-  const { data: tecnicosReloj = [] } = useQuery({
+  const { data: tecnicosReloj = [], isError: tecnicosSinDatos } = useQuery({
     queryKey: ['taller-tecnicos-activos'],
     queryFn: () => conRespaldo('taller:tecnicos', getTecnicosActivos),
     networkMode: 'always',
     staleTime: 30 * 60_000,
+    // Sin señal y sin lista guardada no hay nada que reintentar: se avisa ya.
+    retry: (n) => estaEnLinea() && n < 2,
   })
   // «Cambiar» en el encabezado vuelve a la pantalla de nombres.
   const [cambiando, setCambiando] = useState(false)
@@ -361,7 +364,9 @@ export default function MecanicoHomePage() {
   // elegido. Lo que viene más adelante queda en «Más → Ver todo el trabajo».
   const hoyISO = isoToday()
   const trabajoHoy = useMemo(() => {
-    const rangoEstado = (e: string) => (e === 'en_ejecucion' ? 0 : e === 'pausada' ? 1 : 2)
+    // Lo ya terminado (por subir) va al final: el mecánico sigue con otra.
+    const rangoEstado = (o: MecanicoOT) => (o.cierre_local === 'por_subir' ? 3
+      : o.ot_estado === 'en_ejecucion' ? 0 : o.ot_estado === 'pausada' ? 1 : 2)
     return porMecanico
       .filter((o) => { const f = diaDe(o); return !f || f <= hoyISO })
       .map((o) => {
@@ -370,7 +375,7 @@ export default function MecanicoHomePage() {
           ? Math.round((new Date(hoyISO).getTime() - new Date(f).getTime()) / 86400000) : 0
         return { o, diasAtraso }
       })
-      .sort((a, b) => (rangoEstado(a.o.ot_estado) - rangoEstado(b.o.ot_estado)) || (a.diasAtraso - b.diasAtraso))
+      .sort((a, b) => (rangoEstado(a.o) - rangoEstado(b.o)) || (a.diasAtraso - b.diasAtraso))
   }, [porMecanico, hoyISO])
   const masAdelante = porMecanico.length - trabajoHoy.length
   const hayTrabajoDeOtros = todas.length > porMecanico.length
@@ -397,6 +402,31 @@ export default function MecanicoHomePage() {
 
   const mostrarQuienEres = esOperador && nombreLeido && miTecnicoListo && !miTecnicoId
     && ((!mecanico && tecnicosReloj.length > 0) || cambiando)
+
+  // [05-12-2026] Primer uso sin señal: el teléfono nunca guardó la lista de
+  // nombres. Antes la pantalla «¿Quién eres?» se saltaba y aparecía el trabajo
+  // de TODO el taller como si fuera suyo.
+  const sinNombresGuardados = esOperador && nombreLeido && miTecnicoListo && !miTecnicoId
+    && !mecanico && tecnicosReloj.length === 0 && tecnicosSinDatos && !online
+
+  if (sinNombresGuardados) {
+    return (
+      <div className="min-h-screen space-y-4 bg-gray-50 p-4">
+        <EncabezadoPillado titulo="¿Quién eres?" subtitulo={<span className="text-base">Taller</span>} />
+        <div role="alert" className="rounded-2xl border-2 border-amber-400 bg-amber-50 p-4 text-amber-900">
+          <p className="text-lg font-bold">Sin señal: todavía no está la lista de mecánicos</p>
+          <p className="mt-1 text-base">
+            Este teléfono nunca se abrió con señal, así que no sabe quién eres ni cuál es tu trabajo.
+            Ábrelo una vez con señal (wifi del taller o datos) y después funciona sin señal.
+          </p>
+        </div>
+        <button type="button" onClick={() => window.location.reload()}
+                className="flex min-h-[56px] w-full items-center justify-center rounded-2xl bg-pillado-green-solid text-[17px] font-semibold text-white">
+          Probar de nuevo
+        </button>
+      </div>
+    )
+  }
 
   if (mostrarQuienEres) {
     return (
