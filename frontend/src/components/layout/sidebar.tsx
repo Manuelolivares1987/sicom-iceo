@@ -15,6 +15,7 @@ import {
   Share2,
   ClipboardList,
   Wrench,
+  Sun,
   Package,
   Ticket,
   Fuel,
@@ -197,9 +198,14 @@ const navGroups: NavGroup[] = [
         ],
       },
       {
+        // [05-12-2026] Manuel: el jefe de taller y los mecánicos saben poco de
+        // tecnología. Este grupo deja SOLO lo del día a día, con palabras de
+        // taller; lo ocasional pasa a «Taller · herramientas». No se borra
+        // ninguna pantalla: sólo se ordena el menú.
         label: 'Taller',
         items: [
-          { label: 'Panel Taller', href: '/dashboard/mantenimiento', icon: Wrench, module: 'mantenimiento' },
+          { label: 'Hoy en el taller', href: '/dashboard/mantenimiento/hoy', icon: Sun, module: 'mantenimiento',
+            tooltip: 'Lo que espera por usted hoy: repuestos, problemas, atrasos, Calidad, cierres y camiones' },
           // El acceso a la app del mecánico estaba sólo en el grupo de
           // administrador, al final del menú: quien planifica el taller no
           // tenía cómo mirar lo mismo que ve el operador en su teléfono.
@@ -208,8 +214,15 @@ const navGroups: NavGroup[] = [
           { label: 'Gantt del taller', href: '/dashboard/mantenimiento/gantt-taller', icon: CalendarRange, module: 'mantenimiento',
             tooltip: 'Lavado, revisión técnica y lo que le toca a cada camión, con evidencia. Es lo que se ve en el televisor' },
           { label: 'Plan semanal', href: '/dashboard/mantenimiento/plan-semanal-taller', icon: CalendarClock, module: 'mantenimiento' },
-          { label: 'No Conformidades', href: '/dashboard/mantenimiento/no-conformidades', icon: AlertTriangle, module: 'mantenimiento', contador: 'nc-por-decidir',
-            tooltip: 'Hallazgos por planificar y repuestos que el operador pide aprobar' },
+          { label: 'Problemas y repuestos', href: '/dashboard/mantenimiento/no-conformidades', icon: AlertTriangle, module: 'mantenimiento', contador: 'nc-por-decidir',
+            tooltip: 'Fallas encontradas (no conformidades) por planificar y repuestos que el mecánico pide aprobar' },
+          { label: 'Preventivas (calendario)', href: '/dashboard/mantenimiento', icon: Wrench, module: 'mantenimiento',
+            tooltip: 'Planes de mantención preventiva, calendario, vencidos y pautas del fabricante' },
+        ],
+      },
+      {
+        label: 'Taller · herramientas',
+        items: [
           { label: 'Equipos auxiliares', href: '/dashboard/mantenimiento/auxiliares', icon: Layers, module: 'mantenimiento' },
           // [MIG452-456] El bono deja de ser discrecional: se calcula, se cierra
           // y el trabajador lo revisa en su teléfono.
@@ -217,34 +230,37 @@ const navGroups: NavGroup[] = [
           // marcha blanca lo valide. El candado de verdad está en el RPC
           // (`taller_bono_acceso`); esta lista sólo evita mostrar una puerta
           // que se va a cerrar en la cara.
-          { label: 'Bono del taller', href: '/dashboard/mantenimiento/bono-taller', icon: Wallet, module: 'mantenimiento', badge: 'NUEVO',
+          { label: 'Bono del taller', href: '/dashboard/mantenimiento/bono-taller', icon: Wallet, module: 'mantenimiento',
             roles: ['administrador', 'subgerente_operaciones', 'jefe_operaciones', 'jefe_mantenimiento'],
             tooltip: 'Plan de incentivo por trabajo + KPI de disponibilidad, y el cierre del corte' },
           // [MIG399] Los tres tramos del trabajo medidos con los relojes que el
           // sistema ya guardaba: checklist, repuesto y no conformidad.
           // [MIG597] Horómetro GPS por equipo y próximo preventivo por horas.
-          { label: 'Horas por equipo', href: '/dashboard/mantenimiento/horas-equipos', icon: Gauge, module: 'mantenimiento', badge: 'NUEVO',
+          { label: 'Horas por equipo', href: '/dashboard/mantenimiento/horas-equipos', icon: Gauge, module: 'mantenimiento',
             tooltip: 'Horas trabajadas, próximo preventivo, qué se hace en cada servicio y repuestos a comprar' },
-          { label: 'Cuánto nos demoramos', href: '/dashboard/mantenimiento/tiempos', icon: Clock, module: 'mantenimiento', badge: 'NUEVO',
+          { label: 'Cuánto nos demoramos', href: '/dashboard/mantenimiento/tiempos', icon: Clock, module: 'mantenimiento',
             tooltip: 'Cuánto toma el checklist, conseguir un repuesto y resolver una NC' },
           // [MIG543] El copiloto de diagnóstico: qué pregunta el taller, si las
           // respuestas sirven, casos resueltos y vacíos del corpus.
-          { label: 'Copiloto Técnico', href: '/dashboard/mantenimiento/copiloto', icon: Bot, module: 'mantenimiento', badge: 'NUEVO',
+          { label: 'Copiloto Técnico', href: '/dashboard/mantenimiento/copiloto', icon: Bot, module: 'mantenimiento',
             roles: ['administrador', 'gerencia', 'subgerente_operaciones', 'jefe_operaciones', 'jefe_mantenimiento', 'planificador'],
             tooltip: 'Consultas y diagnósticos del taller con IA: feedback, casos técnicos, fallas recurrentes y costo' },
           // [MIG406] Elegir la patente y pasar todo lo suyo a historia, para
           // empezar limpio después del mes de prueba.
-          { label: 'Guardar en el historial', href: '/dashboard/mantenimiento/historial-equipos', icon: Archive, module: 'mantenimiento', badge: 'NUEVO',
+          { label: 'Guardar en el historial', href: '/dashboard/mantenimiento/historial-equipos', icon: Archive, module: 'mantenimiento',
             tooltip: 'Elegir patentes y pasar sus NC, OT, vales y checklists a historia. No borra: se puede deshacer' },
         ],
       },
       {
         label: 'Calidad',
         items: [
-          { label: 'Plan semanal calidad', href: '/dashboard/mantenimiento/auditoria-calidad?tab=plan', icon: CalendarClock, module: 'mantenimiento', badge: 'Nuevo' },
-          { label: 'Puntos de retención', href: '/dashboard/mantenimiento/auditoria-calidad?tab=retencion', icon: ClipboardCheck, module: 'mantenimiento', badge: 'Nuevo' },
-          { label: 'NC por equipo', href: '/dashboard/mantenimiento/auditoria-calidad?tab=nc', icon: ClipboardCheck, module: 'mantenimiento' },
-          { label: 'Auditoría de calidad', href: '/dashboard/mantenimiento/auditoria-calidad', icon: ShieldCheck, module: 'mantenimiento' },
+          // [05-12-2026] Eran 4 entradas a la MISMA página con distinta pestaña.
+          // Quedan 2: la inspección de salida y las firmas en la OT. El plan
+          // semanal y las NC por equipo siguen como pestañas dentro.
+          { label: 'Calidad: inspección de salida', href: '/dashboard/mantenimiento/auditoria-calidad', icon: ShieldCheck, module: 'mantenimiento',
+            tooltip: 'Informe de salida, plan semanal de Calidad y no conformidades por equipo (pestañas)' },
+          { label: 'Firmas de Calidad en la OT', href: '/dashboard/mantenimiento/auditoria-calidad?tab=retencion', icon: ClipboardCheck, module: 'mantenimiento',
+            tooltip: 'Puntos de retención: torque, frenos, dirección… que Calidad firma antes de cerrar' },
         ],
       },
     ],
@@ -668,6 +684,8 @@ export default function Sidebar({ collapsed, onToggle, onClose }: SidebarProps) 
 
   const isActive = (href: string) => {
     if (href === '/dashboard') return pathname === '/dashboard'
+    // «Preventivas» vive en la raíz de mantenimiento: sin esto quedaba marcada en TODAS sus subpáginas.
+    if (href === '/dashboard/mantenimiento') return pathname.replace(/\/$/, '') === href
     return pathname.startsWith(href)
   }
 

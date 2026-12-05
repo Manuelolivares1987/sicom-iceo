@@ -12,29 +12,33 @@ const config: Config = {
         // Pillado Empresas - Colores corporativos
         pillado: {
           green: {
-            50: '#f0f9f1',
-            100: '#dbf0de',
-            200: '#b9e1bf',
-            300: '#8bcc95',
-            400: '#5bb268',
-            500: '#2D8B3D',
-            600: '#257032',
-            700: '#1e5929',
-            800: '#1a4723',
-            900: '#163b1e',
+            // Manual de normas gráficas Pillado: verde #00953A
+            50: '#e6f5ec',
+            100: '#c2e8d0',
+            200: '#8fd5ab',
+            300: '#52bd80',
+            400: '#1fa55b',
+            500: '#00953A',
+            600: '#007d31',
+            700: '#006529',
+            800: '#004f21',
+            900: '#003d1a',
           },
           orange: {
-            50: '#fef6ee',
-            100: '#fdebd7',
-            200: '#fad3ae',
-            300: '#f6b47b',
-            400: '#f19245',
-            500: '#E87722',
-            600: '#d45e14',
-            700: '#b04613',
-            800: '#8d3917',
-            900: '#733116',
+            // Manual de normas gráficas Pillado: naranjo #FF6A00
+            50: '#fff3ea',
+            100: '#ffe1cc',
+            200: '#ffc199',
+            300: '#ff9d5c',
+            400: '#ff8126',
+            500: '#FF6A00',
+            600: '#e05c00',
+            700: '#b84b00',
+            800: '#8f3a00',
+            900: '#6b2c00',
           },
+          // Negro corporativo del manual
+          ink: '#232121',
         },
         // Semáforos operacionales
         semaforo: {
