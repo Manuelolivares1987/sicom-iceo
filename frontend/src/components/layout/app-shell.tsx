@@ -5,6 +5,7 @@ import Sidebar from './sidebar'
 import Header from './header'
 import SugerenciaWidget from '@/components/sugerencias/sugerencia-widget'
 import { EstadoConexion } from '@/components/offline/estado-conexion'
+import { PrecargaTaller } from '@/components/offline/precarga-taller'
 import { cn } from '@/lib/utils'
 
 export default function AppShell({ children }: { children: React.ReactNode }) {
@@ -57,6 +58,8 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
         <Header onMenuToggle={() => setMobileOpen(!mobileOpen)} />
         {/* [Ola 0 offline] «Sin señal · N pendientes» */}
         <EstadoConexion />
+        {/* [Ola 1 offline] OT abiertas guardadas en el equipo para abrir sin señal */}
+        <PrecargaTaller />
 
         <main className="flex-1 overflow-y-auto p-4 sm:p-6 lg:p-8">
           {children}

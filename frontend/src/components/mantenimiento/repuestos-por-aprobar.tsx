@@ -16,6 +16,7 @@
 import { useState } from 'react'
 import Link from 'next/link'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useRequiereSenal } from '@/hooks/use-senal'
 import { AlertTriangle, Check, Clock, Package, X } from 'lucide-react'
 import { Card, CardContent } from '@/components/ui/card'
 import { useToast } from '@/contexts/toast-context'
@@ -31,6 +32,8 @@ function PedidoPorAprobar({ r, onListo, puede }: { r: OTRecursoSeguimiento; onLi
   const [rechazando, setRechazando] = useState(false)
   const [motivo, setMotivo] = useState('')
   const [busy, setBusy] = useState(false)
+  // [Ola 1 offline] Aprobar emite el vale o manda a compra: no se deja pendiente.
+  const { puede: conSenal, motivo: sinSenal } = useRequiereSenal()
 
   const espera = r.dias_desde_solicitud ?? 0
   const stock = r.producto_id ? Number(r.stock_total ?? 0) : null
@@ -125,11 +128,12 @@ function PedidoPorAprobar({ r, onListo, puede }: { r: OTRecursoSeguimiento; onLi
           <input type="number" min="0" step="any" value={cant} onChange={(e) => setCant(e.target.value)}
                  className="w-20 rounded border border-gray-300 px-1.5 py-1 text-sm" />
           <span className="text-[11px] text-gray-500">{r.unidad ?? 'un'}</span>
-          <button type="button" disabled={busy} onClick={() => validar('aprobar')}
+          <button type="button" disabled={busy || !conSenal} onClick={() => validar('aprobar')}
+                  title={!conSenal ? `${sinSenal}: aprobar no se puede dejar pendiente` : undefined}
                   className="ml-auto inline-flex items-center gap-1 rounded bg-green-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-green-700 disabled:opacity-50">
-            <Check className="h-3.5 w-3.5" /> Aprobar
+            <Check className="h-3.5 w-3.5" /> {conSenal ? 'Aprobar' : `Aprobar · ${sinSenal}`}
           </button>
-          <button type="button" disabled={busy} onClick={() => setRechazando(true)}
+          <button type="button" disabled={busy || !conSenal} onClick={() => setRechazando(true)}
                   className="inline-flex items-center gap-1 rounded border border-red-300 bg-white px-3 py-1.5 text-xs font-semibold text-red-600 hover:bg-red-50 disabled:opacity-50">
             <X className="h-3.5 w-3.5" /> Rechazar
           </button>

@@ -27,6 +27,8 @@ import { cn } from '@/lib/utils'
 import { DatosDeHace } from '@/components/offline/datos-de-hace'
 import { EppMiEquipo } from '@/components/prevencion/epp-mi-equipo'
 import { BotonGrande, ChipEstado, EncabezadoPillado, Seccion, TarjetaAccion, type Tono } from './ui'
+import { rutaDetalleOT } from '@/lib/rutas-ot'
+import { AbraConSenal, useSinDatosSinSenal } from '@/components/offline/sin-datos-sin-senal'
 
 interface FilaOT { id: string; folio: string; patente: string | null; estado: string; mecanico?: string | null; dias?: number; tipo?: string; updated_at?: string; cierre_validacion_estado?: string | null }
 interface TallerHoy {
@@ -69,6 +71,7 @@ export function HoyEnElTaller() {
   const qc = useQueryClient()
   const { data: d, isLoading, isFetching, error, dataUpdatedAt } = useTallerHoy()
   const [verRepuestos, setVerRepuestos] = useState(false)
+  const sinDatos = useSinDatosSinSenal(d !== undefined)
 
   const nombre = perfil?.nombre_completo?.split(' ')[0]
   const hoyTxt = new Date().toLocaleDateString('es-CL', { weekday: 'long', day: 'numeric', month: 'long' })
@@ -114,6 +117,8 @@ export function HoyEnElTaller() {
           No se pudo cargar el resumen del taller: {(error as Error).message}
         </div>
       )}
+
+      {sinDatos && <AbraConSenal className="my-2" />}
 
       {d && (
         <div className={cn('rounded-2xl px-5 py-3 text-base font-medium',
@@ -169,7 +174,7 @@ export function HoyEnElTaller() {
             derecha={<Link href="/dashboard/mantenimiento/plan-semanal-taller" className="text-sm font-semibold text-pillado-green-700 underline">Abrir plan semanal</Link>}>
             <div className="divide-y rounded-2xl border border-gray-200 bg-white shadow-sm">
               {(d?.preventivas_por_planificar_lista ?? []).map((o) => (
-                <Link key={o.id} href={`/dashboard/ordenes-trabajo/${o.id}`}
+                <Link key={o.id} href={rutaDetalleOT(o.id)}
                   className="flex min-h-[56px] items-center gap-3 px-4 py-2 hover:bg-gray-50">
                   <CalendarClock className="h-5 w-5 shrink-0 text-pillado-orange-600" aria-hidden="true" />
                   <div className="min-w-0 flex-1">
@@ -196,7 +201,7 @@ export function HoyEnElTaller() {
             {(d?.equipo_ahora ?? []).map((o) => {
               const quieto = diasDesde(o.updated_at)
               return (
-                <Link key={o.id} href={`/dashboard/ordenes-trabajo/${o.id}`}
+                <Link key={o.id} href={rutaDetalleOT(o.id)}
                   className="flex min-h-[56px] items-center gap-3 px-4 py-2 hover:bg-gray-50">
                   <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-pillado-green-100 text-sm font-bold text-pillado-green-800">
                     {(o.mecanico ?? '?').split(' ').map((p) => p[0]).slice(0, 2).join('')}
@@ -223,7 +228,7 @@ export function HoyEnElTaller() {
                 </p>
               )}
               {(d?.por_cerrar_lista ?? []).map((o) => (
-                <Link key={o.id} href={`/dashboard/ordenes-trabajo/${o.id}`}
+                <Link key={o.id} href={rutaDetalleOT(o.id)}
                   className="flex min-h-[56px] items-center gap-3 px-4 py-2 hover:bg-gray-50">
                   <div className="min-w-0 flex-1">
                     <div className="text-sm font-semibold text-pillado-ink">{o.patente ?? 'Sin camión'} · {o.folio}</div>
@@ -241,7 +246,7 @@ export function HoyEnElTaller() {
             <div className="divide-y rounded-2xl border border-gray-200 bg-white shadow-sm">
               {(d?.atrasadas_lista ?? []).length === 0 && <p className="p-4 text-sm text-gray-600">Ninguno atrasado.</p>}
               {(d?.atrasadas_lista ?? []).map((o) => (
-                <Link key={o.id} href={`/dashboard/ordenes-trabajo/${o.id}`}
+                <Link key={o.id} href={rutaDetalleOT(o.id)}
                   className="flex min-h-[56px] items-center gap-3 px-4 py-2 hover:bg-gray-50">
                   <div className="min-w-0 flex-1">
                     <div className="text-sm font-semibold text-pillado-ink">{o.patente ?? 'Sin camión'} · {o.folio}</div>

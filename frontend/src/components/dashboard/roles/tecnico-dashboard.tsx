@@ -9,6 +9,7 @@ import { Badge } from '@/components/ui/badge'
 import { useAuth } from '@/contexts/auth-context'
 import { useOrdenesTrabajo } from '@/hooks/use-ordenes-trabajo'
 import { formatDate, getEstadoOTColor, getEstadoOTLabel } from '@/lib/utils'
+import { rutaDetalleOT } from '@/lib/rutas-ot'
 
 /**
  * Dashboard tecnico_mantenimiento.
@@ -76,7 +77,7 @@ export function TecnicoDashboard() {
               {misOTs.activas.slice(0, 5).map((ot: any) => (
                 <li key={ot.id}>
                   <Link
-                    href={`/dashboard/ordenes-trabajo/${ot.id}`}
+                    href={rutaDetalleOT(ot.id)}
                     className="flex items-center justify-between py-3 hover:bg-gray-50 -mx-3 px-3 rounded"
                   >
                     <div>

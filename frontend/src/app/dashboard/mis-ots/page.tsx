@@ -11,6 +11,9 @@ import { EmptyState } from '@/components/ui/empty-state'
 import { useAuth } from '@/contexts/auth-context'
 import { useOrdenesTrabajo } from '@/hooks/use-ordenes-trabajo'
 import { formatDate, getEstadoOTColor, getEstadoOTLabel } from '@/lib/utils'
+import { rutaDetalleOT } from '@/lib/rutas-ot'
+import { DatosDeHace } from '@/components/offline/datos-de-hace'
+import { AbraConSenal, useSinDatosSinSenal } from '@/components/offline/sin-datos-sin-senal'
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -82,9 +85,11 @@ export default function MisOTsPage() {
 
   const [search, setSearch] = useState('')
 
-  const { data: ots, isLoading } = useOrdenesTrabajo(
+  const { data: ots, isLoading, dataUpdatedAt } = useOrdenesTrabajo(
     user?.id ? { responsable_id: user.id } : undefined
   )
+  // [Ola 1 offline] Sin señal: lo último guardado, o qué hacer si no hay nada.
+  const sinDatos = useSinDatosSinSenal(ots !== undefined)
 
   // Group OTs by estado (con búsqueda por folio / patente / activo)
   const grouped = useMemo(() => {
@@ -117,6 +122,8 @@ export default function MisOTsPage() {
       }))
   }, [ots, search])
 
+  if (sinDatos) return <AbraConSenal que="sus órdenes de trabajo" />
+
   if (isLoading) {
     return (
       <div className="flex justify-center py-24">
@@ -130,6 +137,7 @@ export default function MisOTsPage() {
       {/* Header */}
       <div>
         <h1 className="text-2xl font-bold text-gray-900">Mis Ordenes de Trabajo</h1>
+        <DatosDeHace actualizado={ots ? dataUpdatedAt : null} className="mt-1" />
         <p className="mt-1 text-sm text-gray-500">
           OTs asignadas a ti. Toca una tarjeta para ver el detalle.
         </p>
@@ -171,7 +179,7 @@ export default function MisOTsPage() {
             <Card
               key={ot.id}
               className="cursor-pointer transition-shadow hover:shadow-md"
-              onClick={() => router.push(`/dashboard/ordenes-trabajo/${ot.id}`)}
+              onClick={() => router.push(rutaDetalleOT(ot.id))}
             >
               <CardContent className="p-4 space-y-2">
                 <div className="flex items-center justify-between">

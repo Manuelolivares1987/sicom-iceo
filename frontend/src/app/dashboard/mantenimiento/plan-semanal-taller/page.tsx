@@ -69,6 +69,8 @@ import { setMetaOT } from '@/lib/services/taller-os'
 import { getCierresPorValidar, validarCierre } from '@/lib/services/taller-planificacion'
 import { usePermissions } from '@/hooks/use-permissions'
 import { todayISO } from '@/lib/utils'
+import { rutaDetalleOT } from '@/lib/rutas-ot'
+import { AbraConSenal, useSinDatosSinSenal } from '@/components/offline/sin-datos-sin-senal'
 
 type Tab = 'kanban' | 'cobertura' | 'cumplimiento'
 
@@ -163,6 +165,10 @@ export default function PlanSemanalTallerPage() {
   const getOrCreate = useGetOrCreatePlanSemanalTaller()
   const { data: dias } = useDiasPlanSemanalTaller(planSemanalId || null)
   const { data: jornadas, isLoading: loadJornadas } = useJornadasPlanSemanalTaller(planSemanalId || null)
+  // [Ola 1 offline] El plan ya trae su capa sin señal (taller-plan-offline: copia
+  // en el equipo + cola de mover/play/pausa). Si esta semana nunca se abrió con
+  // señal, se dice qué hacer en vez de dejar el tablero vacío.
+  const planSinDatos = useSinDatosSinSenal(!!planSemanalId && dias !== undefined) && !getOrCreate.isPending
   const { data: flota } = useQuery({ queryKey: ['flota-dashboard'], queryFn: getFlotaDashboard, staleTime: 60_000 })
   // Solo la flota real (55): tipo móvil, sin activo_padre_id, no dada de baja. Excluye auxiliares.
   const { data: fleet } = useQuery({ queryKey: ['equipos-padre'], queryFn: getEquiposPadre, staleTime: 60_000 })
@@ -429,6 +435,7 @@ export default function PlanSemanalTallerPage() {
               Arrastra una patente a un día y elige las actividades (pauta). Drag &amp; drop entre días.
             </p>
           </div>
+          {planSinDatos && <AbraConSenal compacto que="esta semana" className="rounded-lg bg-amber-50 px-3 py-2" />}
         </div>
         <div className="flex gap-2 flex-wrap">
           <Button variant="outline" size="sm" onClick={() => navSemana(-1)}>
@@ -3275,7 +3282,7 @@ function JornadaDetalleModal({ jornada, planId, onClose }: {
           <span className="px-1.5 py-0.5 rounded bg-gray-100 text-gray-700">{jornada.ot_estado}</span>
           <span className="text-gray-600">{jornada.activo_nombre} {jornada.activo_patente && `· ${jornada.activo_patente}`}</span>
           {jornada.pm_nombre && <span className="text-blue-700">· {jornada.pm_nombre}</span>}
-          <Link href={`/dashboard/ordenes-trabajo/${jornada.ot_id}`}
+          <Link href={rutaDetalleOT(jornada.ot_id ?? '')}
                 className="ml-auto text-blue-600 hover:underline flex items-center gap-1">
             <ExternalLink className="h-3 w-3" /> Ficha completa
           </Link>

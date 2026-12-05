@@ -42,6 +42,8 @@ export const PREFIJOS_PERSISTIBLES: readonly string[] = [
   'checklist', 'mec-', 'materiales-', 'taller', 'gantt-', 'cuadrilla-', 'mis-actividades', 'actividad-actual',
   'nc-', 'no-conformidades', 'informe-recepcion', 'informes-recepcion', 'recepciones-', 'bitacora',
   'verificacion', 'verificaciones', 'equipos-para-', 'equipos-pendientes-verif', 'programa-',
+  // [Ola 1] Taller: cierres del plan semanal y pantallas del Gantt (lo demás ya calza arriba).
+  'cierres-por-validar', 'pantallas-taller',
   // Activos / flota
   'activo', 'activos', 'flota-', 'ficha-activo', 'equipo', 'equipos-disponibles', 'estado-diario', 'estados-planificador',
   'matriz-estados-flota', 'cambios-estado-dia', 'resumen-diario', 'reporte-diario', 'fiabilidad-', 'oee',

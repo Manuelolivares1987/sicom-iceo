@@ -23,6 +23,9 @@ import { useOrdenesTrabajo } from '@/hooks/use-ordenes-trabajo'
 import { getFaenas } from '@/lib/services/faenas'
 import { usePermissions } from '@/hooks/use-permissions'
 import { getContratoActivo } from '@/lib/services/contratos'
+import { rutaDetalleOT } from '@/lib/rutas-ot'
+import { DatosDeHace } from '@/components/offline/datos-de-hace'
+import { AbraConSenal, useSinDatosSinSenal } from '@/components/offline/sin-datos-sin-senal'
 import { useToast } from '@/contexts/toast-context'
 import { EmptyState } from '@/components/ui/empty-state'
 // Types used: TipoOT, EstadoOT, Prioridad — from filter values
@@ -135,7 +138,7 @@ function MobileCard({ ot }: { ot: OTRow }) {
   const responsableLabel = ot.tecnico?.nombre || ot.responsable?.nombre_completo || '—'
 
   return (
-    <Link href={`/dashboard/ordenes-trabajo/${ot.id}`}>
+    <Link href={rutaDetalleOT(ot.id)}>
       <Card className="mb-3">
         <CardContent className="p-4">
           <div className="flex items-start justify-between">
@@ -249,7 +252,10 @@ export default function OrdenesTrabajoPage() {
   if (fechaDesde) filters.fecha_desde = fechaDesde
   if (fechaHasta) filters.fecha_hasta = fechaHasta
 
-  const { data: ordenes, isLoading, error } = useOrdenesTrabajo(filters)
+  const { data: ordenes, isLoading, error: errorConsulta, dataUpdatedAt } = useOrdenesTrabajo(filters)
+  // [Ola 1 offline] Con la lista guardada, un fallo al refrescar no es error.
+  const error = ordenes ? null : errorConsulta
+  const sinDatos = useSinDatosSinSenal(ordenes !== undefined)
 
   // Client-side search filtering (folio, activo, responsable)
   const filtered = (ordenes ?? []).filter((ot: any) => {
@@ -270,7 +276,10 @@ export default function OrdenesTrabajoPage() {
     <div className="space-y-6">
       {/* Header */}
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        <h1 className="text-2xl font-bold text-gray-900">Ordenes de Trabajo</h1>
+        <div className="flex flex-wrap items-center gap-2">
+          <h1 className="text-2xl font-bold text-gray-900">Ordenes de Trabajo</h1>
+          <DatosDeHace actualizado={ordenes ? dataUpdatedAt : null} />
+        </div>
         <Button
           variant="primary"
           size="lg"
@@ -371,8 +380,10 @@ export default function OrdenesTrabajoPage() {
         </div>
       )}
 
+      {sinDatos && <AbraConSenal que="esta lista de órdenes (con estos filtros)" />}
+
       {/* Error */}
-      {error && (
+      {error && !sinDatos && (
         <div className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">
           <p className="font-semibold">Error al cargar órdenes de trabajo</p>
           <p className="mt-1 text-xs text-red-500 font-mono">{(error as any)?.message || String(error)}</p>
@@ -380,7 +391,7 @@ export default function OrdenesTrabajoPage() {
       )}
 
       {/* Content */}
-      {!isLoading && !error && (
+      {!isLoading && !error && !sinDatos && (
         <>
           {/* Desktop table */}
           <Card className="hidden md:block">
@@ -425,7 +436,7 @@ export default function OrdenesTrabajoPage() {
                       {ot.costo_total > 0 ? formatCLP(ot.costo_total) : '—'}
                     </TableCell>
                     <TableCell className="text-center">
-                      <Link href={`/dashboard/ordenes-trabajo/${ot.id}`}>
+                      <Link href={rutaDetalleOT(ot.id)}>
                         <Button variant="ghost" size="sm">
                           <Eye className="h-4 w-4" />
                         </Button>
