@@ -75,7 +75,7 @@ export function ordenarRepuestos(lista: RepuestoEstado[]) {
 export function ChipRepuesto({ estado }: { estado: string }) {
   const e = ESTADO_REPUESTO[estado]
   if (!e) return null
-  return <ChipEstado tono={e.tono}>{e.emoji} {e.texto}</ChipEstado>
+  return <ChipEstado tono={e.tono}><span aria-hidden="true">{e.emoji}</span> {e.texto}</ChipEstado>
 }
 
 /** Una fila de repuesto: qué es, cuánto y en qué va. Lo listo se destaca en verde. */
@@ -165,9 +165,9 @@ export function QuienEres({ nombres, conteo, actual, onElegir, onVolver, onSalir
           const elegido = actual === n
           return (
             <button key={n} type="button" onClick={() => onElegir(n)}
-                    className={cn('flex min-h-[72px] w-full items-center gap-3 rounded-2xl border-2 bg-white px-4 py-3 text-left shadow-sm active:scale-[0.99]',
+                    className={cn('flex min-h-[72px] w-full items-center gap-3 rounded-2xl border-2 bg-white px-4 py-3 text-left shadow-sm active:scale-[0.99] motion-reduce:transform-none',
                       elegido ? 'border-pillado-green-500' : 'border-gray-200')}>
-              <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-pillado-green-500 text-lg font-bold text-white">
+              <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-pillado-green-solid text-lg font-bold text-white">
                 {iniciales(n)}
               </span>
               <span className="min-w-0 flex-1">
@@ -227,7 +227,7 @@ export function TarjetaTrabajo({ o, diasAtraso }: { o: MecanicoOT; diasAtraso: n
   const hechos = o.checklist_completados ?? 0
   return (
     <Link href={`/m/taller/ot/${o.ot_id}`}
-          className="block rounded-2xl border-2 border-gray-200 bg-white p-4 shadow-sm active:scale-[0.99]">
+          className="block rounded-2xl border-2 border-gray-200 bg-white p-4 shadow-sm active:scale-[0.99] motion-reduce:transform-none">
       <div className="flex items-start gap-2">
         <div className="min-w-0 flex-1">
           <p className="text-2xl font-bold leading-tight text-pillado-ink">{o.activo_patente ?? o.activo_codigo ?? '—'}</p>

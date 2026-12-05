@@ -39,6 +39,7 @@ import { subirFotoItemAuditoria, getInformesSalida } from '@/lib/services/inform
 import { supabase } from '@/lib/supabase'
 import { cn, todayISO } from '@/lib/utils'
 import { etiquetaEstadoActivo } from '@/lib/alertas-labels'
+import { useConfirm } from '@/contexts/confirm-context'
 
 type Res = 'ok' | 'no_ok' | 'na' | 'pendiente'
 
@@ -65,6 +66,7 @@ export default function AuditoriaCalidadPage() {
 }
 
 function AuditoriaCalidadPageInner() {
+  const confirmar = useConfirm()
   useRequireAuth()
   const { rol, canApprove } = usePermissions()
   // [MIG260] Tiene que calzar con lo que acepta la base (fn_resolver_auditoria_calidad
@@ -83,7 +85,7 @@ function AuditoriaCalidadPageInner() {
   const [backfillRunning, setBackfillRunning] = useState(false)
   const [backfillMsg, setBackfillMsg] = useState<string | null>(null)
   const pasarDisponiblesPorCalidad = async () => {
-    if (!window.confirm('Se creará una OT de inspección (con su checklist de calidad) para cada equipo disponible. ¿Continuar?')) return
+    if (!(await confirmar({ titulo: '¿Crear las OT de inspección?', mensaje: 'Se creará una OT de inspección (con su checklist de calidad) para cada equipo disponible.', confirmar: 'Sí, crear' }))) return
     setBackfillRunning(true); setBackfillMsg(null)
     try {
       const { data, error } = await supabase.rpc('fn_crear_ot_inspeccion_disponibles')

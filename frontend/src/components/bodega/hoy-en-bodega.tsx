@@ -572,7 +572,7 @@ function ViejosSinCerrar({ vales, recursos }: { vales: ValeAbierto[]; recursos: 
               {MOTIVOS_RAPIDOS.map((m) => (
                 <button key={m} type="button" onClick={() => { setMotivo(m); setConfirmando(false) }}
                         className={cn('min-h-[44px] rounded-full border-2 px-4 text-sm font-semibold',
-                          motivo === m ? 'border-pillado-green-500 bg-pillado-green-500 text-white' : 'border-gray-300 bg-white text-pillado-ink')}>
+                          motivo === m ? 'border-pillado-green-500 bg-pillado-green-solid text-white' : 'border-gray-300 bg-white text-pillado-ink')}>
                   {m}
                 </button>
               ))}

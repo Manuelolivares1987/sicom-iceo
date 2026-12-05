@@ -152,7 +152,7 @@ export default function EnviosFaenaPage() {
               {opciones.map((p) => (
                 <li key={p.producto_id}>
                   <button onClick={() => agregar(p)} className="flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-sm hover:bg-gray-50">
-                    <span>{p.nombre}<span className="block text-xs text-gray-400">{p.codigo}</span></span>
+                    <span>{p.nombre}<span className="block text-xs text-gray-500">{p.codigo}</span></span>
                     <span className="text-xs text-gray-500">hay {fmt(p.stock)}</span>
                   </button>
                 </li>
@@ -169,7 +169,7 @@ export default function EnviosFaenaPage() {
                 <tbody className="divide-y">
                   {lineas.map((l) => (
                     <tr key={l.producto_id} className={cn(l.cantidad > l.stock_origen && 'bg-red-50')}>
-                      <td className="px-3 py-2">{l.nombre}<span className="block text-xs text-gray-400">{l.codigo}{l.nota ? ` · ${l.nota}` : ''}</span></td>
+                      <td className="px-3 py-2">{l.nombre}<span className="block text-xs text-gray-500">{l.codigo}{l.nota ? ` · ${l.nota}` : ''}</span></td>
                       <td className="px-3 py-2 text-right tabular-nums">{fmt(l.stock_origen)} {l.unidad}</td>
                       <td className="px-3 py-2 text-right">
                         <input type="number" min={0} step="any" value={l.cantidad} aria-label={`Cantidad de ${l.nombre}`}
@@ -177,7 +177,7 @@ export default function EnviosFaenaPage() {
                                className="w-24 rounded border px-2 py-1 text-right" />
                       </td>
                       <td className="px-3 py-2 text-right">
-                        <button onClick={() => setLineas((ls) => ls.filter((x) => x.producto_id !== l.producto_id))} className="text-gray-400 hover:text-red-600" aria-label="Quitar"><Trash2 className="h-4 w-4" /></button>
+                        <button onClick={() => setLineas((ls) => ls.filter((x) => x.producto_id !== l.producto_id))} className="text-gray-500 hover:text-red-600" aria-label="Quitar"><Trash2 className="h-4 w-4" /></button>
                       </td>
                     </tr>
                   ))}
@@ -247,7 +247,7 @@ function FilaEnvio({ e }: { e: Envio }) {
             <tbody className="divide-y">
               {e.items.map((i) => (
                 <tr key={i.producto_id} className={cn(i.recibida != null && i.recibida < i.enviada && 'bg-amber-50')}>
-                  <td className="py-1">{i.nombre} <span className="text-xs text-gray-400">{i.codigo}</span></td>
+                  <td className="py-1">{i.nombre} <span className="text-xs text-gray-500">{i.codigo}</span></td>
                   <td className="py-1 text-right tabular-nums">{fmt(i.enviada)}</td>
                   <td className="py-1 text-right tabular-nums">{i.recibida == null ? '—' : fmt(i.recibida)}</td>
                   <td className="py-1 text-right tabular-nums">{pesos(i.costo_unitario)}</td>

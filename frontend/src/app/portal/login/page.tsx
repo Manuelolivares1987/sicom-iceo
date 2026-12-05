@@ -110,14 +110,14 @@ export default function PortalLoginPage() {
 
           <div className="space-y-4">
             <div>
-              <label className="text-sm font-semibold text-gray-700">Correo electrónico</label>
-              <Input type="email" value={email} onChange={(e) => setEmail(e.target.value)}
-                     placeholder="cliente@empresa.cl" autoComplete="email"
+              <label htmlFor="portal-email" className="text-sm font-semibold text-gray-700">Correo electrónico</label>
+              <Input id="portal-email" type="email" value={email} onChange={(e) => setEmail(e.target.value)}
+                     placeholder="cliente@empresa.cl" autoComplete="username" inputMode="email" enterKeyHint="next"
                      className="mt-1 h-11" />
             </div>
             <div>
-              <label className="text-sm font-semibold text-gray-700">Contraseña</label>
-              <Input type="password" value={password} onChange={(e) => setPassword(e.target.value)}
+              <label htmlFor="portal-password" className="text-sm font-semibold text-gray-700">Contraseña</label>
+              <Input id="portal-password" type="password" enterKeyHint="go" value={password} onChange={(e) => setPassword(e.target.value)}
                      onKeyDown={(e) => e.key === 'Enter' && handleLogin()}
                      placeholder="••••••••" autoComplete="current-password"
                      className="mt-1 h-11" />

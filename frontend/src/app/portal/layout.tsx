@@ -61,7 +61,7 @@ export default function PortalLayout({ children }: { children: React.ReactNode }
             <Link href="/portal/dashboard">
               <button className={`flex items-center gap-1.5 rounded-md px-4 py-2 text-sm font-medium transition-colors ${
                 enDashboard
-                  ? 'bg-pillado-green-500 text-white shadow-md'
+                  ? 'bg-pillado-green-solid text-white shadow-md'
                   : 'text-gray-700 hover:bg-pillado-green-50 hover:text-pillado-green-700'
               }`}>
                 <BarChart3 className="h-4 w-4" /> Dashboard
@@ -70,7 +70,7 @@ export default function PortalLayout({ children }: { children: React.ReactNode }
             <Link href="/portal/transacciones">
               <button className={`flex items-center gap-1.5 rounded-md px-4 py-2 text-sm font-medium transition-colors ${
                 enTransacciones
-                  ? 'bg-pillado-green-500 text-white shadow-md'
+                  ? 'bg-pillado-green-solid text-white shadow-md'
                   : 'text-gray-700 hover:bg-pillado-green-50 hover:text-pillado-green-700'
               }`}>
                 <List className="h-4 w-4" /> Transacciones
@@ -82,14 +82,14 @@ export default function PortalLayout({ children }: { children: React.ReactNode }
         <nav className="flex gap-1 border-t border-pillado-green-100 bg-pillado-green-50/40 px-3 py-2 sm:hidden">
           <Link href="/portal/dashboard" className="flex-1">
             <button className={`flex w-full items-center justify-center gap-1.5 rounded-md px-2 py-1.5 text-xs font-semibold transition-colors ${
-              enDashboard ? 'bg-pillado-green-500 text-white' : 'text-gray-700 bg-white'
+              enDashboard ? 'bg-pillado-green-solid text-white' : 'text-gray-700 bg-white'
             }`}>
               <BarChart3 className="h-4 w-4" /> Dashboard
             </button>
           </Link>
           <Link href="/portal/transacciones" className="flex-1">
             <button className={`flex w-full items-center justify-center gap-1.5 rounded-md px-2 py-1.5 text-xs font-semibold transition-colors ${
-              enTransacciones ? 'bg-pillado-green-500 text-white' : 'text-gray-700 bg-white'
+              enTransacciones ? 'bg-pillado-green-solid text-white' : 'text-gray-700 bg-white'
             }`}>
               <List className="h-4 w-4" /> Transacciones
             </button>

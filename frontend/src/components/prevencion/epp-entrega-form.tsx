@@ -210,7 +210,7 @@ export function EppEntregaForm({ faenaIdInicial, onGuardado, onCancelar }: {
         {persona ? (
           <div className="rounded-xl border-2 border-pillado-green-500 bg-pillado-green-50 p-3">
             <div className="flex items-center gap-3">
-              <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-pillado-green-500 text-white"><Check className="h-5 w-5" /></span>
+              <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-pillado-green-solid text-white"><Check className="h-5 w-5" /></span>
               <div className="min-w-0 flex-1">
                 <p className="truncate text-base font-bold text-gray-900">{persona.nombre}</p>
                 <p className="text-sm text-gray-600">
@@ -299,7 +299,7 @@ export function EppEntregaForm({ faenaIdInicial, onGuardado, onCancelar }: {
                   <div key={c.codigo} className={cn('rounded-xl border-2 transition-colors', s ? 'border-pillado-green-500 bg-pillado-green-50' : 'border-gray-200 bg-white')}>
                     <button type="button" onClick={() => toggle(c)} aria-pressed={!!s}
                             className="flex min-h-[52px] w-full items-center gap-3 px-3 text-left">
-                      <span className={cn('grid h-7 w-7 shrink-0 place-items-center rounded-lg border-2', s ? 'border-pillado-green-600 bg-pillado-green-500 text-white' : 'border-gray-300 bg-white')}>
+                      <span className={cn('grid h-7 w-7 shrink-0 place-items-center rounded-lg border-2', s ? 'border-pillado-green-600 bg-pillado-green-solid text-white' : 'border-gray-300 bg-white')}>
                         {s && <Check className="h-5 w-5" />}
                       </span>
                       <span className="flex-1 font-medium text-gray-900">{c.nombre}</span>
@@ -324,7 +324,7 @@ export function EppEntregaForm({ faenaIdInicial, onGuardado, onCancelar }: {
                                 <button key={t} type="button" aria-pressed={s.talla === t}
                                         onClick={() => setSel((x) => ({ ...x, [c.codigo]: { ...s, talla: t } }))}
                                         className={cn('h-12 min-w-[48px] rounded-xl border-2 px-3 text-base font-semibold',
-                                          s.talla === t ? 'border-pillado-green-600 bg-pillado-green-500 text-white' : 'border-gray-300 bg-white text-gray-800')}>
+                                          s.talla === t ? 'border-pillado-green-600 bg-pillado-green-solid text-white' : 'border-gray-300 bg-white text-gray-800')}>
                                   {t}
                                 </button>
                               ))}
@@ -357,7 +357,7 @@ export function EppEntregaForm({ faenaIdInicial, onGuardado, onCancelar }: {
           {Object.keys(MOTIVO_EPP).map((m) => (
             <button key={m} type="button" role="radio" aria-checked={motivo === m} onClick={() => setMotivo(m)}
                     className={cn('min-h-[48px] rounded-xl border-2 px-3 text-base font-semibold',
-                      motivo === m ? 'border-pillado-green-600 bg-pillado-green-500 text-white' : 'border-gray-300 bg-white text-gray-800')}>
+                      motivo === m ? 'border-pillado-green-600 bg-pillado-green-solid text-white' : 'border-gray-300 bg-white text-gray-800')}>
               {MOTIVOS_CORTOS[m] ?? MOTIVO_EPP[m]}
             </button>
           ))}
@@ -401,7 +401,7 @@ export function EppEntregaForm({ faenaIdInicial, onGuardado, onCancelar }: {
           <p className="text-sm text-gray-600">La faena queda guardada en la ficha del trabajador.</p>
         )}
         <button type="button" onClick={guardar} disabled={guardando || faltan.length > 0}
-                className="flex min-h-[56px] w-full items-center justify-center gap-2 rounded-xl bg-pillado-green-500 px-4 text-lg font-bold text-white shadow-sm active:bg-pillado-green-600 disabled:bg-gray-300 disabled:text-gray-600">
+                className="flex min-h-[56px] w-full items-center justify-center gap-2 rounded-xl bg-pillado-green-solid px-4 text-lg font-bold text-white shadow-sm active:bg-pillado-green-solid-hover disabled:bg-gray-300 disabled:text-gray-600">
           {guardando && <Loader2 className="h-5 w-5 animate-spin" />} Registrar entrega
         </button>
         {onCancelar && (
@@ -491,7 +491,7 @@ function AgregarTrabajador({ opcionesFaena, faenaInicial, nombreInicial, rutInic
         </ul>
       )}
       <button type="button" onClick={agregar} disabled={guardando}
-              className="flex min-h-[52px] w-full items-center justify-center gap-2 rounded-xl bg-pillado-orange-500 px-4 text-base font-bold text-white active:bg-pillado-orange-600 disabled:opacity-60">
+              className="flex min-h-[52px] w-full items-center justify-center gap-2 rounded-xl bg-pillado-orange-solid px-4 text-base font-bold text-white active:bg-pillado-orange-solid-hover disabled:opacity-60">
         {guardando && <Loader2 className="h-5 w-5 animate-spin" />} Agregar y seguir
       </button>
     </div>

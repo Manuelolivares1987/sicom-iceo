@@ -42,6 +42,7 @@ import { useAlertasNoLeidas } from '@/hooks/use-alertas'
 import { useCertificacionesVencidas, useProximosVencimientos } from '@/hooks/use-certificaciones'
 import { useQuery } from '@tanstack/react-query'
 import { getContratoActivo } from '@/lib/services/contratos'
+import { accionTeclado, FOCO_VISIBLE } from '@/lib/a11y'
 
 /* ─── Helper: color map for OT estados ────────────────────── */
 const estadoColorMap: Record<string, string> = {
@@ -492,9 +493,12 @@ function LegacyDashboard() {
                         key={item.name}
                         className={cn(
                           'flex items-center gap-2 text-sm cursor-pointer rounded px-2 py-1 transition-colors hover:bg-gray-100',
-                          filtroOtEstado === item.key && 'bg-gray-100 ring-1 ring-gray-300'
+                          filtroOtEstado === item.key && 'bg-gray-100 ring-1 ring-gray-300',
+                          FOCO_VISIBLE,
                         )}
+                        aria-pressed={filtroOtEstado === item.key}
                         onClick={() => setFiltroOtEstado(filtroOtEstado === item.key ? null : item.key)}
+                        {...accionTeclado(() => setFiltroOtEstado(filtroOtEstado === item.key ? null : item.key))}
                       >
                         <div
                           className="h-3 w-3 rounded-full"

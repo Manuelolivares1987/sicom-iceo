@@ -237,7 +237,7 @@ function NeumaticosProfundidad({ item, onSave, saving }: {
         {rows.map((r, i) => (
           <label key={i} className="flex items-center gap-1.5 text-sm text-gray-700">
             <span className="w-11 shrink-0">Pos {i + 1}</span>
-            <input type="number" inputMode="decimal" min="0" step="0.5"
+            <input type="number" inputMode="decimal" enterKeyHint="done" min="0" step="0.5"
                    value={r.mm ?? ''} onChange={(e) => setMm(i, e.target.value)}
                    placeholder="mm"
                    className="w-full rounded-lg border border-gray-200 px-2 py-1.5 text-sm" />
@@ -367,7 +367,7 @@ function CapturaItem({ it, onGuardar, saving }: {
           </p>
         )}
         <div className="flex items-center gap-2">
-          <input type="number" inputMode="decimal" step="0.1" min="0" value={numero}
+          <input type="number" inputMode="decimal" enterKeyHint="done" step="0.1" min="0" value={numero}
                  onChange={(e) => setNumero(e.target.value)}
                  placeholder="0" className={cls + ' max-w-[140px] tabular-nums'} />
           <span className="text-sm text-gray-500">h</span>
@@ -515,7 +515,7 @@ function MedidoresSection({ otId, online, onGuardado }: {
           <div className="mt-2 grid grid-cols-2 gap-2">
             <label className="text-sm font-medium text-gray-700">
               Horómetro (h)
-              <input type="number" inputMode="decimal" step="0.1" min="0" value={hm}
+              <input type="number" inputMode="decimal" enterKeyHint="next" step="0.1" min="0" value={hm}
                      onChange={(e) => setHm(e.target.value)}
                      className="mt-0.5 w-full rounded-lg border border-gray-300 px-2 py-2 text-base tabular-nums"
                      placeholder="0.0" />
@@ -523,7 +523,7 @@ function MedidoresSection({ otId, online, onGuardado }: {
             {exigeKm && (
               <label className="text-sm font-medium text-gray-700">
                 Kilometraje (km)
-                <input type="number" inputMode="decimal" step="0.1" min="0" value={km}
+                <input type="number" inputMode="decimal" enterKeyHint="next" step="0.1" min="0" value={km}
                        onChange={(e) => setKm(e.target.value)}
                        className="mt-0.5 w-full rounded-lg border border-gray-300 px-2 py-2 text-base tabular-nums"
                        placeholder="0.0" />
@@ -532,7 +532,7 @@ function MedidoresSection({ otId, online, onGuardado }: {
             {exigeCl && (
               <label className="col-span-2 text-sm font-medium text-gray-700">
                 Cuenta litros (L)
-                <input type="number" inputMode="decimal" step="1" min="0" value={cl}
+                <input type="number" inputMode="numeric" enterKeyHint="done" step="1" min="0" value={cl}
                        onChange={(e) => setCl(e.target.value)}
                        className="mt-0.5 w-full rounded-lg border border-gray-300 px-2 py-2 text-base tabular-nums"
                        placeholder="0" />
@@ -556,7 +556,7 @@ function MedidoresSection({ otId, online, onGuardado }: {
           )}
           <button type="button" disabled={guardar.isPending}
                   onClick={() => enviar(false)}
-                  className="mt-2 flex min-h-[56px] w-full items-center justify-center rounded-2xl bg-pillado-green-500 text-[17px] font-semibold text-white disabled:opacity-50">
+                  className="mt-2 flex min-h-[56px] w-full items-center justify-center rounded-2xl bg-pillado-green-solid text-[17px] font-semibold text-white disabled:opacity-50">
             {guardar.isPending ? 'Guardando…' : 'Guardar horas'}
           </button>
           {!online && (
@@ -756,7 +756,7 @@ function RecursosSection({ otId, online, prefill, onPrefillConsumido, abrirToken
             </div>
           )}
           <div className="flex gap-2">
-            <input type="number" inputMode="decimal" min="0" value={cantidad}
+            <input type="number" inputMode="decimal" enterKeyHint="done" min="0" value={cantidad}
                    onChange={(e) => setCantidad(e.target.value)} placeholder="Cantidad"
                    className="w-28 rounded-lg border border-gray-200 px-3 py-2 text-sm" />
             <input type="text" value={comentario} onChange={(e) => setComentario(e.target.value)}
@@ -1378,7 +1378,7 @@ export default function MecanicoOTPage() {
               return (
                 <li key={n} className={`flex flex-1 items-center justify-center gap-1 rounded-full px-2 py-1.5 ${
                   hecho ? 'bg-pillado-green-100 text-pillado-green-800'
-                  : actual ? 'bg-pillado-orange-500 text-white' : 'bg-gray-100 text-gray-500'}`}>
+                  : actual ? 'bg-pillado-orange-solid text-white' : 'bg-gray-100 text-gray-500'}`}>
                   {hecho ? <Check className="h-4 w-4" /> : <span>{num}.</span>} {n}
                 </li>
               )

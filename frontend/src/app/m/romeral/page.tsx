@@ -399,7 +399,7 @@ export default function RomeralTerrenoPage() {
               <p className="text-sm font-bold text-orange-700">Completa turno, camión y quién carga</p>
             )}
           </div>
-          <ChevronDown className={`h-4 w-4 text-gray-400 transition ${cabeceraAbierta ? 'rotate-180' : ''}`} />
+          <ChevronDown className={`h-4 w-4 text-gray-500 transition ${cabeceraAbierta ? 'rotate-180' : ''}`} />
         </button>
 
         {cabeceraAbierta && (
@@ -470,7 +470,7 @@ export default function RomeralTerrenoPage() {
                     toast.success(`${n} equipos listos para trabajar sin señal`)
                   } catch { toast.error('Sin señal para actualizar el catálogo') }
                 }}
-                className="rounded-lg border p-2 text-gray-400" title="Actualizar catálogo">
+                className="rounded-lg border p-2 text-gray-500" title="Actualizar catálogo">
           <Download className="h-4 w-4" />
         </button>
       </div>
@@ -617,7 +617,7 @@ export default function RomeralTerrenoPage() {
                       {equipo.ceco_empresa ? ` · ${equipo.ceco_empresa}` : ''}
                     </p>
                   </div>
-                  <button onClick={() => { setEquipo(null); setBuscar('') }} className="text-gray-400">
+                  <button onClick={() => { setEquipo(null); setBuscar('') }} className="text-gray-500">
                     <X className="h-4 w-4" />
                   </button>
                 </div>

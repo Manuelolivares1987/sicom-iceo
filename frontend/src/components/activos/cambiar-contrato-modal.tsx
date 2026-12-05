@@ -7,6 +7,7 @@ import { Input } from '@/components/ui/input'
 import { Modal } from '@/components/ui/modal'
 import { cambiarContratoActivo } from '@/lib/services/contrato-activo'
 import { cargarContratosActivos, type ContratoOption } from '@/lib/services/geocercas'
+import { useConfirm } from '@/contexts/confirm-context'
 
 interface Props {
   abierto:              boolean
@@ -25,6 +26,7 @@ export function CambiarContratoModal({
   contratoActualId, contratoActualCodigo, clienteActual,
   estadoComercial, onCambioOk,
 }: Props) {
+  const confirmar = useConfirm()
   const [contratos, setContratos] = useState<ContratoOption[]>([])
   const [nuevoContratoId, setNuevoContratoId] = useState<string>('')
   const [razon, setRazon] = useState('')
@@ -52,11 +54,12 @@ export function CambiarContratoModal({
       setError('No hay cambio: el contrato sigue siendo el mismo.')
       return
     }
-    if (estaArrendado && !confirm(
-      `El activo ${activoCodigo} está ARRENDADO al cliente "${clienteActual}". ` +
-      `Cambiar el contrato sin pasar por en_recepcion puede dejar inconsistencias.\n\n` +
-      `¿Realmente quieres cambiar el contrato ahora?`
-    )) {
+    if (estaArrendado && !(await confirmar({
+      titulo: '¿Cambiar el contrato ahora?',
+      mensaje: `El activo ${activoCodigo} está ARRENDADO al cliente «${clienteActual}». ` +
+        'Cambiar el contrato sin pasar por en_recepcion puede dejar inconsistencias.',
+      confirmar: 'Cambiar contrato', peligro: true,
+    }))) {
       return
     }
     setSaving(true); setError(null)

@@ -101,7 +101,7 @@ export function HoyEnElTaller() {
               <RefreshCw className={cn('h-4 w-4', isFetching && 'animate-spin')} /> Actualizar
             </button>
             <Link href="/dashboard/mantenimiento/plan-semanal-taller"
-              className="flex min-h-[44px] items-center gap-1.5 rounded-xl bg-pillado-green-500 px-4 text-sm font-semibold text-white hover:bg-pillado-green-600">
+              className="flex min-h-[44px] items-center gap-1.5 rounded-xl bg-pillado-green-solid px-4 text-sm font-semibold text-white hover:bg-pillado-green-solid-hover">
               <CalendarClock className="h-4 w-4" /> Planificar la semana
             </Link>
           </div>

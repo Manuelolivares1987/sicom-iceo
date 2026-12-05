@@ -184,7 +184,7 @@ export default function PanelBodegaFrankePage() {
                 <tr key={i}>
                   <td className="whitespace-nowrap px-3 py-2 text-gray-600">{fechaHora(m.fecha)}</td>
                   <td className="px-3 py-2"><span className={cn('rounded px-1.5 py-0.5 text-xs font-medium', m.tipo === 'salida' ? 'bg-red-50 text-red-800' : m.tipo === 'entrada' ? 'bg-emerald-50 text-emerald-800' : 'bg-blue-50 text-blue-800')}>{m.tipo.replace('_', ' ')}</span></td>
-                  <td className="px-3 py-2">{m.producto}<span className="block text-xs text-gray-400">{m.codigo}</span></td>
+                  <td className="px-3 py-2">{m.producto}<span className="block text-xs text-gray-500">{m.codigo}</span></td>
                   <td className="px-3 py-2 text-right tabular-nums">{fmt(m.cantidad)} {m.unidad}</td>
                   <td className="px-3 py-2">{m.equipo ?? (m.tipo === 'salida' ? 'Operación Franke' : '—')}</td>
                   <td className="px-3 py-2 text-gray-600">{m.motivo}</td>
@@ -227,7 +227,7 @@ export default function PanelBodegaFrankePage() {
                         <td className="whitespace-nowrap px-3 py-2 text-gray-600">{d.fecha.split('-').reverse().join('-')} {d.hora?.slice(0, 5) ?? ''}</td>
                         <td className="px-3 py-2">{d.turno ?? '—'}</td>
                         <td className="px-3 py-2">{d.camion ?? '—'}</td>
-                        <td className="px-3 py-2">{d.equipo ?? '—'}{d.tipo && d.tipo !== 'despacho' ? <span className="ml-1 text-xs text-gray-400">({d.tipo})</span> : null}</td>
+                        <td className="px-3 py-2">{d.equipo ?? '—'}{d.tipo && d.tipo !== 'despacho' ? <span className="ml-1 text-xs text-gray-500">({d.tipo})</span> : null}</td>
                         <td className="px-3 py-2 text-right tabular-nums">{fmt(d.litros, 1)}</td>
                         <td className="px-3 py-2">{d.folio ?? '—'}</td>
                         <td className="px-3 py-2 text-gray-600">{d.operador ?? '—'}</td>
@@ -261,7 +261,7 @@ function FilaProducto({ f, bodegaId, editable }: { f: FilaStock; bodegaId: strin
   }
   return (
     <tr>
-      <td className="px-3 py-2">{f.nombre}<span className="block text-xs text-gray-400">{f.codigo} · {f.categoria?.replaceAll('_', ' ')}</span></td>
+      <td className="px-3 py-2">{f.nombre}<span className="block text-xs text-gray-500">{f.codigo} · {f.categoria?.replaceAll('_', ' ')}</span></td>
       <td className="px-3 py-2"><span className={cn('inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-xs font-medium', E.cls)}><E.icono className="h-3 w-3" />{E.txt}</span></td>
       <td className="px-3 py-2 text-right font-semibold tabular-nums">{fmt(f.stock)} <span className="text-xs font-normal text-gray-500">{f.unidad}</span></td>
       <td className="px-3 py-2 text-right">

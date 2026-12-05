@@ -514,7 +514,7 @@ export default function MobileCalamaPage() {
                   </span>
                   <span className={`text-[9px] mt-0.5 font-mono leading-none ${
                     esSeleccionado ? 'text-white'
-                    : tieneOTs ? 'text-gray-700' : 'text-gray-400'
+                    : tieneOTs ? 'text-gray-700' : 'text-gray-500'
                   }`}>
                     {tieneOTs ? conteo : '—'}
                   </span>
@@ -581,7 +581,7 @@ export default function MobileCalamaPage() {
                 <button
                   type="button"
                   onClick={() => setCompletadasOpen((v) => !v)}
-                  className={`w-full flex items-center gap-2 rounded-lg border px-3 py-2 mb-2 active:scale-[0.99] transition-transform ${headerColor}`}
+                  className={`w-full flex items-center gap-2 rounded-lg border px-3 py-2 mb-2 active:scale-[0.99] motion-reduce:transform-none transition-transform ${headerColor}`}
                 >
                   {Header}
                 </button>
@@ -716,7 +716,7 @@ function OTCardMobile({
   return (
     <Link
       href={`/m/calama/ot/${ot.id}`}
-      className={`block rounded-xl border p-3 shadow-sm active:scale-[0.99] transition-transform ${estilo}`}
+      className={`block rounded-xl border p-3 shadow-sm active:scale-[0.99] motion-reduce:transform-none transition-transform ${estilo}`}
     >
       <div className="flex items-start justify-between gap-2 mb-1">
         <div className="flex items-center gap-2">

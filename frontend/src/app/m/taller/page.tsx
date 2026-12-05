@@ -511,7 +511,7 @@ export default function MecanicoHomePage() {
                 {masAdelante > 0 ? `${masAdelante} para más adelante · ` : ''}semana, filtros, otros mecánicos
               </span>
             </span>
-            <ChevronDown className={`ml-auto h-5 w-5 shrink-0 text-gray-400 transition-transform ${verTodo ? '' : '-rotate-90'}`} />
+            <ChevronDown className={`ml-auto h-5 w-5 shrink-0 text-gray-500 transition-transform ${verTodo ? '' : '-rotate-90'}`} />
           </button>
           {puedeDescargar && (
             <button type="button"
@@ -556,7 +556,7 @@ export default function MecanicoHomePage() {
           {ESTADOS.map((e) => (
             <button key={e.key} onClick={() => setEstadoFiltro(e.key)} className={chip(estadoFiltro === e.key)}>
               {e.label}{' '}
-              <span className={estadoFiltro === e.key ? 'text-white' : 'text-gray-400'}>
+              <span className={estadoFiltro === e.key ? 'text-white' : 'text-gray-500'}>
                 {conteoPorEstado[e.key]}
               </span>
             </button>
@@ -570,7 +570,7 @@ export default function MecanicoHomePage() {
             <User className="h-4 w-4 text-gray-400" />
             {esOperador ? 'Soy:' : 'Mecánico:'}
             <span className="font-medium text-gray-900">{mecanico || 'todos'}</span>
-            <ChevronDown className={`h-3.5 w-3.5 text-gray-400 transition-transform ${pickerAbierto ? '' : '-rotate-90'}`} />
+            <ChevronDown className={`h-3.5 w-3.5 text-gray-500 transition-transform ${pickerAbierto ? '' : '-rotate-90'}`} />
           </button>
 
           {/* Sólo tiene sentido preguntar «todas o las suyas» cuando ya hay un
@@ -580,7 +580,7 @@ export default function MecanicoHomePage() {
               <button onClick={() => setSoloMias(false)} className={chip(!soloMias)}>Todas</button>
               <button onClick={() => setSoloMias(true)} className={chip(soloMias)}>
                 {esOperador ? 'Solo lo mío' : `Solo ${mecanico.split(' ')[0]}`}{' '}
-                <span className={soloMias ? 'text-white' : 'text-gray-400'}>{conMiNombre}</span>
+                <span className={soloMias ? 'text-white' : 'text-gray-500'}>{conMiNombre}</span>
               </button>
             </div>
           )}
@@ -596,7 +596,7 @@ export default function MecanicoHomePage() {
                           mecanico === m ? 'border-pillado-green-700 bg-pillado-green-600 font-medium text-white'
                           : n === 0 ? 'border-gray-200 bg-gray-50 text-gray-500'
                                     : 'border-gray-300 bg-white text-gray-700 active:bg-gray-100'}`}>
-                  {m} <span className={mecanico === m ? 'text-white' : 'text-gray-400'}>{n}</span>
+                  {m} <span className={mecanico === m ? 'text-white' : 'text-gray-500'}>{n}</span>
                 </button>
               )
             })}
@@ -653,7 +653,7 @@ export default function MecanicoHomePage() {
                   {Number(fechaISO.slice(8, 10))}
                 </span>
                 <span className={`mt-0.5 font-mono text-sm leading-none ${
-                  esSeleccionado ? 'text-white' : tieneOTs ? 'text-gray-700' : 'text-gray-400'}`}>
+                  esSeleccionado ? 'text-white' : tieneOTs ? 'text-gray-700' : 'text-gray-500'}`}>
                   {tieneOTs ? conteo : '—'}
                 </span>
               </button>

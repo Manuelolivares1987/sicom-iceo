@@ -48,6 +48,7 @@ import {
 } from '@/hooks/use-mantenimiento'
 import { useOrdenesTrabajo } from '@/hooks/use-ordenes-trabajo'
 import { CrearOTModal } from '@/components/ot/crear-ot-modal'
+import { accionTeclado, FOCO_VISIBLE } from '@/lib/a11y'
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -965,7 +966,8 @@ function PlanSemanalTab() {
                             <div
                               key={ot.id}
                               onClick={() => router.push(`/dashboard/ordenes-trabajo/${ot.id}`)}
-                              className="flex items-center gap-3 rounded-lg border border-gray-200 bg-white p-3 cursor-pointer hover:bg-gray-50 transition-colors"
+                              {...accionTeclado(() => router.push(`/dashboard/ordenes-trabajo/${ot.id}`), 'link')}
+                              className={`flex items-center gap-3 rounded-lg border border-gray-200 bg-white p-3 cursor-pointer hover:bg-gray-50 transition-colors ${FOCO_VISIBLE}`}
                             >
                               <div className="flex-1 min-w-0 flex flex-wrap items-center gap-2">
                                 <span className="font-mono text-xs text-gray-500">

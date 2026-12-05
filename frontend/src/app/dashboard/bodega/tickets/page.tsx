@@ -48,6 +48,8 @@ import { PortalesValeCard } from '@/components/bodega/portales-vale-card'
 import { InsumosAprobadosCard } from '@/components/bodega/insumos-aprobados-card'
 import { useMaterialesPendientesDespacho, useDespacharMaterialOT } from '@/hooks/use-ot-materiales'
 import { cn } from '@/lib/utils'
+import { useConfirm } from '@/contexts/confirm-context'
+import { EmptyState } from '@/components/ui/empty-state'
 
 type Tab = 'despachar' | 'solicitudes' | 'historial' | 'emitir'
 
@@ -273,7 +275,7 @@ function EmitirTab() {
       {isLoading ? (
         <div className="flex justify-center py-8"><Spinner /></div>
       ) : (emitibles ?? []).length === 0 ? (
-        <p className="py-8 text-center text-sm text-gray-400">No hay OTs con materiales de NC pendientes de ticket.</p>
+        <p className="py-8 text-center text-sm text-gray-500">No hay OTs con materiales de NC pendientes de ticket.</p>
       ) : (
         (emitibles ?? []).map((o) => (
           <Card key={o.ot_id}>
@@ -348,7 +350,7 @@ function ResumenItemsVale({ ticketId }: { ticketId: string }) {
           <b className="shrink-0 tabular-nums">{i.pendiente > 0 ? i.pendiente : i.cantidad_solicitada}</b>
           <span className="shrink-0 text-xs text-gray-500">{i.unidad ?? 'un'}</span>
           <span className="min-w-0 flex-1 truncate">{i.producto_nombre ?? i.descripcion ?? '—'}</span>
-          {i.producto_codigo && <span className="shrink-0 font-mono text-[10px] text-gray-400">{i.producto_codigo}</span>}
+          {i.producto_codigo && <span className="shrink-0 font-mono text-[10px] text-gray-500">{i.producto_codigo}</span>}
           {i.pendiente <= 0 && <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-green-600" />}
         </li>
       ))}
@@ -544,7 +546,7 @@ function DespacharTab() {
         cargandoLista ? (
           <div className="flex justify-center py-8"><Spinner /></div>
         ) : pendientes.length === 0 ? (
-          <p className="py-8 text-center text-sm text-gray-400">No hay vales pendientes de despacho. 🎉</p>
+          <p className="py-8 text-center text-sm text-gray-500">No hay vales pendientes de despacho. 🎉</p>
         ) : (
           <div className="space-y-2">
             <p className="text-xs text-gray-500">{pendientes.length} vale{pendientes.length !== 1 ? 's' : ''} por despachar — toca uno para gestionarlo:</p>
@@ -606,7 +608,7 @@ function DespacharTab() {
                 <span className="font-mono text-sm font-bold">{ticket.folio}</span>
                 <span className={`rounded-full px-2 py-0.5 text-[10px] font-medium ${estadoBadge(ticket.estado)}`}>{ticket.estado}</span>
                 <button type="button" onClick={() => window.open(`/vale/${ticket.id}`, '_blank')}
-                        title="Ver / imprimir el vale" className="text-gray-400 hover:text-gray-600">
+                        title="Ver / imprimir el vale" className="text-gray-500 hover:text-gray-600">
                   <Printer className="h-4 w-4" />
                 </button>
                 <span className="ml-auto text-xs text-gray-500">{aQuienSeCarga(ticket).titulo}</span>
@@ -652,7 +654,7 @@ function DespacharTab() {
                               : <span className="text-amber-600"> · sin producto en catálogo</span>}
                           </div>
                           {(i.solicitado_nombre || i.nc_descripcion) && (
-                            <div className="text-[10px] text-gray-400">
+                            <div className="text-[10px] text-gray-500">
                               {i.solicitado_nombre}{i.nc_descripcion ? ` · NC: ${i.nc_descripcion}` : ''}
                             </div>
                           )}
@@ -779,7 +781,7 @@ function DespacharTab() {
               el código y los datos del camión — todo lo necesario para cotizar. La respuesta
               de compras te llega directo a ti.
             </p>
-            <p className="text-[11px] text-gray-400">
+            <p className="text-[11px] text-gray-500">
               Nada sale automático: el correo parte solo si tú lo autorizas aquí.
             </p>
           </div>
@@ -994,6 +996,7 @@ function MaterialesOTSection({ items }: { items: any[] }) {
 
 // ── Historial ─────────────────────────────────────────────────────────────────
 function HistorialTab() {
+  const confirmar = useConfirm()
   const { data: tickets, isLoading } = useTickets()
   const anular = useAnularTicket()
   return (
@@ -1001,7 +1004,7 @@ function HistorialTab() {
       {isLoading ? (
         <div className="flex justify-center py-8"><Spinner /></div>
       ) : (tickets ?? []).length === 0 ? (
-        <p className="py-8 text-center text-sm text-gray-400">Sin tickets.</p>
+        <EmptyState icon={Ticket} title="Sin tickets" description="Los vales emitidos aparecen aquí." />
       ) : (
         (tickets ?? []).map((t) => (
           <Card key={t.id}>
@@ -1022,7 +1025,7 @@ function HistorialTab() {
               </Button>
               {(t.estado === 'emitido' || t.estado === 'parcial') && (
                 <Button variant="ghost" size="sm"
-                        onClick={() => { if (confirm(`¿Anular ticket ${t.folio}?`)) anular.mutate({ ticketId: t.id }) }}>
+                        onClick={async () => { if (await confirmar({ titulo: `¿Anular el ticket ${t.folio}?`, confirmar: 'Anular', peligro: true })) anular.mutate({ ticketId: t.id }) }}>
                   Anular
                 </Button>
               )}

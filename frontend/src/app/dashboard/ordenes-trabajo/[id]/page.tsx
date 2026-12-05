@@ -95,6 +95,8 @@ import { OTActionBar } from '@/components/ot/ot-action-bar'
 import { InformeTecnicoSeccion } from '@/components/informe-intervencion/informe-tecnico-seccion'
 import { isImmutableState, isAwaitingClosure } from '@/domain/ot/transitions'
 import { convertirNotaEnNc } from '@/lib/services/ot-notas'
+import { useConfirm } from '@/contexts/confirm-context'
+import { accionTeclado, FOCO_VISIBLE } from '@/lib/a11y'
 
 // ---------------------------------------------------------------------------
 // Tabs
@@ -621,7 +623,7 @@ function ChecklistTab({
   // edición: ver todo (incl. excluidos); ejecución: ocultar excluidos
   const visibles = mode === 'edit' ? all : all.filter((i) => !i.excluido)
   if (all.length === 0) {
-    return <p className="py-8 text-center text-gray-400">Esta OT no tiene checklist</p>
+    return <p className="py-8 text-center text-gray-500">Esta OT no tiene checklist</p>
   }
 
   const gruposBase: { bloque: string; items: ChecklistV3Item[] }[] = []
@@ -773,14 +775,16 @@ function ChecklistTab({
         return (
           <div key={g.bloque} className={bloqueExcluido && mode === 'edit' ? 'opacity-60' : ''}>
             <div
-              className={`flex items-center justify-between gap-2 bg-gray-100 px-3 py-2 ${abierto ? 'rounded-t-lg' : 'rounded-lg'} ${mode === 'edit' ? 'cursor-pointer hover:bg-gray-200' : ''}`}
+              className={`flex items-center justify-between gap-2 bg-gray-100 px-3 py-2 ${abierto ? 'rounded-t-lg' : 'rounded-lg'} ${mode === 'edit' ? `cursor-pointer hover:bg-gray-200 ${FOCO_VISIBLE}` : ''}`}
               onClick={() => mode === 'edit' && setBloquesAbiertos((p) => ({ ...p, [g.bloque]: !abierto }))}
+              {...accionTeclado(mode === 'edit' && (() => setBloquesAbiertos((p) => ({ ...p, [g.bloque]: !abierto }))))}
+              aria-expanded={mode === 'edit' ? abierto : undefined}
             >
               <div className="flex min-w-0 items-center gap-1.5">
                 {mode === 'edit' && (
                   abierto ? <ChevronUp className="h-4 w-4 shrink-0 text-gray-500" /> : <ChevronDown className="h-4 w-4 shrink-0 text-gray-500" />
                 )}
-                <h4 className={`truncate text-sm font-semibold ${bloqueExcluido ? 'text-gray-400 line-through' : 'text-gray-700'}`}>
+                <h4 className={`truncate text-sm font-semibold ${bloqueExcluido ? 'text-gray-500 line-through' : 'text-gray-700'}`}>
                   {bloqueLabel(g.bloque)}
                 </h4>
               </div>
@@ -809,8 +813,8 @@ function ChecklistTab({
                 <Card key={item.instance_item_id} className={item.excluido ? 'opacity-60' : ''}>
                   <CardContent className="p-3">
                     <div className="flex items-center gap-2">
-                      {item.codigo && <span className="text-[10px] font-mono text-gray-400 shrink-0">{item.codigo}</span>}
-                      <span className={`flex-1 text-sm ${item.excluido ? 'line-through text-gray-400' : 'text-gray-800'}`}>
+                      {item.codigo && <span className="text-[10px] font-mono text-gray-500 shrink-0">{item.codigo}</span>}
+                      <span className={`flex-1 text-sm ${item.excluido ? 'line-through text-gray-500' : 'text-gray-800'}`}>
                         {item.descripcion}
                         {item.requiere_foto && <Camera className="inline h-3 w-3 ml-1 text-blue-500" />}
                         {item.critico && <span className="ml-1 text-[9px] px-1 rounded bg-red-100 text-red-700">crítica</span>}
@@ -849,7 +853,7 @@ function ChecklistTab({
                     <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                       <div className="flex-1">
                         <div className="flex items-center gap-1.5">
-                          {item.codigo && <span className="text-[10px] font-mono text-gray-400">{item.codigo}</span>}
+                          {item.codigo && <span className="text-[10px] font-mono text-gray-500">{item.codigo}</span>}
                           <p className="text-sm font-medium text-gray-900">{idx + 1}. {item.descripcion}</p>
                           {item.requiere_foto && (
                             <span title="Requiere foto"><Camera className="h-3.5 w-3.5 text-blue-500 shrink-0" /></span>
@@ -857,7 +861,7 @@ function ChecklistTab({
                           {item.critico && <span className="text-[9px] px-1 rounded bg-red-100 text-red-700 font-medium">crítica</span>}
                           {item.es_custom && <span className="text-[9px] px-1 rounded bg-purple-100 text-purple-700">añadida</span>}
                           {item.arrastre && <span className="text-[9px] px-1 rounded bg-orange-100 text-orange-700 font-medium">no conformidad</span>}
-                          {item.tiempo_min != null && <span className="text-[10px] text-gray-400">· {item.tiempo_min} min</span>}
+                          {item.tiempo_min != null && <span className="text-[10px] text-gray-500">· {item.tiempo_min} min</span>}
                         </div>
                         {item.arrastre && (
                           <p className="mt-1 flex items-start gap-1 text-xs text-orange-700">
@@ -1092,7 +1096,7 @@ function EvidenciasTab({ otId, disabled }: { otId: string; disabled?: boolean })
                         })}
                       </div>
                     )}
-                    <p className="mt-1 text-[11px] text-gray-400">
+                    <p className="mt-1 text-[11px] text-gray-500">
                       {meta.autor ? `${meta.autor} · ` : ''}{new Date(n.created_at).toLocaleString('es-CL')}
                     </p>
                     <NotaANoConformidad notaId={n.id} ncId={meta.nc_id ?? null} otId={otId} />
@@ -1201,7 +1205,7 @@ function EvidenciasTab({ otId, disabled }: { otId: string; disabled?: boolean })
               {cat.charAt(0).toUpperCase() + cat.slice(1)} ({fotos.length})
             </h4>
             {fotos.length === 0 ? (
-              <p className="text-sm text-gray-400">Sin evidencias</p>
+              <p className="text-sm text-gray-500">Sin evidencias</p>
             ) : (
               <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
                 {fotos.map((f: any) => (
@@ -1236,7 +1240,7 @@ function EvidenciasTab({ otId, disabled }: { otId: string; disabled?: boolean })
       })}
 
       {evidenciasList.length === 0 && (
-        <p className="py-4 text-center text-gray-400">No hay evidencias registradas</p>
+        <p className="py-4 text-center text-gray-500">No hay evidencias registradas</p>
       )}
     </div>
   )
@@ -1371,7 +1375,7 @@ function MaterialesMovimientos({ otId, faenaId, activoId, disabled, userId }: { 
                           Stock: {selectedProducto.cantidad} {selectedProducto.producto?.unidad_medida} | Costo: {formatCLP(selectedProducto.costo_promedio ?? selectedProducto.producto?.costo_unitario_actual ?? 0)}
                         </p>
                       </div>
-                      <button onClick={() => { setSelectedProducto(null); setSearchTerm('') }} className="text-gray-400 hover:text-gray-600">
+                      <button onClick={() => { setSelectedProducto(null); setSearchTerm('') }} className="text-gray-500 hover:text-gray-600">
                         <X className="h-4 w-4" />
                       </button>
                     </div>
@@ -1405,7 +1409,7 @@ function MaterialesMovimientos({ otId, faenaId, activoId, disabled, userId }: { 
                         </div>
                       )}
                       {searchTerm && sugerencias.length === 0 && (
-                        <p className="text-xs text-gray-400">Sin resultados</p>
+                        <p className="text-xs text-gray-500">Sin resultados</p>
                       )}
                     </div>
                   )}
@@ -1527,7 +1531,7 @@ function MaterialesMovimientos({ otId, faenaId, activoId, disabled, userId }: { 
       {items.length === 0 && !showForm && (
         <div className="py-8 text-center">
           <Package className="mx-auto h-10 w-10 text-gray-300 mb-2" />
-          <p className="text-gray-400">No se han registrado materiales en esta OT</p>
+          <p className="text-gray-500">No se han registrado materiales en esta OT</p>
         </div>
       )}
     </div>
@@ -1668,7 +1672,7 @@ function HistorialTab({ otId }: { otId: string }) {
   const items = (historial ?? []) as any[]
 
   if (items.length === 0) {
-    return <p className="py-8 text-center text-gray-400">No hay historial registrado</p>
+    return <p className="py-8 text-center text-gray-500">No hay historial registrado</p>
   }
 
   return (
@@ -1687,12 +1691,12 @@ function HistorialTab({ otId }: { otId: string }) {
               <Badge className={getEstadoOTColor(h.estado_nuevo || h.estado || '')}>
                 {getEstadoOTLabel(h.estado_nuevo || h.estado || '')}
               </Badge>
-              <span className="text-xs text-gray-400">
+              <span className="text-xs text-gray-500">
                 {h.created_at ? formatDateTime(h.created_at) : ''}
               </span>
             </div>
             <p className="mt-1 text-sm text-gray-700">{h.detalle || h.observacion || ''}</p>
-            <p className="text-xs text-gray-400">{h.usuario_nombre || h.usuario_id || ''}</p>
+            <p className="text-xs text-gray-500">{h.usuario_nombre || h.usuario_id || ''}</p>
           </div>
         </div>
       ))}
@@ -1862,7 +1866,7 @@ function EditarOTCard({ otData, otId }: { otData: any; otId: string }) {
           {jornadas.length > 0 && (
             <div className="sm:col-span-2">
               <label className="mb-1 block text-xs font-medium text-gray-500">
-                Mecánicos (todas las jornadas del plan) <span className="font-normal text-gray-400">— máximo {MAX_MECANICOS}</span>
+                Mecánicos (todas las jornadas del plan) <span className="font-normal text-gray-500">— máximo {MAX_MECANICOS}</span>
               </label>
               <div className="flex flex-wrap gap-1">
                 {tecnicos.map((t) => {
@@ -1873,7 +1877,7 @@ function EditarOTCard({ otData, otId }: { otData: any; otId: string }) {
                               on ? 'border-pillado-green-600 bg-pillado-green-600 text-white'
                                  : 'border-gray-200 bg-white text-gray-600'}`}>
                       {t.nombre}
-                      {t.especialidad && <span className={`ml-1 text-[9px] ${on ? 'text-green-100' : 'text-gray-400'}`}>{t.especialidad}</span>}
+                      {t.especialidad && <span className={`ml-1 text-[9px] ${on ? 'text-green-100' : 'text-gray-500'}`}>{t.especialidad}</span>}
                     </button>
                   )
                 })}
@@ -1986,7 +1990,7 @@ function PlanSemanalBanner({ otId }: { otId: string }) {
       {editando ? (
         <div className="mt-2 rounded-lg border border-blue-200 bg-white p-2.5">
           <p className="text-xs font-semibold text-gray-700">
-            ¿Quiénes trabajan esta visita? <span className="font-normal text-gray-400">(máximo {MAX_MECANICOS})</span>
+            ¿Quiénes trabajan esta visita? <span className="font-normal text-gray-500">(máximo {MAX_MECANICOS})</span>
           </p>
           <div className="mt-1.5 flex flex-wrap gap-1">
             {tecnicos.map((t) => {
@@ -1996,7 +2000,7 @@ function PlanSemanalBanner({ otId }: { otId: string }) {
                         className={`rounded border px-2 py-1 text-[11px] ${
                           on ? 'border-blue-500 bg-blue-500 text-white' : 'border-gray-200 bg-white text-gray-600'}`}>
                   {t.nombre}
-                  {t.especialidad && <span className={`ml-1 text-[9px] ${on ? 'text-blue-100' : 'text-gray-400'}`}>{t.especialidad}</span>}
+                  {t.especialidad && <span className={`ml-1 text-[9px] ${on ? 'text-blue-100' : 'text-gray-500'}`}>{t.especialidad}</span>}
                 </button>
               )
             })}
@@ -2030,6 +2034,7 @@ function PlanSemanalBanner({ otId }: { otId: string }) {
 }
 
 export default function OrdenTrabajoDetailPage() {
+  const confirmar = useConfirm()
   const params = useParams()
   const id = params?.id as string | undefined
   const { user } = useAuth()
@@ -2105,7 +2110,7 @@ export default function OrdenTrabajoDetailPage() {
   if (error || !ot) {
     return (
       <div className="space-y-4 py-12 text-center">
-        <p className="text-gray-400">No se pudo cargar la orden de trabajo</p>
+        <p className="text-gray-500">No se pudo cargar la orden de trabajo</p>
         <Link href="/dashboard/ordenes-trabajo">
           <Button variant="secondary">
             <ArrowLeft className="h-4 w-4" />
@@ -2236,12 +2241,13 @@ export default function OrdenTrabajoDetailPage() {
               // Reabrir la preparación SACA la OT de los teléfonos (la vista
               // del mecánico exige liberación). Si ya está andando, avisar:
               // así desapareció la OT-202609-00011 a media ejecución.
-              onReabrir={() => {
+              onReabrir={async () => {
                 if (['en_ejecucion', 'pausada'].includes(otData.estado)
-                    && !window.confirm(
-                      'Esta OT está EN EJECUCIÓN. Al reabrir la preparación desaparece ' +
-                      'de la app de los mecánicos hasta que se vuelva a liberar.\n\n' +
-                      '¿Reabrir de todas formas?')) return
+                    && !(await confirmar({
+                      titulo: 'Esta OT está EN EJECUCIÓN. ¿Reabrir la preparación?',
+                      mensaje: 'Al reabrir la preparación desaparece de la app de los mecánicos hasta que se vuelva a liberar.',
+                      confirmar: 'Reabrir de todas formas', peligro: true,
+                    }))) return
                 reabrirMut.mutate()
               }}
               liberando={liberarMut.isPending}
@@ -3063,7 +3069,7 @@ function PersonasDeOS({ osId }: { osId: string }) {
     queryFn: () => getPersonasDeOS(osId),
     staleTime: 15_000,
   })
-  if (isLoading) return <p className="mt-1 text-[11px] text-gray-400">Cargando…</p>
+  if (isLoading) return <p className="mt-1 text-[11px] text-gray-500">Cargando…</p>
   if (personas.length === 0) return null
   return (
     <div className="mt-1.5 space-y-1">

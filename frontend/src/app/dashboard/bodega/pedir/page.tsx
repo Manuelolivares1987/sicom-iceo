@@ -104,7 +104,7 @@ export default function PedirABodegaPage() {
       {camino === 'vale' ? <ValeDeOficina /> : <SolicitudDeCompra />}
 
       {perfil?.nombre_completo && (
-        <p className="text-center text-[11px] text-gray-400">
+        <p className="text-center text-[11px] text-gray-500">
           Pidiendo como {perfil.nombre_completo}{perfil.cargo ? ` · ${perfil.cargo}` : ''}
         </p>
       )}
@@ -280,7 +280,7 @@ function ValeDeOficina() {
       <div>
         <h2 className="mb-2 text-sm font-bold uppercase tracking-wide text-gray-500">Mis vales</h2>
         {vales.length === 0 ? (
-          <p className="rounded-lg border border-dashed border-gray-300 p-6 text-center text-sm text-gray-400">
+          <p className="rounded-lg border border-dashed border-gray-300 p-6 text-center text-sm text-gray-500">
             Todavía no ha emitido ningún vale.
           </p>
         ) : (
@@ -467,7 +467,7 @@ function SolicitudDeCompra() {
       <div>
         <h2 className="mb-2 text-sm font-bold uppercase tracking-wide text-gray-500">Mis pedidos</h2>
         {mias.length === 0 ? (
-          <p className="rounded-lg border border-dashed border-gray-300 p-6 text-center text-sm text-gray-400">
+          <p className="rounded-lg border border-dashed border-gray-300 p-6 text-center text-sm text-gray-500">
             Todavía no ha pedido nada.
           </p>
         ) : (

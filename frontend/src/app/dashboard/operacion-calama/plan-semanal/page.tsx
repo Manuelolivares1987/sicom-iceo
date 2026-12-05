@@ -39,6 +39,7 @@ import { lunesDe, jornadaActiva } from '@/lib/services/calama-plan-semanal'
 const cargarPlanSemanalExcel = () => import('@/lib/export/plan-semanal-excel')
 import { zonaCodeFromFolio, excelCodigoFromFolio, type CalamaOTConRelaciones } from '@/lib/services/calama'
 import { EstadoBadge } from '@/components/calama/gantt-table'
+import { useConfirm } from '@/contexts/confirm-context'
 
 const BACKLOG_ID = 'backlog'
 type Tab = 'planificacion' | 'general' | 'por_area'
@@ -46,6 +47,7 @@ type Tab = 'planificacion' | 'general' | 'por_area'
 export default function PlanSemanalPage() {
   useRequireAuth()
   const toast = useToast()
+  const confirmar = useConfirm()
   const { isAdminGlobal } = usePermissions()
   const esAdmin = isAdminGlobal()
 
@@ -203,7 +205,7 @@ export default function PlanSemanalPage() {
     } else setActiveOTId(null)
   }
 
-  const handleDragEnd = (e: DragEndEvent) => {
+  const handleDragEnd = async (e: DragEndEvent) => {
     setActiveOTId(null)
     if (!planSemanalId) return
     const parsed = parseDragId(String(e.active.id))
@@ -213,7 +215,7 @@ export default function PlanSemanalPage() {
     // Drop al BACKLOG: solo aplica si venia de una jornada existente.
     if (overId === BACKLOG_ID) {
       if (parsed.kind !== 'j') return
-      if (!confirm('¿Quieres quitar esta jornada del plan? La OT volverá a quedar disponible para reprogramar.')) return
+      if (!(await confirmar({ titulo: '¿Quitar esta jornada del plan?', mensaje: 'La OT volverá a quedar disponible para reprogramar.', confirmar: 'Quitar jornada', peligro: true }))) return
       quitarJornada.mutate({ planSemanalId, planOtId: parsed.id }, {
         onSuccess: () => toast.success('Jornada quitada del plan'),
         onError: (err) => {
@@ -256,9 +258,9 @@ export default function PlanSemanalPage() {
     }
   }
 
-  const handleConfirmar = () => {
+  const handleConfirmar = async () => {
     if (!planSemanalId) return
-    if (!confirm('¿Confirmar plan semanal? Las OTs quedaran disponibles para los responsables.')) return
+    if (!(await confirmar({ titulo: '¿Confirmar el plan semanal?', mensaje: 'Las OT quedarán disponibles para los responsables.', confirmar: 'Confirmar plan' }))) return
     confirmarPlan.mutate(planSemanalId, {
       onSuccess: () => toast.success('Plan semanal confirmado'),
       onError: (e) => {
@@ -467,7 +469,7 @@ export default function PlanSemanalPage() {
       return
     }
     if (avanceValor >= 100) {
-      if (!confirm('Esto marcara la OT como finalizada. ¿Confirmar?')) return
+      if (!(await confirmar({ titulo: '¿Marcar la OT como finalizada?', confirmar: 'Sí, finalizar' }))) return
     }
     try {
       await updateAvance.mutateAsync({
@@ -784,9 +786,9 @@ export default function PlanSemanalPage() {
                                   },
                                 )
                               }}
-                              onQuitar={() => {
+                              onQuitar={async () => {
                                 if (!planOt) return
-                                if (!confirm('¿Quieres quitar esta jornada del plan? La OT volverá a quedar disponible para reprogramar.')) return
+                                if (!(await confirmar({ titulo: '¿Quitar esta jornada del plan?', mensaje: 'La OT volverá a quedar disponible para reprogramar.', confirmar: 'Quitar jornada', peligro: true }))) return
                                 quitarJornada.mutate({ planSemanalId, planOtId: planOt.id }, {
                                   onSuccess: () => toast.success('Jornada quitada del plan'),
                                   onError: (e) => {

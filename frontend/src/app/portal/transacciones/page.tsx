@@ -171,7 +171,7 @@ export default function PortalTransaccionesPage() {
         <StatBox label="Litros período" valor={fmtLt(stats.litros)}
                  color="border-pillado-orange-300 bg-white text-pillado-orange-700" />
         <StatBox label="Total a pagar período" valor={fmtCLP(stats.total_a_pagar)}
-                 color="border-pillado-green-500 bg-pillado-green-500 text-white" />
+                 color="border-pillado-green-500 bg-pillado-green-solid text-white" />
       </div>
 
       {/* Filtros */}

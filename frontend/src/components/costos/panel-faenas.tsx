@@ -14,6 +14,7 @@ import { fmtClp, fmtMM, fmtNum, fmtPct, pct } from '@/lib/costos-operacion'
 import { ComoSeCalcula, fmtMes } from '@/components/costos/comunes'
 import type { PasoPareto } from '@/components/costos/pareto-modal'
 import { EquiposFaenaModal } from '@/components/costos/equipos-faena-modal'
+import { accionTeclado, FOCO_VISIBLE } from '@/lib/a11y'
 
 // ============================================================================
 // Costos por faena (MIG600-602)
@@ -112,7 +113,8 @@ export function PanelFaenas({ desde, hasta, onPareto }: {
                 const f = faenas.find((x) => x.faena === id)
                 return (
                   <div key={id} onClick={() => f && onPareto(paretoFaena(id))}
-                       className="cursor-pointer rounded-lg border p-3 hover:bg-gray-50"
+                       {...accionTeclado(() => f && onPareto(paretoFaena(id)))}
+                       className={`cursor-pointer rounded-lg border p-3 hover:bg-gray-50 ${FOCO_VISIBLE}`}
                        style={{ borderLeft: `4px solid ${colorDe(id)}` }}>
                     <div className="flex items-center justify-between text-sm font-semibold text-gray-800">
                       {id}
@@ -160,7 +162,8 @@ export function PanelFaenas({ desde, hasta, onPareto }: {
                           const otros = subs.filter((x) => x !== cal && !arr.includes(x))
                           const linea = (label: string, valor: number | null, onClick?: () => void, sangria = false) => (
                             <div key={label} className={`flex justify-between rounded px-1 hover:bg-white ${sangria ? 'pl-4 text-gray-600' : 'font-medium'}`}
-                                 onClick={(ev) => { ev.stopPropagation(); onClick?.() }}>
+                                 onClick={(ev) => { ev.stopPropagation(); onClick?.() }}
+                                 {...accionTeclado(onClick)}>
                               <span>{label}</span><span>{fmtMM(valor)}</span>
                             </div>
                           )

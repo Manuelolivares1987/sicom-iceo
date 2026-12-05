@@ -168,7 +168,7 @@ export default function PendientesPage() {
                 {m.rechazadas > 0 && (
                   <span className="rounded-full bg-red-100 px-2 py-0.5 text-xs font-bold text-red-700">{m.rechazadas} no aceptado(s)</span>
                 )}
-                <span className={m.n > 0 ? 'font-bold text-amber-700' : 'text-gray-400'}>{m.n > 0 ? `⏱ ${m.n}` : '✓'}</span>
+                <span className={m.n > 0 ? 'font-bold text-amber-700' : 'text-gray-500'}>{m.n > 0 ? `⏱ ${m.n}` : '✓'}</span>
               </span>
             </Link>
           ))}

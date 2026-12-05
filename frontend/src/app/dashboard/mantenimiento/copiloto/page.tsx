@@ -21,6 +21,7 @@ import { useRequireAuth } from '@/hooks/use-require-auth'
 import { supabase } from '@/lib/supabase'
 import { validarCaso } from '@/lib/services/copiloto'
 import { describirPausa } from '@/lib/copiloto/conversacion'
+import { useToast } from '@/contexts/toast-context'
 
 // Tarifa por modelo (US$ por millón de tokens entrada/salida). Los tokens de
 // entrada ya vienen ponderados por caché desde la ruta.
@@ -102,6 +103,7 @@ const equipoLabel = (a: { codigo: string | null; patente: string | null } | null
   a?.patente ?? a?.codigo ?? '—'
 
 export default function CopilotoPanelPage() {
+  const toast = useToast()
   const { loading: authLoading } = useRequireAuth()
   const qc = useQueryClient()
   const { data, isLoading, error } = useQuery({ queryKey: ['copiloto-panel'], queryFn: getDatos })
@@ -109,7 +111,7 @@ export default function CopilotoPanelPage() {
   async function validar(d: Dx) {
     setValidando(d.id)
     try { await validarCaso(d.id, !d.validado_at); await qc.invalidateQueries({ queryKey: ['copiloto-panel'] }) }
-    catch (e) { alert(e instanceof Error ? e.message : 'No se pudo validar') }
+    catch (e) { toast.error(e instanceof Error ? e.message : 'No se pudo validar') }
     finally { setValidando(null) }
   }
 

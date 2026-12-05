@@ -23,6 +23,10 @@ const config: Config = {
             700: '#006529',
             800: '#004f21',
             900: '#003d1a',
+            // Semánticos (05-12-2026, WCAG 1.4.3): fondo sólido con letra blanca.
+            // #00953A + blanco = 3,92:1 (no cumple 4,5:1); #007d31 = 5,28:1.
+            solid: '#007d31',
+            'solid-hover': '#006529', // 7,26:1
           },
           orange: {
             // Manual de normas gráficas Pillado: naranjo #FF6A00
@@ -36,6 +40,9 @@ const config: Config = {
             700: '#b84b00',
             800: '#8f3a00',
             900: '#6b2c00',
+            // #FF6A00 + blanco = 2,87:1; #b84b00 = 5,19:1.
+            solid: '#b84b00',
+            'solid-hover': '#8f3a00', // 7,52:1
           },
           // Negro corporativo del manual
           ink: '#232121',

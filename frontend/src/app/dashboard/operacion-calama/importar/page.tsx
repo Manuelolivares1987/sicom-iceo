@@ -14,6 +14,7 @@ import { Input } from '@/components/ui/input'
 import { useRequireAuth } from '@/hooks/use-require-auth'
 import { supabase } from '@/lib/supabase'
 import { type CalamaImportPreview, type LineaNegocioCalama } from '@/lib/importers/calama-excel-importer'
+import { useConfirm } from '@/contexts/confirm-context'
 // [22-11-2026] Carga diferida: este módulo (PDF/Excel/Word) pesa cientos de kB y
 // solo se usa al apretar el botón; antes se bajaba al abrir la pantalla.
 const cargarCalamaExcelImporter = () => import('@/lib/importers/calama-excel-importer')
@@ -90,6 +91,7 @@ function dateRange(preview: CalamaImportPreview): { inicio: string; termino: str
 }
 
 export default function ImportarCalamaPage() {
+  const confirmar = useConfirm()
   useRequireAuth()
 
   const [parsing, setParsing] = useState(false)
@@ -238,10 +240,12 @@ export default function ImportarCalamaPage() {
 
   const handleForceSync = async () => {
     if (!planCodigo) return
-    if (!confirm(
-      'FORZAR sincronizacion: avance_pct = avance_excel_pct para TODAS las OTs del plan ' + planCodigo +
-      '. Esto SOBRESCRIBE el avance real con el del Excel. ¿Continuar?'
-    )) return
+    if (!(await confirmar({
+      titulo: '¿Forzar la sincronización?',
+      mensaje: 'avance_pct = avance_excel_pct para TODAS las OTs del plan ' + planCodigo +
+        '. Esto SOBRESCRIBE el avance real con el del Excel.',
+      confirmar: 'Forzar sincronización', peligro: true,
+    }))) return
     setForceSyncing(true); setForceSyncMsg(null)
     try {
       const { data, error } = await supabase.rpc('rpc_calama_forzar_sync_avance_excel', {

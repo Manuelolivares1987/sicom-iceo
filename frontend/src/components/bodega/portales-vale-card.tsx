@@ -188,7 +188,7 @@ export function PortalesValeCard() {
 
                 {suyos.length > 0 && (
                   <div className="mt-2 border-t border-gray-100 pt-2">
-                    <p className="flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wide text-gray-400">
+                    <p className="flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wide text-gray-500">
                       <Users className="h-3 w-3" /> Quién lo ha usado
                     </p>
                     <div className="mt-1 space-y-0.5">

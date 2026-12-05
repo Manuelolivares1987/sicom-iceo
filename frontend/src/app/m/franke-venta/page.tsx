@@ -242,7 +242,8 @@ function Box({ children }: { children: React.ReactNode }) {
 }
 function In({ label, value, onChange, type = 'text' }: { label: string; value: string; onChange: (v: string) => void; type?: string }) {
   return <label className="block text-sm"><span className="text-gray-600">{label}</span>
-    <input type={type} value={value} onChange={(e) => onChange(e.target.value)} className="mt-0.5 w-full rounded border px-2 py-1.5" /></label>
+    <input type={type} value={value} onChange={(e) => onChange(e.target.value)} className="mt-0.5 w-full rounded border px-2 py-1.5"
+      inputMode={type === 'number' ? 'decimal' : undefined} enterKeyHint={type === 'number' ? 'next' : undefined} /></label>
 }
 function Sel({ label, value, onChange, options }: { label: string; value: string; onChange: (v: string) => void; options: [string, string][] }) {
   return <label className="block text-sm"><span className="text-gray-600">{label}</span>

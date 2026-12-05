@@ -123,7 +123,7 @@ export default function ProveedoresPage() {
             <div className="relative min-w-[260px] flex-1">
               <Search className="pointer-events-none absolute left-3 top-3 h-4 w-4 text-gray-400" />
               <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Nombre, RUT o giro (ej: neumáticos, soldadura, Copiapó)" className="pl-9" />
-              {q && <button type="button" onClick={() => setQ('')} className="absolute right-3 top-3 text-gray-400" aria-label="Limpiar"><X className="h-4 w-4" /></button>}
+              {q && <button type="button" onClick={() => setQ('')} className="absolute right-3 top-3 text-gray-500" aria-label="Limpiar"><X className="h-4 w-4" /></button>}
             </div>
             <label className="flex items-center gap-1.5 text-xs text-gray-700">
               <input type="checkbox" checked={soloRevisar} onChange={(e) => setSoloRevisar(e.target.checked)} className="h-4 w-4" />
@@ -157,7 +157,7 @@ export default function ProveedoresPage() {
                         <div className="font-mono text-[11px] text-gray-500">{p.rut ?? p.codigo}{p.es_persona_natural ? ' · persona natural' : ''}</div>
                       </td>
                       <td className="px-3 py-2 text-xs text-gray-700">{rubroCorto(p.rubro)}</td>
-                      <td className="max-w-md px-3 py-2 text-xs text-gray-600">{p.giro ?? <span className="italic text-gray-400">sin información</span>}</td>
+                      <td className="max-w-md px-3 py-2 text-xs text-gray-600">{p.giro ?? <span className="italic text-gray-500">sin información</span>}</td>
                       <td className="px-3 py-2">
                         {c && <span className={cn('rounded-full px-2 py-0.5 text-[10px] font-semibold', c.c)}>{c.t}</span>}
                         {p.rubro_fuente === 'manual' && <span className="ml-1 rounded-full bg-sky-100 px-2 py-0.5 text-[10px] font-semibold text-sky-800">corregido</span>}

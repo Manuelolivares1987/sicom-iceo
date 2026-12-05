@@ -141,7 +141,7 @@ export default function PortalDashboardPage() {
                  bg="bg-white" border="border-pillado-orange-300" accent="text-pillado-orange-700" />
         <KpiCard icon={<DollarSign className="h-5 w-5" />} label="Total a pagar"
                  valor={fmtCLP(kpis.costo)}
-                 bg="bg-pillado-green-500 text-white" border="border-pillado-green-600" accent="text-pillado-orange-300" />
+                 bg="bg-pillado-green-solid text-white" border="border-pillado-green-600" accent="text-pillado-orange-300" />
         <KpiCard icon={<Truck className="h-5 w-5" />}      label="Patentes únicas"
                  valor={kpis.patentes_unicas.toString()}
                  bg="bg-white" border="border-gray-300" accent="text-gray-700" />
@@ -245,7 +245,7 @@ function TabBtn({ label, active, onClick }: { label: string; active: boolean; on
     <button onClick={onClick}
             className={`rounded-md border px-3 py-1.5 text-sm font-medium transition-colors ${
               active
-                ? 'border-pillado-green-500 bg-pillado-green-500 text-white shadow-md'
+                ? 'border-pillado-green-500 bg-pillado-green-solid text-white shadow-md'
                 : 'border-gray-200 bg-white text-gray-700 hover:bg-pillado-green-50 hover:text-pillado-green-700'
             }`}>
       {label}

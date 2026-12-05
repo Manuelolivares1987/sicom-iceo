@@ -96,7 +96,7 @@ export function PatenteExternaRapida({ externos, onCreada }: {
           {[...empresas, '__otra'].map((e) => (
             <button key={e} type="button" onClick={() => setEmpresa(e)}
               className={cn('min-h-[44px] rounded-xl border-2 px-3 text-sm font-semibold',
-                empresa === e ? 'border-pillado-green-500 bg-pillado-green-500 text-white' : 'border-gray-300 bg-white text-pillado-ink')}>
+                empresa === e ? 'border-pillado-green-500 bg-pillado-green-solid text-white' : 'border-gray-300 bg-white text-pillado-ink')}>
               {e === '__otra' ? 'Otra empresa' : e}
             </button>
           ))}
@@ -108,7 +108,7 @@ export function PatenteExternaRapida({ externos, onCreada }: {
       </div>
       {err && <p className="text-sm text-red-700">{err}</p>}
       <button type="button" onClick={guardar} disabled={busy}
-        className="flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl bg-pillado-green-500 text-base font-semibold text-white hover:bg-pillado-green-600 disabled:opacity-50">
+        className="flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl bg-pillado-green-solid text-base font-semibold text-white hover:bg-pillado-green-solid-hover disabled:opacity-50">
         {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />} Agregar y usar en esta carga
       </button>
     </div>

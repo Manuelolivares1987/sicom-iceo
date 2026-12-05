@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useCallback } from 'react'
 import Link from 'next/link'
-import { Search, Plus, ChevronDown, Eye } from 'lucide-react'
+import { Search, Plus, ChevronDown, Eye, ClipboardList } from 'lucide-react'
 import { CrearOTModal } from '@/components/ot/crear-ot-modal'
 import { OSAbiertasCard } from '@/components/ot/os-abiertas-card'
 import { Card, CardContent } from '@/components/ui/card'
@@ -23,6 +23,8 @@ import { useOrdenesTrabajo } from '@/hooks/use-ordenes-trabajo'
 import { getFaenas } from '@/lib/services/faenas'
 import { usePermissions } from '@/hooks/use-permissions'
 import { getContratoActivo } from '@/lib/services/contratos'
+import { useToast } from '@/contexts/toast-context'
+import { EmptyState } from '@/components/ui/empty-state'
 // Types used: TipoOT, EstadoOT, Prioridad — from filter values
 
 // ---------------------------------------------------------------------------
@@ -202,6 +204,7 @@ function Select({
 // Main page
 // ---------------------------------------------------------------------------
 export default function OrdenesTrabajoPage() {
+  const toast = useToast()
   const [tipoFilter, setTipoFilter] = useState('')
   const [estadoFilter, setEstadoFilter] = useState('')
   // [MIG385] Acotado a una faena: entra con la suya puesta y no la cambia.
@@ -432,8 +435,9 @@ export default function OrdenesTrabajoPage() {
                 ))}
                 {filtered.length === 0 && (
                   <TableRow>
-                    <TableCell colSpan={10} className="py-12 text-center text-gray-400">
-                      No hay ordenes de trabajo
+                    <TableCell colSpan={10} className="py-0">
+                      <EmptyState icon={ClipboardList} title="No hay órdenes de trabajo"
+                        description="Cambia los filtros o crea una OT nueva." />
                     </TableCell>
                   </TableRow>
                 )}
@@ -447,9 +451,8 @@ export default function OrdenesTrabajoPage() {
               <MobileCard key={ot.id} ot={ot} />
             ))}
             {filtered.length === 0 && (
-              <p className="py-12 text-center text-gray-400">
-                No hay ordenes de trabajo
-              </p>
+              <EmptyState icon={ClipboardList} title="No hay órdenes de trabajo"
+                description="Cambia los filtros o crea una OT nueva." />
             )}
           </div>
         </>
@@ -461,7 +464,7 @@ export default function OrdenesTrabajoPage() {
         onClose={() => setShowCrearModal(false)}
         onCreated={() => {
           setShowCrearModal(false)
-          alert('Orden de trabajo creada exitosamente')
+          toast.success('Orden de trabajo creada')
         }}
         contratoId={contratoId}
         faenaId={faenaFilter || undefined}
