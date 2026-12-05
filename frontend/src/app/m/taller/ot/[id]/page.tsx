@@ -6,7 +6,7 @@ import Link from 'next/link'
 import { useParams } from 'next/navigation'
 import {
   ArrowLeft, Camera, Check, X, Minus, Play, Pause, CheckCircle2, Loader2, WifiOff, AlertTriangle, Clock,
-  Package, Plus, Gauge, ChevronDown, StickyNote, Bot, Eye,
+  Package, Plus, Gauge, ChevronDown, StickyNote, Bot, Eye, Megaphone,
 } from 'lucide-react'
 import { Spinner } from '@/components/ui/spinner'
 import { Button } from '@/components/ui/button'
@@ -23,6 +23,8 @@ import {
   type ChecklistV3Item, type RespuestaCaptura, type MedicionItem,
 } from '@/lib/services/taller-plan-semanal'
 import { RECURSO_ESTADO_LABEL } from '@/lib/services/ot-recursos'
+import { BotonGrande, ESTADO_REPUESTO } from '@/components/operaciones/ui'
+import { useRepuestosEstado, ChipRepuesto, queHacer } from '../../mecanico-ui'
 import { buscarProductos } from '@/lib/services/ot-materiales'
 import { LiberacionCalidadAviso } from '@/components/calidad/liberacion-calidad'
 import { PuntosRetencionOT, usePuntosRetencionOT, PR_ABIERTOS } from '@/components/calidad/puntos-retencion'
@@ -60,26 +62,38 @@ function ResultRadio({ value, observado, conObs, disabled, sinNA, onChange }: {
   // atingente (Manuel 2026-09-11). sinNA lo esconde; la BD además lo rechaza.
   // [MIG673] «OBS» = funciona pero hay que mirarlo: queda OK y abre una NC
   // diferible para la próxima OS, sin bloquear el certificado.
+  // [05-12] Las palabras son de taller; lo que se GUARDA sigue igual
+  // (ok / obs / no_ok / na). Botones de 52 px para tocarlos con guantes.
   const opts = ([
-    { val: 'ok', label: 'OK', color: 'bg-green-500', icon: Check },
-    { val: 'obs', label: 'OBS', color: 'bg-amber-500', icon: Eye },
-    { val: 'no_ok', label: 'NO OK', color: 'bg-red-500', icon: X },
-    { val: 'na', label: 'N/A', color: 'bg-gray-400', icon: Minus },
-  ] as const).filter((o) => !(sinNA && o.val === 'na') && !(!conObs && o.val === 'obs'))
+    { val: 'ok', label: 'Bien', color: 'bg-pillado-green-500', icon: Check },
+    { val: 'obs', label: 'Revisar', color: 'bg-amber-500', icon: Eye },
+    { val: 'no_ok', label: 'Mal', color: 'bg-red-600', icon: X },
+  ] as const).filter((o) => !(!conObs && o.val === 'obs'))
   const actual: string | null = value === 'ok' && observado ? 'obs' : value
   return (
-    <div className="flex gap-1.5">
-      {opts.map((o) => {
-        const active = actual === o.val
-        const Icon = o.icon
-        return (
-          <button key={o.val} type="button" disabled={disabled} onClick={() => onChange(o.val)}
-                  className={`flex h-9 flex-1 items-center justify-center gap-1 rounded-lg border text-xs font-semibold disabled:opacity-50 ${
-                    active ? `${o.color} border-transparent text-white` : 'border-gray-200 bg-white text-gray-500'}`}>
-            <Icon className="h-3.5 w-3.5" /> {o.label}
-          </button>
-        )
-      })}
+    <div>
+      <div className="flex gap-2">
+        {opts.map((o) => {
+          const active = actual === o.val
+          const Icon = o.icon
+          return (
+            <button key={o.val} type="button" disabled={disabled} onClick={() => onChange(o.val)}
+                    aria-pressed={active}
+                    className={`flex min-h-[52px] flex-1 items-center justify-center gap-1.5 rounded-xl border-2 text-base font-semibold disabled:opacity-50 ${
+                      active ? `${o.color} border-transparent text-white` : 'border-gray-300 bg-white text-gray-700'}`}>
+              <Icon className="h-5 w-5" /> {o.label}
+            </button>
+          )
+        })}
+      </div>
+      {/* [MIG545] En la entrega en arriendo no existe «No aplica». */}
+      {!sinNA && (
+        <button type="button" disabled={disabled} onClick={() => onChange('na')} aria-pressed={actual === 'na'}
+                className={`mt-1 inline-flex min-h-[44px] items-center gap-1 px-1 text-sm underline disabled:opacity-50 ${
+                  actual === 'na' ? 'font-semibold text-pillado-ink' : 'text-gray-600'}`}>
+          <Minus className="h-4 w-4" /> {actual === 'na' ? 'Marcado: no aplica' : 'No aplica'}
+        </button>
+      )}
     </div>
   )
 }
@@ -110,34 +124,34 @@ function RevisionClienteModal({ items, equipo, folio, saving, onFirmar, onClose 
       <div className="space-y-3">
         <div className="rounded-lg bg-gray-50 px-3 py-2 text-sm">
           <p className="font-semibold">{equipo}</p>
-          <p className="text-xs text-gray-500">Acta de entrega · {folio}</p>
+          <p className="text-sm text-gray-500">Acta de entrega · {folio}</p>
         </div>
         <div className="grid grid-cols-3 gap-2 text-center">
           <div className="rounded-lg border border-green-200 bg-green-50 py-2">
             <p className="text-lg font-bold text-green-700">{respondidos.length - noOks.length}</p>
-            <p className="text-[10px] text-green-700">ítems OK</p>
+            <p className="text-sm text-green-700">ítems OK</p>
           </div>
           <div className={`rounded-lg border py-2 ${noOks.length ? 'border-red-200 bg-red-50' : 'border-gray-200 bg-gray-50'}`}>
             <p className={`text-lg font-bold ${noOks.length ? 'text-red-700' : 'text-gray-500'}`}>{noOks.length}</p>
-            <p className={`text-[10px] ${noOks.length ? 'text-red-700' : 'text-gray-500'}`}>NO OK</p>
+            <p className={`text-sm ${noOks.length ? 'text-red-700' : 'text-gray-500'}`}>con problema</p>
           </div>
           <div className="rounded-lg border border-blue-200 bg-blue-50 py-2">
             <p className="text-lg font-bold text-blue-700">{fotos}</p>
-            <p className="text-[10px] text-blue-700">fotos</p>
+            <p className="text-sm text-blue-700">fotos</p>
           </div>
         </div>
         {noOks.length > 0 && (
           <div className="space-y-1.5">
-            <p className="text-xs font-semibold text-red-700">Observaciones que acepta al recibir:</p>
+            <p className="text-sm font-semibold text-red-700">Observaciones que acepta al recibir:</p>
             {noOks.map((i) => (
-              <div key={i.instance_item_id} className="rounded-lg border border-red-200 bg-red-50 px-2.5 py-1.5 text-xs text-red-800">
-                <span className="font-mono text-[10px] text-red-500">{i.codigo}</span> {i.descripcion}
-                {i.observacion && <span className="block text-[11px] text-red-600">{i.observacion}</span>}
+              <div key={i.instance_item_id} className="rounded-lg border border-red-200 bg-red-50 px-2.5 py-1.5 text-sm text-red-800">
+                <span className="font-mono text-sm text-red-500">{i.codigo}</span> {i.descripcion}
+                {i.observacion && <span className="block text-sm text-red-600">{i.observacion}</span>}
               </div>
             ))}
           </div>
         )}
-        <p className="text-[11px] text-gray-500">
+        <p className="text-sm text-gray-500">
           Al firmar, el representante acepta la entrega del equipo en las condiciones
           registradas en este check-list (los detalles y fotos quedan en el acta).
         </p>
@@ -199,16 +213,16 @@ function NeumaticosProfundidad({ item, onSave, saving }: {
         {guardadas.length > 0 ? (
           <button onClick={abrir} className="flex flex-wrap items-center gap-1.5 rounded-lg border border-blue-200 bg-blue-50 px-2 py-1.5 text-left">
             {guardadas.map((m, i) => (
-              <span key={i} className={`rounded px-1.5 py-0.5 text-[10px] font-semibold ${
+              <span key={i} className={`rounded px-1.5 py-0.5 text-sm font-semibold ${
                 m.mm != null && m.mm < 3 ? 'bg-red-100 text-red-700' : 'bg-white text-blue-800 border border-blue-200'}`}>
                 {m.pos}: {m.mm ?? '—'} mm
               </span>
             ))}
-            <span className="text-[10px] text-blue-600">editar</span>
+            <span className="text-sm text-blue-600">editar</span>
           </button>
         ) : (
           <button onClick={abrir}
-                  className="flex items-center gap-1 rounded-lg border border-blue-300 bg-blue-50 px-2 py-1.5 text-[11px] font-semibold text-blue-700">
+                  className="flex items-center gap-1 rounded-lg border border-blue-300 bg-blue-50 px-2 py-1.5 text-sm font-semibold text-blue-700">
             <Gauge className="h-3.5 w-3.5" /> Registrar profundidad por neumático
           </button>
         )}
@@ -218,10 +232,10 @@ function NeumaticosProfundidad({ item, onSave, saving }: {
 
   return (
     <div className="mt-2 space-y-2 rounded-lg border border-blue-200 bg-blue-50/60 p-2.5">
-      <p className="text-[11px] font-semibold text-blue-800">Profundidad de cada neumático (mm)</p>
+      <p className="text-sm font-semibold text-blue-800">Profundidad de cada neumático (mm)</p>
       <div className="grid grid-cols-2 gap-1.5">
         {rows.map((r, i) => (
-          <label key={i} className="flex items-center gap-1.5 text-[11px] text-gray-700">
+          <label key={i} className="flex items-center gap-1.5 text-sm text-gray-700">
             <span className="w-11 shrink-0">Pos {i + 1}</span>
             <input type="number" inputMode="decimal" min="0" step="0.5"
                    value={r.mm ?? ''} onChange={(e) => setMm(i, e.target.value)}
@@ -232,20 +246,20 @@ function NeumaticosProfundidad({ item, onSave, saving }: {
       </div>
       <div className="flex gap-2">
         <button onClick={() => setRows((p) => [...p, { pos: `Pos ${p.length + 1}`, mm: null }])}
-                className="rounded-lg border border-blue-300 bg-white px-2 py-1.5 text-[11px] font-semibold text-blue-700">
+                className="rounded-lg border border-blue-300 bg-white px-2 py-1.5 text-sm font-semibold text-blue-700">
           + Neumático
         </button>
         {rows.length > 2 && (
           <button onClick={() => setRows((p) => p.slice(0, -1))}
-                  className="rounded-lg border border-gray-300 bg-white px-2 py-1.5 text-[11px] text-gray-600">
+                  className="rounded-lg border border-gray-300 bg-white px-2 py-1.5 text-sm text-gray-600">
             − Quitar
           </button>
         )}
         <button onClick={guardar} disabled={saving || rows.every((r) => r.mm == null)}
-                className="ml-auto rounded-lg bg-blue-600 px-3 py-1.5 text-[11px] font-semibold text-white disabled:opacity-50">
+                className="ml-auto rounded-lg bg-blue-600 px-3 py-1.5 text-sm font-semibold text-white disabled:opacity-50">
           Guardar
         </button>
-        <button onClick={() => setAbierto(false)} className="rounded-lg px-2 py-1.5 text-[11px] text-gray-500">
+        <button onClick={() => setAbierto(false)} className="rounded-lg px-2 py-1.5 text-sm text-gray-500">
           Cancelar
         </button>
       </div>
@@ -320,7 +334,7 @@ function CapturaItem({ it, onGuardar, saving }: {
           {/* [MIG538] El rótulo es el del ÍTEM: en la entrega firman el técnico
               (ED.08) Y el representante del cliente (ED.09), cada uno en su
               propio recuadro. */}
-          <p className="flex items-center gap-1.5 text-[11px] font-semibold text-gray-700">
+          <p className="flex items-center gap-1.5 text-sm font-semibold text-gray-700">
             {it.descripcion}
             {firmadoOp && <span className="flex items-center gap-0.5 text-green-700"><Check className="h-3 w-3" /> firmado</span>}
           </p>
@@ -335,7 +349,7 @@ function CapturaItem({ it, onGuardar, saving }: {
           </div>
         </div>
         <button type="button" disabled={saving || !sucio} onClick={guardarFirmas}
-                className="rounded-lg bg-blue-600 px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-40">
+                className="rounded-lg bg-blue-600 px-3 py-1.5 text-sm font-semibold text-white disabled:opacity-40">
           Guardar firma y RUT
         </button>
       </div>
@@ -347,7 +361,7 @@ function CapturaItem({ it, onGuardar, saving }: {
     return (
       <div className="mt-2">
         {esProximaPauta && (
-          <p className="mb-1 rounded-lg border border-blue-200 bg-blue-50 px-2 py-1 text-[11px] text-blue-800">
+          <p className="mb-1 rounded-lg border border-blue-200 bg-blue-50 px-2 py-1 text-sm text-blue-800">
             Se calcula solo al guardar los medidores: horómetro al recibir + 300 h.
             Corrígelo únicamente si esta pauta dice otra cosa.
           </p>
@@ -356,13 +370,13 @@ function CapturaItem({ it, onGuardar, saving }: {
           <input type="number" inputMode="decimal" step="0.1" min="0" value={numero}
                  onChange={(e) => setNumero(e.target.value)}
                  placeholder="0" className={cls + ' max-w-[140px] tabular-nums'} />
-          <span className="text-xs text-gray-500">h</span>
+          <span className="text-sm text-gray-500">h</span>
           <button type="button" disabled={saving || !sucio}
                   onClick={() => onGuardar({
                     valor_numerico: numero.trim() === '' ? null : Number(numero),
                     resultado: numero.trim() === '' ? undefined : 'ok',
                   })}
-                  className="rounded-lg bg-blue-600 px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-40">
+                  className="rounded-lg bg-blue-600 px-3 py-1.5 text-sm font-semibold text-white disabled:opacity-40">
             Guardar
           </button>
         </div>
@@ -377,7 +391,7 @@ function CapturaItem({ it, onGuardar, saving }: {
         <input type="date" value={fecha} onChange={(e) => setFecha(e.target.value)} className={cls + ' max-w-[190px]'} />
         <button type="button" disabled={saving || !sucio}
                 onClick={() => onGuardar({ mediciones: { ...cap, fecha: fecha || null }, resultado: fecha ? 'ok' : undefined })}
-                className="rounded-lg bg-blue-600 px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-40">
+                className="rounded-lg bg-blue-600 px-3 py-1.5 text-sm font-semibold text-white disabled:opacity-40">
           Guardar
         </button>
       </div>
@@ -392,7 +406,7 @@ function CapturaItem({ it, onGuardar, saving }: {
                placeholder="OT-XX-XX" className={cls + ' max-w-[190px] font-mono'} />
         <button type="button" disabled={saving || !sucio}
                 onClick={() => onGuardar({ mediciones: { ...cap, opcion: opcion.trim() || null }, resultado: opcion.trim() ? 'ok' : undefined })}
-                className="rounded-lg bg-blue-600 px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-40">
+                className="rounded-lg bg-blue-600 px-3 py-1.5 text-sm font-semibold text-white disabled:opacity-40">
           Guardar
         </button>
       </div>
@@ -407,7 +421,7 @@ function CapturaItem({ it, onGuardar, saving }: {
                 placeholder="Escribe acá…" className={cls} />
       <button type="button" disabled={saving || !sucio}
               onClick={() => onGuardar({ observacion: texto.trim() || null, resultado: texto.trim() ? 'ok' : undefined })}
-              className="mt-1 rounded-lg bg-blue-600 px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-40">
+              className="mt-1 rounded-lg bg-blue-600 px-3 py-1.5 text-sm font-semibold text-white disabled:opacity-40">
         Guardar
       </button>
     </div>
@@ -469,37 +483,37 @@ function MedidoresSection({ otId, online, onGuardado }: {
   }
 
   return (
-    <div className={cerrado
-      ? 'rounded-xl border border-gray-200 bg-white p-3'
-      : 'rounded-xl border-2 border-amber-400 bg-amber-50 p-3'}>
+    <div id="horas-camion" className={cerrado
+      ? 'scroll-mt-4 rounded-2xl border border-gray-200 bg-white p-3'
+      : 'scroll-mt-4 rounded-2xl border-2 border-amber-400 bg-amber-50 p-3'}>
       <div className="flex items-center justify-between gap-2">
-        <h2 className="flex items-center gap-1 text-sm font-semibold">
-          <Gauge className="h-4 w-4 text-amber-600" /> Medidores del equipo
+        <h2 className="flex items-center gap-1.5 text-lg font-bold text-pillado-ink">
+          <Gauge className="h-5 w-5 text-amber-600" /> Horas / km del camión
         </h2>
         {cerrado && (
           <button type="button" onClick={() => setEditando(true)}
-                  className="text-[11px] font-semibold text-blue-600 underline">Corregir</button>
+                  className="min-h-[48px] px-2 text-base font-semibold text-pillado-green-700 underline">Corregir</button>
         )}
       </div>
 
       {cerrado ? (
-        <p className="mt-1 text-xs text-gray-600">
+        <p className="mt-1 text-sm text-gray-600">
           <b className="tabular-nums">{med.horometro}</b> h
           {exigeKm && med.kilometraje != null && <> · <b className="tabular-nums">{med.kilometraje}</b> km</>}
           {exigeCl && med.cuenta_litros != null && <> · <b className="tabular-nums">{med.cuenta_litros}</b> L</>}
           {!med.anotado_por_persona && (
-            <span className="ml-1 text-amber-700">· lo trajo el sistema, confírmalo</span>
+            <span className="ml-1 text-amber-700">· número antiguo, confírmalo</span>
           )}
         </p>
       ) : (
         <>
-          <p className="mt-1 text-[11px] text-amber-900">
+          <p className="mt-1 text-sm text-amber-900">
             {falta
-              ? 'Anótalos antes de empezar. De acá sale cuándo toca la próxima mantención.'
-              : 'Estos números los trajo el sistema del último dato conocido. Confirma la lectura real del equipo.'}
+              ? 'Anótalas antes de empezar. De acá sale cuándo toca la próxima mantención.'
+              : 'Estos números son del último dato que había. Mira el tablero y anota lo que marca hoy.'}
           </p>
           <div className="mt-2 grid grid-cols-2 gap-2">
-            <label className="text-[11px] font-medium text-gray-700">
+            <label className="text-sm font-medium text-gray-700">
               Horómetro (h)
               <input type="number" inputMode="decimal" step="0.1" min="0" value={hm}
                      onChange={(e) => setHm(e.target.value)}
@@ -507,7 +521,7 @@ function MedidoresSection({ otId, online, onGuardado }: {
                      placeholder="0.0" />
             </label>
             {exigeKm && (
-              <label className="text-[11px] font-medium text-gray-700">
+              <label className="text-sm font-medium text-gray-700">
                 Kilometraje (km)
                 <input type="number" inputMode="decimal" step="0.1" min="0" value={km}
                        onChange={(e) => setKm(e.target.value)}
@@ -516,13 +530,13 @@ function MedidoresSection({ otId, online, onGuardado }: {
               </label>
             )}
             {exigeCl && (
-              <label className="col-span-2 text-[11px] font-medium text-gray-700">
+              <label className="col-span-2 text-sm font-medium text-gray-700">
                 Cuenta litros (L)
                 <input type="number" inputMode="decimal" step="1" min="0" value={cl}
                        onChange={(e) => setCl(e.target.value)}
                        className="mt-0.5 w-full rounded-lg border border-gray-300 px-2 py-2 text-base tabular-nums"
                        placeholder="0" />
-                <span className="mt-0.5 block font-normal text-[10px] text-gray-500">
+                <span className="mt-0.5 block font-normal text-sm text-gray-500">
                   El totalizador del surtidor, el que no se reinicia. Anota el número tal
                   como aparece.
                 </span>
@@ -530,11 +544,11 @@ function MedidoresSection({ otId, online, onGuardado }: {
             )}
           </div>
           {aviso && (
-            <p className="mt-2 rounded-lg bg-white px-2 py-1.5 text-[11px] font-medium text-red-700">
+            <p className="mt-2 rounded-lg bg-white px-2 py-1.5 text-sm font-medium text-red-700">
               {aviso}
               {guardar.data?.requiere_confirmacion && (
                 <button type="button" onClick={() => enviar(true)}
-                        className="ml-2 rounded bg-red-600 px-2 py-0.5 text-white">
+                        className="ml-2 mt-1 min-h-[48px] rounded-xl bg-red-600 px-3 text-white">
                   Es correcto, guardar igual
                 </button>
               )}
@@ -542,12 +556,12 @@ function MedidoresSection({ otId, online, onGuardado }: {
           )}
           <button type="button" disabled={guardar.isPending}
                   onClick={() => enviar(false)}
-                  className="mt-2 w-full rounded-lg bg-amber-700 py-2.5 text-sm font-semibold text-white disabled:opacity-50">
-            {guardar.isPending ? 'Guardando…' : 'Guardar medidores'}
+                  className="mt-2 flex min-h-[56px] w-full items-center justify-center rounded-2xl bg-pillado-green-500 text-[17px] font-semibold text-white disabled:opacity-50">
+            {guardar.isPending ? 'Guardando…' : 'Guardar horas'}
           </button>
           {!online && (
-            <p className="mt-1 text-[11px] text-amber-800">
-              Sin señal: se guardan en el teléfono y suben solos con señal. El checklist se abre igual.
+            <p className="mt-1 text-sm text-amber-800">
+              Sin señal: se guardan en el teléfono y se envían solas con señal. El checklist se abre igual.
             </p>
           )}
         </>
@@ -557,12 +571,18 @@ function MedidoresSection({ otId, online, onGuardado }: {
 }
 
 // Repuestos y materiales que el mecánico pide para reparar (los valida el jefe).
-function RecursosSection({ otId, online, prefill, onPrefillConsumido }: {
+function RecursosSection({ otId, online, prefill, onPrefillConsumido, abrirToken }: {
   otId: string; online: boolean
   prefill?: RecursoPrefill | null
   onPrefillConsumido?: () => void
+  /** «Avisar al jefe → Repuesto»: cada valor nuevo abre el formulario. */
+  abrirToken?: number
 }) {
   const { data: recursos } = useRecursosOT(otId)
+  // [MIG749] En qué va cada pedido, en palabras de taller. Sin señal (o si el
+  // pedido todavía está en el teléfono) se usa el estado guardado del pedido.
+  const { data: estados = [] } = useRepuestosEstado(`ot:${otId}`, [otId])
+  const estadoDe = useMemo(() => new Map(estados.map((e) => [e.recurso_id, e.estado_simple])), [estados])
   const solicitar = useSolicitarRecurso(otId)
   const [abierto, setAbierto] = useState(false)
   const [q, setQ] = useState('')
@@ -574,6 +594,12 @@ function RecursosSection({ otId, online, prefill, onPrefillConsumido }: {
   const [itemRef, setItemRef] = useState<string | null>(null)
   const [itemTexto, setItemTexto] = useState('')
   const seccionRef = useRef<HTMLDivElement | null>(null)
+
+  useEffect(() => {
+    if (!abrirToken) return
+    setAbierto(true)
+    seccionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  }, [abrirToken])
 
   // "Pedir repuesto" desde un ítem NO OK: abre el formulario amarrado al hallazgo.
   useEffect(() => {
@@ -635,43 +661,49 @@ function RecursosSection({ otId, online, prefill, onPrefillConsumido }: {
   const lista = recursos ?? []
 
   return (
-    <div ref={seccionRef} className="rounded-xl border border-gray-200 bg-white p-3">
-      <div className="flex items-center justify-between">
-        <h2 className="flex items-center gap-1.5 text-sm font-semibold text-gray-800">
-          <Package className="h-4 w-4 text-orange-600" /> Repuestos y materiales
-          {lista.length > 0 && <span className="text-xs font-normal text-gray-500">({lista.length})</span>}
-        </h2>
-        <button onClick={() => setAbierto((v) => !v)}
-                className="flex items-center gap-1 rounded-lg bg-orange-700 px-2.5 py-1.5 text-xs font-semibold text-white">
-          <Plus className="h-3.5 w-3.5" /> Pedir
-        </button>
-      </div>
+    <div ref={seccionRef} id="repuestos" className="scroll-mt-4 rounded-2xl border border-gray-200 bg-white p-3">
+      <h2 className="flex items-center gap-1.5 text-lg font-bold text-pillado-ink">
+        <Package className="h-5 w-5 text-pillado-orange-600" /> Repuestos
+        {lista.length > 0 && <span className="text-base font-normal text-gray-500">({lista.length})</span>}
+      </h2>
+      {!abierto && (
+        <BotonGrande tono="naranjo" className="mt-2" onClick={() => setAbierto(true)}>
+          <Plus className="h-5 w-5" /> Pedir repuesto
+        </BotonGrande>
+      )}
 
       {lista.length === 0 && !abierto && (
-        <p className="mt-2 text-xs text-gray-500">¿Necesitas repuestos para reparar? Pídelos aquí y el jefe los valida.</p>
+        <p className="mt-2 text-sm text-gray-600">¿Necesitas un repuesto para reparar? Pídelo aquí y el jefe lo aprueba.</p>
       )}
 
       {lista.length > 0 && (
         <div className="mt-2 space-y-1.5">
           {lista.map((r) => {
             const chip = RECURSO_ESTADO_LABEL[r.estado]
+            const simple = estadoDe.get(r.id)
+            const listo = simple === 'listo_retirar'
             return (
-              <div key={r.id} className="rounded-lg border border-gray-100 bg-gray-50 px-2.5 py-2">
-                <div className="flex items-center gap-2">
-                  <span className="flex-1 text-xs font-medium text-gray-800">
+              <div key={r.id} className={`rounded-xl border-2 px-3 py-2.5 ${
+                listo ? 'border-pillado-green-500 bg-pillado-green-50' : 'border-gray-100 bg-gray-50'}`}>
+                <div className="flex items-start gap-2">
+                  <span className="flex-1 text-base font-semibold text-pillado-ink">
                     {r.producto_nombre ?? r.descripcion}
                   </span>
-                  <span className="text-xs text-gray-600 whitespace-nowrap">
+                  <span className="whitespace-nowrap text-base text-gray-700">
                     {r.cantidad_aprobada ?? r.cantidad} {r.unidad ?? 'un'}
                   </span>
-                  <span className={`rounded-full px-2 py-0.5 text-[10px] font-medium ${chip.cls}`}>
-                    {chip.label}{r.estado === 'en_vale' && r.ticket_folio ? ` · ${r.ticket_folio}` : ''}
-                  </span>
+                </div>
+                <div className="mt-1.5">
+                  {simple && ESTADO_REPUESTO[simple] ? <ChipRepuesto estado={simple} /> : (
+                    <span className={`inline-flex rounded-full px-2.5 py-1 text-sm font-medium ${chip?.cls ?? 'bg-gray-100 text-gray-700'}`}>
+                      {chip?.label ?? r.estado}{r.estado === 'en_vale' && r.ticket_folio ? ` · vale ${r.ticket_folio}` : ''}
+                    </span>
+                  )}
                 </div>
                 {r.estado === 'aprobado' && r.cantidad_aprobada != null && r.cantidad_aprobada !== r.cantidad && (
-                  <p className="mt-0.5 text-[10px] text-gray-500">Pediste {r.cantidad}, el jefe aprobó {r.cantidad_aprobada}</p>
+                  <p className="mt-0.5 text-sm text-gray-500">Pediste {r.cantidad}, el jefe aprobó {r.cantidad_aprobada}</p>
                 )}
-                {r.nota_jefe && <p className="mt-0.5 text-[10px] italic text-gray-500">Jefe: «{r.nota_jefe}»</p>}
+                {r.nota_jefe && <p className="mt-0.5 text-sm italic text-gray-500">Jefe: «{r.nota_jefe}»</p>}
                 {(r.fotos?.length ?? 0) > 0 && (
                   <div className="mt-1.5 flex gap-1.5">
                     {(r.fotos ?? []).map((url, i) => (
@@ -691,16 +723,16 @@ function RecursosSection({ otId, online, prefill, onPrefillConsumido }: {
       {abierto && (
         <div className="mt-3 space-y-2 border-t border-gray-100 pt-3">
           {itemRef && (
-            <div className="flex items-center gap-2 rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-2 text-[11px] text-amber-800">
+            <div className="flex items-center gap-2 rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-2 text-sm text-amber-800">
               <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
-              <span className="flex-1">Pedido por hallazgo NO OK: <b>{itemTexto}</b></span>
-              <button onClick={() => { setItemRef(null); setItemTexto('') }} className="text-amber-700">
+              <span className="flex-1">Para lo que marcaste «Mal»: <b>{itemTexto}</b></span>
+              <button onClick={() => { setItemRef(null); setItemTexto('') }} aria-label="Quitar" className="flex h-12 w-12 items-center justify-center text-amber-700">
                 <X className="h-3.5 w-3.5" />
               </button>
             </div>
           )}
           {prod ? (
-            <div className="flex items-center gap-2 rounded-lg border border-green-200 bg-green-50 px-2.5 py-2 text-xs">
+            <div className="flex items-center gap-2 rounded-lg border border-green-200 bg-green-50 px-2.5 py-2 text-sm">
               <span className="flex-1 font-medium text-green-800">{prod.nombre}</span>
               {prod.unidad_medida && <span className="text-green-700">{prod.unidad_medida}</span>}
               <button onClick={() => { setProd(null); setQ('') }} className="text-green-700"><X className="h-3.5 w-3.5" /></button>
@@ -714,9 +746,9 @@ function RecursosSection({ otId, online, prefill, onPrefillConsumido }: {
                 <div className="mt-1 overflow-hidden rounded-lg border border-gray-200">
                   {resultados.map((p) => (
                     <button key={p.id} onClick={() => { setProd(p); setResultados([]) }}
-                            className="flex w-full items-center gap-2 border-b border-gray-100 bg-white px-2.5 py-2 text-left text-xs last:border-0 active:bg-gray-50">
+                            className="flex w-full items-center gap-2 border-b border-gray-100 bg-white px-2.5 py-2 text-left text-sm last:border-0 active:bg-gray-50">
                       <span className="flex-1">{p.nombre}</span>
-                      {p.codigo && <span className="font-mono text-[10px] text-gray-500">{p.codigo}</span>}
+                      {p.codigo && <span className="font-mono text-sm text-gray-500">{p.codigo}</span>}
                     </button>
                   ))}
                 </div>
@@ -748,23 +780,24 @@ function RecursosSection({ otId, online, prefill, onPrefillConsumido }: {
               <button onClick={() => fotoRef.current?.click()}
                       className="flex h-14 w-14 flex-col items-center justify-center gap-0.5 rounded-lg border border-dashed border-gray-300 text-gray-500">
                 <Camera className="h-4 w-4" />
-                <span className="text-[9px]">Foto</span>
+                <span className="text-sm">Foto</span>
               </button>
             )}
             <input ref={fotoRef} type="file" accept="image/*" capture="environment" className="hidden"
                    onChange={(e) => { const f = e.target.files?.[0]; if (f) agregarFoto(f); e.target.value = '' }} />
             {fotos.length === 0 && (
-              <span className="text-[10px] text-gray-500">Foto de la pieza (útil si no existe en bodega)</span>
+              <span className="text-sm text-gray-500">Foto de la pieza (útil si no existe en bodega)</span>
             )}
           </div>
 
-          <button onClick={pedir} disabled={!puedesPedir || solicitar.isPending}
-                  className="flex w-full items-center justify-center gap-1.5 rounded-xl bg-orange-700 py-2.5 text-sm font-semibold text-white disabled:opacity-50">
-            {solicitar.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Package className="h-4 w-4" />}
-            Pedir al jefe de taller
-          </button>
+          <BotonGrande tono="naranjo" onClick={pedir} disabled={!puedesPedir || solicitar.isPending}>
+            {solicitar.isPending ? <Loader2 className="h-5 w-5 animate-spin" /> : <Package className="h-5 w-5" />}
+            Enviar pedido al jefe
+          </BotonGrande>
+          <button type="button" onClick={() => setAbierto(false)}
+                  className="min-h-[48px] w-full text-base text-gray-600 underline">Cancelar</button>
           {solicitar.isError && (
-            <p className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs font-medium text-red-700">
+            <p className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm font-medium text-red-700">
               No se pudo enviar: {(solicitar.error as Error).message}
             </p>
           )}
@@ -775,13 +808,28 @@ function RecursosSection({ otId, online, prefill, onPrefillConsumido }: {
 }
 
 // Notas con foto del operador como anexo de la OT (las ve el jefe). MIG249.
-function NotasSection({ otId }: { otId: string }) {
+function NotasSection({ otId, pedido }: {
+  otId: string
+  /** «Avisar al jefe → Foto o nota / Problema»: abre el formulario con ese comienzo. */
+  pedido?: { token: number; prefijo: string } | null
+}) {
   const { data: notas } = useNotasOT(otId)
   const agregar = useAgregarNota(otId)
   const [abierto, setAbierto] = useState(false)
   const [texto, setTexto] = useState('')
   const [fotos, setFotos] = useState<{ file: File; url: string }[]>([])
   const fotoRef = useRef<HTMLInputElement | null>(null)
+  const seccionRef = useRef<HTMLDivElement | null>(null)
+  const textoRef = useRef<HTMLTextAreaElement | null>(null)
+
+  useEffect(() => {
+    if (!pedido?.token) return
+    setAbierto(true)
+    setTexto((t) => (t.trim() ? t : pedido.prefijo))
+    seccionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    setTimeout(() => textoRef.current?.focus({ preventScroll: true }), 300)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pedido?.token])
 
   function addFotos(files: File[]) {
     setFotos((p) => [...p, ...files.map((f) => ({ file: f, url: URL.createObjectURL(f) }))].slice(0, 5))
@@ -805,25 +853,27 @@ function NotasSection({ otId }: { otId: string }) {
   const lista = notas ?? []
 
   return (
-    <div className="rounded-xl border border-gray-200 bg-white p-3">
-      <div className="flex items-center justify-between">
-        <h2 className="flex items-center gap-1.5 text-sm font-semibold text-gray-800">
-          <StickyNote className="h-4 w-4 text-blue-600" /> Notas / anexos
-          {lista.length > 0 && <span className="text-xs font-normal text-gray-500">({lista.length})</span>}
+    <div ref={seccionRef} id="notas" className="scroll-mt-4 rounded-2xl border border-gray-200 bg-white p-3">
+      <div className="flex items-center justify-between gap-2">
+        <h2 className="flex items-center gap-1.5 text-lg font-bold text-pillado-ink">
+          <StickyNote className="h-5 w-5 text-blue-600" /> Notas y fotos para el jefe
+          {lista.length > 0 && <span className="text-base font-normal text-gray-500">({lista.length})</span>}
         </h2>
-        <button onClick={() => setAbierto((v) => !v)}
-                className="flex items-center gap-1 rounded-lg bg-blue-600 px-2.5 py-1.5 text-xs font-semibold text-white">
-          <Plus className="h-3.5 w-3.5" /> Nota
-        </button>
+        {!abierto && (
+          <button onClick={() => setAbierto(true)}
+                  className="flex min-h-[48px] shrink-0 items-center gap-1 rounded-xl border-2 border-blue-300 bg-white px-3 text-base font-semibold text-blue-700">
+            <Plus className="h-5 w-5" /> Nota
+          </button>
+        )}
       </div>
 
       {lista.length === 0 && !abierto && (
-        <p className="mt-2 text-xs text-gray-500">¿Se escapó algo del checklist? Deja una nota con foto para el jefe de taller.</p>
+        <p className="mt-2 text-sm text-gray-600">¿Viste algo que no está en el checklist? Déjale una nota con foto al jefe.</p>
       )}
 
       {abierto && (
         <div className="mt-2 space-y-2 rounded-lg border border-blue-100 bg-blue-50/50 p-2">
-          <textarea
+          <textarea ref={textoRef}
             value={texto} onChange={(e) => setTexto(e.target.value)}
             placeholder="Escribe la nota (lo que viste, un detalle, una observación…)"
             className="min-h-[70px] w-full rounded-lg border border-gray-200 px-3 py-2 text-sm" maxLength={1000} />
@@ -843,15 +893,15 @@ function NotasSection({ otId }: { otId: string }) {
           )}
           <div className="flex items-center gap-2">
             <button type="button" onClick={() => fotoRef.current?.click()}
-                    className="flex items-center gap-1 rounded-lg border border-gray-300 px-2.5 py-1.5 text-xs font-medium text-gray-600">
-              <Camera className="h-3.5 w-3.5" /> Foto{fotos.length ? ` (${fotos.length})` : ''}
+                    className="flex min-h-[52px] items-center gap-1.5 rounded-xl border-2 border-gray-300 bg-white px-4 text-base font-semibold text-gray-700">
+              <Camera className="h-5 w-5" /> Foto{fotos.length ? ` (${fotos.length})` : ''}
             </button>
             <input ref={fotoRef} type="file" accept="image/*,video/*" multiple className="hidden"
                    onChange={(e) => { const fs = Array.from(e.target.files ?? []) as File[]; if (fs.length) addFotos(fs); e.target.value = '' }} />
             <button onClick={guardar} disabled={!texto.trim() || agregar.isPending}
-                    className="ml-auto flex items-center gap-1 rounded-lg bg-blue-600 px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-50">
-              {agregar.isPending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Check className="h-3.5 w-3.5" />}
-              Guardar
+                    className="ml-auto flex min-h-[52px] items-center gap-1.5 rounded-xl bg-blue-600 px-5 text-base font-semibold text-white disabled:opacity-50">
+              {agregar.isPending ? <Loader2 className="h-5 w-5 animate-spin" /> : <Check className="h-5 w-5" />}
+              Enviar al jefe
             </button>
           </div>
         </div>
@@ -861,7 +911,7 @@ function NotasSection({ otId }: { otId: string }) {
         <div className="mt-2 space-y-1.5">
           {lista.map((n) => (
             <div key={n.id} className="rounded-lg border border-gray-100 bg-gray-50 px-2.5 py-2">
-              <p className="text-xs text-gray-800 whitespace-pre-wrap">{n.texto}</p>
+              <p className="text-sm text-gray-800 whitespace-pre-wrap">{n.texto}</p>
               {n.fotos.length > 0 && (
                 <div className="mt-1.5 flex flex-wrap gap-1.5">
                   {n.fotos.map((url, i) => {
@@ -876,7 +926,7 @@ function NotasSection({ otId }: { otId: string }) {
                   })}
                 </div>
               )}
-              <p className="mt-0.5 text-[10px] text-gray-500">
+              <p className="mt-0.5 text-sm text-gray-500">
                 {n.autor ? `${n.autor} · ` : ''}{new Date(n.created_at).toLocaleString('es-CL')}
               </p>
             </div>
@@ -904,7 +954,7 @@ function PendientesSubida({ otId, items }: { otId: string; items: ChecklistV3Ite
   const errores = pend.filter((p) => p.sync_status === 'error')
   const nombreItem = (id?: string) => {
     const it = items.find((i) => i.instance_item_id === id)
-    return it ? `${it.codigo ? `${it.codigo} · ` : ''}${it.descripcion}` : 'Cambio de la OT'
+    return it ? `${it.descripcion}` : 'Cambio del trabajo'
   }
 
   return (
@@ -915,7 +965,7 @@ function PendientesSubida({ otId, items }: { otId: string; items: ChecklistV3Ite
           <p className={`font-semibold ${errores.length ? 'text-red-800' : 'text-amber-800'}`}>
             {pend.length} cambio{pend.length === 1 ? '' : 's'}{fotos ? ` (${fotos} foto${fotos === 1 ? '' : 's'})` : ''} todavía en este teléfono
           </p>
-          <p className="text-xs text-gray-600">
+          <p className="text-sm text-gray-600">
             No han llegado al sistema: en el PC no se ven. No cierres sesión ni borres los datos del navegador hasta que suban.
           </p>
         </div>
@@ -923,8 +973,8 @@ function PendientesSubida({ otId, items }: { otId: string; items: ChecklistV3Ite
       {errores.length > 0 && (
         <ul className="mt-2 space-y-1.5">
           {errores.map((p) => (
-            <li key={p.local_id} className="rounded-lg border border-red-200 bg-white px-2.5 py-2 text-xs">
-              <div className="font-medium text-gray-800">{p.kind === 'medidores' ? 'Medidores del equipo' : nombreItem(p.instance_item_id)}</div>
+            <li key={p.local_id} className="rounded-lg border border-red-200 bg-white px-2.5 py-2 text-sm">
+              <div className="font-medium text-gray-800">{p.kind === 'medidores' ? 'Horas del camión' : nombreItem(p.instance_item_id)}</div>
               <div className="mt-0.5 break-words text-red-700">{p.last_error ?? 'Error desconocido'}</div>
               <div className="mt-1.5 flex justify-end">
                 {confirmar === p.local_id ? (
@@ -943,7 +993,7 @@ function PendientesSubida({ otId, items }: { otId: string; items: ChecklistV3Ite
         </ul>
       )}
       <button type="button" onClick={() => sync.mutate()} disabled={sync.isPending}
-              className="mt-2 flex w-full items-center justify-center gap-1.5 rounded-lg bg-gray-900 py-2 text-xs font-semibold text-white disabled:opacity-50">
+              className="mt-2 flex w-full items-center justify-center gap-1.5 min-h-[52px] rounded-xl bg-gray-900 text-base font-semibold text-white disabled:opacity-50">
         {sync.isPending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : null}
         Subir ahora
       </button>
@@ -1183,7 +1233,41 @@ export default function MecanicoOTPage() {
     )
   }
 
+  // ── [05-12] Pasos: el botón grande dice qué falta y lleva hasta ahí ──────
+  const [avisar, setAvisar] = useState(false)
+  const [repuestoToken, setRepuestoToken] = useState(0)
+  const [notaPedido, setNotaPedido] = useState<{ token: number; prefijo: string } | null>(null)
+  function irAHoras() {
+    const el = document.getElementById('horas-camion')
+    el?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    setTimeout(() => (el?.querySelector('input') as HTMLInputElement | null)?.focus({ preventScroll: true }), 300)
+  }
+  function irAItem(it: ChecklistV3Item) {
+    setBloquesAbiertos((prev) => new Set(prev).add(it.bloque))
+    setTimeout(() => document.getElementById(`item-${it.instance_item_id}`)
+      ?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 80)
+  }
+  const primerMalSinFoto = visibles.find((i) => i.resultado === 'no_ok' && !i.foto_url)
+  const primerFotoEntrega = fotosEntrega[0]
+  // Lo que impide «Terminé», en el orden en que hay que resolverlo.
+  const bloqueoTermine: { texto: string; ir: () => void } | null =
+    medidoresPendientes
+      ? { texto: '1. Anota las horas del camión', ir: irAHoras }
+      : prAbiertos.length > 0
+        ? {
+            texto: `${prAbiertos.some((p) => p.estado === 'rechazado') ? 'Corrige y avisa a Calidad' : 'Espera a Calidad'}: ${prAbiertos.map((p) => p.nombre).join(', ')}`,
+            ir: () => { setWarnPR(true); irAPuntos() },
+          }
+        : primerMalSinFoto
+          ? { texto: `Falta foto de: ${primerMalSinFoto.descripcion}`, ir: () => { setWarnFoto(true); irAItem(primerMalSinFoto) } }
+          : primerFotoEntrega
+            ? { texto: `Falta foto de: ${primerFotoEntrega.descripcion}`, ir: () => { setWarnFoto(true); irAItem(primerFotoEntrega) } }
+            : null
+  const paso = medidoresPendientes ? 1 : estado === 'asignada' ? 2 : 3
+
   function setResultado(it: ChecklistV3Item, v: Respuesta) {
+    // «Mal» sin foto: la cámara se abre en el mismo toque (la foto es obligatoria).
+    if (v === 'no_ok' && !it.foto_url) fileRefs.current[it.instance_item_id]?.click()
     // [MIG673] OBS se guarda como OK + marca; cualquier otra respuesta quita la marca.
     if (v === 'obs') {
       marcar.mutate({ instanceItemId: it.instance_item_id, instanceId: it.instance_id, resultado: 'ok', observado: true })
@@ -1204,38 +1288,34 @@ export default function MecanicoOTPage() {
   }
 
   return (
-    <div className="p-3 space-y-3">
-      <div className="flex items-center justify-between">
-        <Link href="/m/taller" className="inline-flex items-center gap-1 text-sm text-gray-500">
-          <ArrowLeft className="h-4 w-4" /> Mis OTs
+    <div className="space-y-3 p-3">
+      <div className="flex items-center justify-between gap-2">
+        <Link href="/m/taller" className="inline-flex min-h-[48px] items-center gap-1.5 pr-3 text-base font-semibold text-gray-700">
+          <ArrowLeft className="h-5 w-5" /> Tu trabajo
         </Link>
         {/* Copiloto Técnico: diagnóstico con manuales + historial del equipo */}
         {ot?.activo_id && (
           <Link
             href={`/m/taller/copiloto?ot=${ot.ot_id}&activo=${ot.activo_id}&equipo=${encodeURIComponent(ot.activo_patente ?? ot.activo_codigo ?? '')}`}
-            className="inline-flex items-center gap-1.5 rounded-full bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white">
-            <Bot className="h-3.5 w-3.5" /> Copiloto
+            className="inline-flex min-h-[48px] items-center gap-1.5 rounded-full bg-indigo-600 px-4 text-base font-semibold text-white">
+            <Bot className="h-5 w-5" /> Copiloto
           </Link>
         )}
       </div>
 
       <PendientesSubida otId={otId} items={items ?? []} />
 
-      {ot?.activo_id && (
-        <AntecedentesOT otId={otId} activoId={ot.activo_id} online={online}
-                        equipo={ot.activo_patente ?? ot.activo_codigo ?? ''} />
-      )}
-
-      {/* Cabecera */}
-      <div className="rounded-xl border border-gray-200 bg-white p-3">
-        <div className="flex items-center gap-2">
-          <span className="font-mono text-sm font-bold">{ot?.ot_folio ?? '…'}</span>
-          {!online && <span className="ml-auto flex items-center gap-1 text-[11px] text-amber-700"><WifiOff className="h-3.5 w-3.5" /> sin conexión</span>}
+      {/* Cabecera: el camión y qué hay que hacer */}
+      <div className="rounded-2xl border border-gray-200 bg-white p-4">
+        <div className="flex items-start gap-2">
+          <div className="min-w-0 flex-1">
+            <p className="text-2xl font-bold leading-tight text-pillado-ink">{ot?.activo_patente ?? ot?.activo_codigo ?? '…'}</p>
+            {ot?.activo_nombre && <p className="text-base text-gray-600">{ot.activo_nombre}</p>}
+          </div>
+          {!online && <span className="flex items-center gap-1 text-sm text-amber-700"><WifiOff className="h-4 w-4" /> sin señal</span>}
         </div>
-        <div className="mt-1 text-sm font-medium text-gray-800">
-          {ot?.activo_codigo} {ot?.activo_patente && <span className="text-gray-500">· {ot.activo_patente}</span>}
-        </div>
-        <div className="text-xs text-gray-500">{ot?.activo_nombre}</div>
+        {ot && <p className="mt-2 text-lg font-semibold text-pillado-ink">{queHacer(ot)}</p>}
+        <p className="font-mono text-sm text-gray-500">{ot?.ot_folio ?? '…'}</p>
         {/* [MIG496] El compromiso del plan es un DATO, no una pregunta del
             checklist: horas de la visita (MIG493) y último día planificado. */}
         {(() => {
@@ -1247,19 +1327,19 @@ export default function MecanicoOTPage() {
           const fmt = (d: string) =>
             new Date(d.includes('T') ? d : `${d}T00:00:00`).toLocaleDateString('es-CL')
           return (
-            <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 rounded-lg bg-blue-50 px-2 py-1 text-[11px] font-medium text-blue-800">
+            <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-0.5 rounded-xl bg-blue-50 px-3 py-1.5 text-sm font-medium text-blue-800">
               {horas != null && (
-                <span className="flex items-center gap-1"><Clock className="h-3 w-3" /> {horas} HH comprometidas</span>
+                <span className="flex items-center gap-1"><Clock className="h-4 w-4" /> {horas} h planificadas</span>
               )}
               {fecha && <span>Entrega: {fmt(fecha)}</span>}
             </div>
           )
         })()}
-        <div className="mt-2 flex items-center gap-2 text-xs text-gray-600">
-          <span className="font-semibold">{hechos}/{total} tareas</span>
+        <div className="mt-2 flex items-center gap-2 text-base text-gray-700">
+          <span className="font-semibold">{hechos} de {total} tareas</span>
           {total > 0 && (
-            <div className="h-1.5 flex-1 rounded-full bg-gray-100">
-              <div className="h-1.5 rounded-full bg-orange-500" style={{ width: `${Math.min(100, Math.round((hechos / total) * 100))}%` }} />
+            <div className="h-2 flex-1 rounded-full bg-gray-100">
+              <div className="h-2 rounded-full bg-pillado-green-500" style={{ width: `${Math.min(100, Math.round((hechos / total) * 100))}%` }} />
             </div>
           )}
         </div>
@@ -1268,9 +1348,9 @@ export default function MecanicoOTPage() {
       {/* [MIG745] Aviso junto a Finalizar: falta la firma de Calidad */}
       {!otNoDisponible && prAbiertos.length > 0 && (estado === 'en_ejecucion' || estado === 'pausada') && (
         <button type="button" onClick={irAPuntos}
-          className={`w-full rounded-xl border-2 px-3 py-2.5 text-left text-sm font-semibold ${warnPR ? 'border-red-500 bg-red-50 text-red-800' : 'border-amber-400 bg-amber-50 text-amber-900'}`}>
+          className={`w-full rounded-2xl border-2 px-3 py-2.5 text-left text-base font-semibold ${warnPR ? 'border-red-500 bg-red-50 text-red-800' : 'border-amber-400 bg-amber-50 text-amber-900'}`}>
           🔒 Falta la firma de Calidad: {prAbiertos.map((p) => p.nombre).join(', ')}.
-          <span className="block text-xs font-normal">
+          <span className="block text-sm font-normal">
             {prAbiertos.some((p) => p.estado === 'rechazado') ? 'Calidad rechazó un punto: corrígelo y vuelve a pedir la inspección. '
               : prAbiertos.every((p) => p.estado === 'solicitado') ? 'Inspección pedida: espera a Calidad. '
               : 'Al terminar ese trabajo, pide la inspección. '}
@@ -1279,115 +1359,176 @@ export default function MecanicoOTPage() {
         </button>
       )}
 
-      {/* Cronómetro de jornada */}
+      {/* ── Pasos: 1. horas del camión → 2. Empezar → checklist → 3. Terminé ──
+          Nunca un botón gris mudo: si algo falta, el botón lo dice y lleva ahí. */}
       {otNoDisponible ? (
-        <p className="rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-xs font-medium text-blue-700">
-          Esta OT ya no está entre tus OTs activas: probablemente ya fue finalizada.
-          Vuelve a «Mis OTs» para ver tu trabajo pendiente.
-        </p>
-      ) : (
-      <div className="flex gap-2">
-        {estado === 'asignada' && (
-          <button onClick={() => doTiming('iniciar')} disabled={timing.isPending || medidoresPendientes}
-                  className="flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-green-700 py-3 text-sm font-semibold text-white disabled:opacity-50">
-            <Play className="h-4 w-4" /> Iniciar jornada
-          </button>
-        )}
-        {otAbierta && !yoTrabajando && (
-          <button onClick={() => doTiming('iniciar')} disabled={timing.isPending}
-                  className="flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-green-700 py-3 text-sm font-semibold text-white disabled:opacity-50">
-            <Play className="h-4 w-4" />
-            {!miReloj && tecnicoId && relojes.length > 0 ? 'Sumarme' : 'Reanudar'}
-          </button>
-        )}
-        {otAbierta && yoTrabajando && (
-          <button onClick={() => doTiming('pausar')} disabled={timing.isPending}
-                  className="flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-amber-500 py-3 text-sm font-semibold text-white disabled:opacity-50">
-            <Pause className="h-4 w-4" /> Pausar
-          </button>
-        )}
-        {(estado === 'en_ejecucion' || estado === 'pausada') && (
-          <button onClick={abrirFinalizar} disabled={timing.isPending}
-                  className="flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-blue-600 py-3 text-sm font-semibold text-white disabled:opacity-50">
-            <CheckCircle2 className="h-4 w-4" /> Finalizar
-          </button>
-        )}
-      </div>
-      )}
-      {/* [MIG624] Quién más está en esta OT, con su reloj. */}
-      {!otNoDisponible && companeros.length > 0 && (
-        <div className="rounded-lg border border-gray-200 bg-white px-3 py-2 text-xs">
-          <div className="mb-1 font-semibold text-gray-600">
-            {tecnicoId ? 'También en esta OT' : 'Trabajando en esta OT'}
-          </div>
-          <div className="flex flex-wrap gap-1.5">
-            {companeros.map((r) => (
-              <span key={r.ejecucion_id}
-                    className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 font-medium ${
-                      r.estado === 'en_ejecucion' ? 'bg-green-100 text-green-800' : 'bg-gray-100 text-gray-600'}`}>
-                {r.estado === 'en_ejecucion' ? <Play className="h-3 w-3" /> : <Pause className="h-3 w-3" />}
-                {r.tecnico}
-              </span>
-            ))}
-          </div>
+        <div className="space-y-2 rounded-2xl border-2 border-blue-200 bg-blue-50 p-4">
+          <p className="text-base font-medium text-blue-800">
+            Este trabajo ya no está en tu lista: probablemente ya se terminó.
+          </p>
+          <BotonGrande tono="blanco" href="/m/taller">Volver a tu trabajo de hoy</BotonGrande>
         </div>
+      ) : (
+        <section aria-label="Pasos" className="space-y-2 rounded-2xl border-2 border-gray-200 bg-white p-3">
+          <ol className="flex items-center gap-1.5 text-sm font-semibold">
+            {['Horas', 'Empezar', 'Terminé'].map((n, i) => {
+              const num = i + 1
+              const hecho = num < paso
+              const actual = num === paso
+              return (
+                <li key={n} className={`flex flex-1 items-center justify-center gap-1 rounded-full px-2 py-1.5 ${
+                  hecho ? 'bg-pillado-green-100 text-pillado-green-800'
+                  : actual ? 'bg-pillado-orange-500 text-white' : 'bg-gray-100 text-gray-500'}`}>
+                  {hecho ? <Check className="h-4 w-4" /> : <span>{num}.</span>} {n}
+                </li>
+              )
+            })}
+          </ol>
+
+          {estado === 'asignada' ? (
+            medidoresPendientes ? (
+              <BotonGrande tono="naranjo" onClick={irAHoras}>
+                <Gauge className="h-5 w-5" /> 1. Anota las horas del camión
+              </BotonGrande>
+            ) : (
+              <BotonGrande onClick={() => doTiming('iniciar')} disabled={timing.isPending}>
+                <Play className="h-5 w-5" /> 2. Empezar
+              </BotonGrande>
+            )
+          ) : otAbierta ? (
+            <>
+              {yoTrabajando ? (
+                <BotonGrande tono="blanco" onClick={() => {
+                  if (primerMalSinFoto) irAItem(primerMalSinFoto)
+                  doTiming('pausar')
+                }} disabled={timing.isPending}>
+                  <Pause className="h-5 w-5" /> Pausar
+                </BotonGrande>
+              ) : (
+                <BotonGrande onClick={() => doTiming('iniciar')} disabled={timing.isPending}>
+                  <Play className="h-5 w-5" />
+                  {!miReloj && tecnicoId && relojes.length > 0 ? 'Sumarme a este trabajo' : 'Seguir trabajando'}
+                </BotonGrande>
+              )}
+              {bloqueoTermine ? (
+                <BotonGrande tono="naranjo" onClick={bloqueoTermine.ir} className="text-left">
+                  <AlertTriangle className="h-5 w-5 shrink-0" />
+                  <span className="min-w-0 break-words py-2">{bloqueoTermine.texto}</span>
+                </BotonGrande>
+              ) : (
+                <BotonGrande onClick={abrirFinalizar} disabled={timing.isPending}>
+                  <CheckCircle2 className="h-5 w-5" /> 3. Terminé
+                </BotonGrande>
+              )}
+            </>
+          ) : null}
+
+          {/* [MIG624] Quién más está en este trabajo, con su reloj. */}
+          {companeros.length > 0 && (
+            <div className="pt-1 text-sm">
+              <div className="mb-1 font-semibold text-gray-600">
+                {tecnicoId ? 'También en este trabajo' : 'Trabajando aquí'}
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {companeros.map((r) => (
+                  <span key={r.ejecucion_id}
+                        className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 font-medium ${
+                          r.estado === 'en_ejecucion' ? 'bg-pillado-green-100 text-pillado-green-800' : 'bg-gray-100 text-gray-600'}`}>
+                    {r.estado === 'en_ejecucion' ? <Play className="h-4 w-4" /> : <Pause className="h-4 w-4" />}
+                    {r.tecnico}
+                  </span>
+                ))}
+              </div>
+            </div>
+          )}
+        </section>
       )}
       {sinNombre && (
-        <p className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs font-medium text-amber-900">
-          Antes de empezar, elige tu nombre en la lista de mecánicos (arriba, en «Mis OTs»).
-          El taller entra con una cuenta compartida, así que la pantalla no sabe quién eres —
-          y el tiempo que se mide es el que después se reparte.
-        </p>
+        <div className="space-y-2 rounded-2xl border-2 border-amber-300 bg-amber-50 p-3">
+          <p className="text-base font-medium text-amber-900">
+            Primero di quién eres: vuelve a «Tu trabajo de hoy» y toca tu nombre.
+            El teléfono del taller es compartido y el tiempo se anota a nombre de quien trabaja.
+          </p>
+          <BotonGrande tono="blanco" href="/m/taller">Elegir mi nombre</BotonGrande>
+        </div>
       )}
       <MotivoPausaModal open={pidePausa} onClose={() => setPidePausa(false)}
                         onElegir={pausarCon} ocupado={timing.isPending} />
       {warnFoto && noOkSinFoto > 0 && (
-        <p className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs font-medium text-red-700">
-          Hay {noOkSinFoto} hallazgo{noOkSinFoto > 1 ? 's' : ''} NO OK sin foto. Saca la foto de cada
-          hallazgo antes de pausar o finalizar — la No Conformidad se reporta con esa foto.
+        <p className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-base font-medium text-red-700">
+          {noOkSinFoto === 1 ? 'Hay 1 cosa marcada «Mal» sin foto.' : `Hay ${noOkSinFoto} cosas marcadas «Mal» sin foto.`}{' '}
+          Sácale la foto antes de pausar o terminar: el jefe ve el problema con esa foto.
         </p>
       )}
       {warnFoto && fotosEntrega.length > 0 && (
-        <p className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs font-medium text-red-700">
-          Entrega en arriendo: faltan {fotosEntrega.length} foto{fotosEntrega.length > 1 ? 's' : ''} obligatoria
-          {fotosEntrega.length > 1 ? 's' : ''} del checklist ({fotosEntrega.map((i) => i.codigo).filter(Boolean).join(', ')}).
-          La foto del estado al entregar es la defensa del recobro cuando el equipo vuelva.
+        <p className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-base font-medium text-red-700">
+          Entrega en arriendo: faltan {fotosEntrega.length} foto{fotosEntrega.length > 1 ? 's' : ''} del checklist
+          ({fotosEntrega.map((i) => i.descripcion).join(', ')}).
+          La foto de cómo se entregó es la defensa cuando el camión vuelva.
         </p>
       )}
       {timing.isError && (
-        <p className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs font-medium text-red-700">
-          No se pudo registrar la acción: {(timing.error as Error).message}
+        <p className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-base font-medium text-red-700">
+          No se pudo guardar: {(timing.error as Error).message}
         </p>
       )}
-      <p className="text-[11px] text-gray-500 flex items-center gap-1">
-        <AlertTriangle className="h-3 w-3 text-amber-500" />
-        Al pausar o finalizar, las tareas NO OK se reportan como No Conformidad al jefe.
-      </p>
 
-      {/* [MIG397] Con cuánto uso volvió el equipo. Va antes que todo lo demás
-          porque [MIG496] sin medidores no se abre el checklist, y al guardarlos
-          el reloj de la jornada parte solo. */}
+      {/* Avisar al jefe: foto o nota, repuesto o problema — un solo lugar. */}
+      {!otNoDisponible && (
+        <BotonGrande tono="naranjo" onClick={() => setAvisar(true)}>
+          <Megaphone className="h-5 w-5" /> Avisar al jefe
+        </BotonGrande>
+      )}
+      {avisar && (
+        <Modal open onClose={() => setAvisar(false)} title="Avisar al jefe">
+          <div className="space-y-3">
+            <button type="button" onClick={() => { setAvisar(false); setNotaPedido({ token: Date.now(), prefijo: '' }) }}
+                    className="flex min-h-[64px] w-full items-center gap-3 rounded-2xl border-2 border-gray-200 bg-white px-4 text-left active:bg-gray-50">
+              <Camera className="h-7 w-7 shrink-0 text-blue-600" />
+              <span><span className="block text-lg font-semibold text-pillado-ink">Foto o nota</span>
+                <span className="block text-sm text-gray-600">algo que viste y el jefe debe saber</span></span>
+            </button>
+            <button type="button" onClick={() => { setAvisar(false); setRepuestoToken(Date.now()) }}
+                    className="flex min-h-[64px] w-full items-center gap-3 rounded-2xl border-2 border-gray-200 bg-white px-4 text-left active:bg-gray-50">
+              <Package className="h-7 w-7 shrink-0 text-pillado-orange-600" />
+              <span><span className="block text-lg font-semibold text-pillado-ink">Pedir repuesto</span>
+                <span className="block text-sm text-gray-600">el jefe lo aprueba y bodega lo prepara</span></span>
+            </button>
+            <button type="button" onClick={() => { setAvisar(false); setNotaPedido({ token: Date.now(), prefijo: 'Problema: ' }) }}
+                    className="flex min-h-[64px] w-full items-center gap-3 rounded-2xl border-2 border-gray-200 bg-white px-4 text-left active:bg-gray-50">
+              <AlertTriangle className="h-7 w-7 shrink-0 text-red-600" />
+              <span><span className="block text-lg font-semibold text-pillado-ink">Problema</span>
+                <span className="block text-sm text-gray-600">no puedo seguir, falta algo, encontré otra falla</span></span>
+            </button>
+            <p className="text-sm text-gray-600">
+              Para insumos del taller (guantes, trapos, discos) usa «Pedir insumos» en «Más», en tu trabajo de hoy.
+            </p>
+          </div>
+        </Modal>
+      )}
+
+      {/* [MIG397] Con cuánto uso volvió el equipo: [MIG496] sin esto no se abre
+          el checklist, y al guardarlo el reloj de la jornada parte solo. */}
       <MedidoresSection otId={otId} online={online}
                         onGuardado={() => { if (estado === 'asignada') doTiming('iniciar') }} />
-      {medidoresPendientes && (
-        <p className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs font-medium text-amber-900">
-          El checklist está bloqueado hasta que guardes los medidores del equipo.
-          Al guardarlos, el reloj de la jornada parte solo.
-        </p>
-      )}
 
-      {/* Repuestos y materiales para reparar (los valida el jefe) */}
-      <RecursosSection otId={otId} online={online}
+      {/* Repuestos: en qué va cada uno (MIG749) y pedir uno nuevo */}
+      <RecursosSection otId={otId} online={online} abrirToken={repuestoToken}
                        prefill={prefillRecurso} onPrefillConsumido={() => setPrefillRecurso(null)} />
 
-      {/* Notas con foto (anexo para el jefe, por si se escapa algo del checklist) */}
-      <NotasSection otId={otId} />
+      {/* Notas con foto (para el jefe, por si se escapa algo del checklist) */}
+      <NotasSection otId={otId} pedido={notaPedido} />
+
+      {ot?.activo_id && (
+        <AntecedentesOT otId={otId} activoId={ot.activo_id} online={online}
+                        equipo={ot.activo_patente ?? ot.activo_codigo ?? ''} />
+      )}
 
       {/* Este equipo ya se inspeccionó completo: la OT trae solo las NC (MIG270) */}
       {(items ?? [])[0]?.instance_arrastre && total > 0 && (
-        <p className="rounded-lg border border-orange-200 bg-orange-50 px-3 py-2 text-[11px] text-orange-800">
-          <span className="font-semibold">Solo las no conformidades.</span>{' '}
-          El checklist completo ya se hizo en una OT anterior: aquí van las {total} tareas que salieron NO OK.
+        <p className="rounded-lg border border-orange-200 bg-orange-50 px-3 py-2 text-sm text-orange-800">
+          <span className="font-semibold">Solo lo que salió mal.</span>{' '}
+          La revisión completa ya se hizo antes: aquí van las {total} tareas que hay que arreglar.
         </p>
       )}
 
@@ -1400,8 +1541,8 @@ export default function MecanicoOTPage() {
       {/* [Entrega] Paso del cliente: revisar el resumen y firmar, y listo */}
       {esEntrega && itemFirmaCliente && !medidoresPendientes && total > 0 && (
         clienteFirmado ? (
-          <p className="rounded-lg border border-green-300 bg-green-50 px-3 py-2 text-xs font-semibold text-green-800">
-            ✓ El cliente ya firmó la entrega. Pulsa <span className="font-bold">Finalizar</span> para cerrar el acta.
+          <p className="rounded-lg border border-green-300 bg-green-50 px-3 py-2 text-sm font-semibold text-green-800">
+            ✓ El cliente ya firmó la entrega. Toca <span className="font-bold">3. Terminé</span> para cerrar el acta.
           </p>
         ) : listoParaCliente ? (
           <button type="button" onClick={() => setRevCliente(true)}
@@ -1409,20 +1550,28 @@ export default function MecanicoOTPage() {
             <CheckCircle2 className="h-5 w-5" /> Cliente: revisar y firmar
           </button>
         ) : (
-          <p className="rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-[11px] text-blue-800">
+          <p className="rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-sm text-blue-800">
             <span className="font-semibold">Deja el checklist avanzado antes de que llegue el cliente.</span>{' '}
             {faltanCliente > 0 && `Faltan ${faltanCliente} tareas (incluida la firma del técnico). `}
-            {fotosEntrega.length > 0 && `Faltan ${fotosEntrega.length} fotos (${fotosEntrega.map((i) => i.codigo).filter(Boolean).join(', ')}). `}
+            {fotosEntrega.length > 0 && `Faltan ${fotosEntrega.length} fotos (${fotosEntrega.map((i) => i.descripcion).join(', ')}). `}
             Cuando esté todo listo, el cliente solo revisa el resumen y firma.
           </p>
         )
+      )}
+
+      {medidoresPendientes && total > 0 && (
+        <button type="button" onClick={irAHoras}
+                className="w-full rounded-2xl border-2 border-amber-300 bg-amber-50 px-3 py-2.5 text-left text-base font-medium text-amber-900">
+          El checklist está bloqueado hasta que anotes las horas del camión.
+          Al guardarlas, el reloj parte solo. <span className="underline">Toca aquí para anotarlas.</span>
+        </button>
       )}
 
       {/* Checklist — [MIG496] bloqueado (gris, sin toques) hasta guardar medidores */}
       {isLoading ? (
         <div className="flex justify-center py-8"><Spinner /></div>
       ) : total === 0 ? (
-        <p className="py-8 text-center text-sm text-gray-500">Esta OT no tiene checklist (¿se cargó con conexión?).</p>
+        <p className="py-8 text-center text-base text-gray-600">Este trabajo no tiene checklist (¿se abrió alguna vez con señal?).</p>
       ) : (
         <div aria-disabled={medidoresPendientes}
              className={medidoresPendientes ? 'pointer-events-none select-none space-y-3 opacity-50' : 'space-y-3'}>
@@ -1437,10 +1586,10 @@ export default function MecanicoOTPage() {
               type="button"
               onClick={() => toggleBloque(g.bloque)}
               aria-expanded={abierto}
-              className="sticky top-0 z-10 flex w-full items-center gap-2 rounded bg-gray-100 px-2 py-2 text-left active:bg-gray-200">
-              <ChevronDown className={`h-4 w-4 shrink-0 text-gray-500 transition-transform ${abierto ? '' : '-rotate-90'}`} />
-              <span className="text-xs font-semibold text-gray-700">{bloqueLabel(g.bloque)}</span>
-              <span className={`ml-auto shrink-0 rounded-full px-2 py-0.5 text-[10px] font-medium ${
+              className="sticky top-0 z-10 flex min-h-[52px] w-full items-center gap-2 rounded-xl bg-gray-100 px-3 py-2 text-left active:bg-gray-200">
+              <ChevronDown className={`h-5 w-5 shrink-0 text-gray-500 transition-transform ${abierto ? '' : '-rotate-90'}`} />
+              <span className="text-base font-semibold text-pillado-ink">{bloqueLabel(g.bloque)}</span>
+              <span className={`ml-auto shrink-0 rounded-full px-2 py-0.5 text-sm font-medium ${
                 completo ? 'bg-green-100 text-green-700' : 'bg-white text-gray-500'}`}>
                 {completo && <Check className="mr-0.5 inline h-2.5 w-2.5" />}{nHechas}/{nTotal}
               </span>
@@ -1448,23 +1597,24 @@ export default function MecanicoOTPage() {
             {abierto && (
             <div className="space-y-2 pt-2">
               {g.items.map((it) => (
-                <div key={it.instance_item_id} className="rounded-xl border border-gray-200 bg-white p-3">
+                <div key={it.instance_item_id} id={`item-${it.instance_item_id}`}
+                     className={`scroll-mt-20 rounded-2xl border-2 bg-white p-3 ${
+                       it.resultado === 'no_ok' && !it.foto_url ? 'border-red-300' : 'border-gray-200'}`}>
                   <div className="flex items-start gap-1.5">
-                    {it.codigo && <span className="text-[10px] font-mono text-gray-500">{it.codigo}</span>}
-                    <p className="flex-1 text-sm text-gray-800">{it.descripcion}</p>
+                    <p className="flex-1 text-base text-pillado-ink">{it.descripcion}</p>
                     {it.tiempo_min != null && (
-                      <span className="flex items-center gap-0.5 text-[10px] text-gray-500"><Clock className="h-3 w-3" />{it.tiempo_min}m</span>
+                      <span className="flex items-center gap-0.5 text-sm text-gray-500"><Clock className="h-3 w-3" />{it.tiempo_min}m</span>
                     )}
                   </div>
                   <div className="mt-1 flex flex-wrap gap-1">
-                    {it.requiere_foto && <span className="text-[9px] px-1 rounded bg-blue-100 text-blue-700">pide foto</span>}
-                    {it.critico && <span className="text-[9px] px-1 rounded bg-red-100 text-red-700">crítica</span>}
-                    {it.arrastre && <span className="text-[9px] px-1 rounded bg-orange-100 text-orange-700">no conformidad</span>}
+                    {it.requiere_foto && <span className="rounded-full bg-blue-100 px-2 py-0.5 text-sm text-blue-800">lleva foto</span>}
+                    {it.critico && <span className="rounded-full bg-red-100 px-2 py-0.5 text-sm text-red-800">importante</span>}
+                    {it.arrastre && <span className="rounded-full bg-orange-100 px-2 py-0.5 text-sm text-orange-800">problema anterior</span>}
                   </div>
                   {/* Viene NO OK de la inspección anterior (MIG270) */}
                   {it.arrastre && (
-                    <p className="mt-1 text-[11px] text-orange-700">
-                      Salió NO OK en la inspección anterior
+                    <p className="mt-1 text-sm text-orange-700">
+                      Salió mal en la revisión anterior
                       {it.arrastre_observacion ? `: ${it.arrastre_observacion}` : '.'}
                     </p>
                   )}
@@ -1475,8 +1625,8 @@ export default function MecanicoOTPage() {
                                    conObs={it.momento_uso === 'recepcion_devolucion'}
                                    onChange={(v) => setResultado(it, v)} />
                       {it.observado && (
-                        <p className="mt-1 text-[11px] text-amber-700">
-                          Queda como NC para la próxima OS (no bloquea el certificado).
+                        <p className="mt-1 text-sm text-amber-700">
+                          Queda anotado como problema para la próxima orden de servicio (no frena el certificado).
                           {!(observations[it.instance_item_id] ?? it.observacion) && ' Escribe abajo qué observaste.'}
                         </p>
                       )}
@@ -1496,20 +1646,20 @@ export default function MecanicoOTPage() {
 
                   {/* Hallazgo NO OK: foto obligatoria + pedir repuesto ahí mismo */}
                   {it.resultado === 'no_ok' && (
-                    <div className="mt-2 flex items-center gap-2">
+                    <div className="mt-2 flex flex-wrap items-center gap-2">
                       {!it.foto_url ? (
                         <button onClick={() => fileRefs.current[it.instance_item_id]?.click()}
-                                className="flex items-center gap-1 rounded-lg border border-red-300 bg-red-50 px-2 py-1.5 text-[11px] font-semibold text-red-700">
-                          <Camera className="h-3.5 w-3.5" /> Foto obligatoria
+                                className="flex min-h-[52px] items-center gap-1.5 rounded-xl border-2 border-red-400 bg-red-50 px-4 text-base font-semibold text-red-700">
+                          <Camera className="h-5 w-5" /> Sacar foto (obligatoria)
                         </button>
                       ) : (
-                        <span className="flex items-center gap-1 text-[11px] text-green-700">
-                          <Check className="h-3.5 w-3.5" /> Foto del hallazgo OK
+                        <span className="flex items-center gap-1 text-base text-pillado-green-700">
+                          <Check className="h-5 w-5" /> Foto lista
                         </span>
                       )}
                       <button onClick={() => setPrefillRecurso({ instanceItemId: it.instance_item_id, texto: it.descripcion })}
-                              className="flex items-center gap-1 rounded-lg border border-orange-300 bg-orange-50 px-2 py-1.5 text-[11px] font-semibold text-orange-700">
-                        <Package className="h-3.5 w-3.5" /> Pedir repuesto
+                              className="flex min-h-[52px] items-center gap-1.5 rounded-xl border-2 border-pillado-orange-300 bg-pillado-orange-50 px-4 text-base font-semibold text-pillado-orange-700">
+                        <Package className="h-5 w-5" /> Pedir repuesto
                       </button>
                     </div>
                   )}
@@ -1534,8 +1684,9 @@ export default function MecanicoOTPage() {
                                 <button type="button" title="Quitar esta foto"
                                         disabled={quitarFoto.isPending}
                                         onClick={() => quitarFoto.mutate({ instanceItemId: it.instance_item_id, url: u })}
-                                        className="absolute -right-1.5 -top-1.5 flex h-5 w-5 items-center justify-center rounded-full border border-red-200 bg-white text-red-600 shadow-sm disabled:opacity-50">
-                                  <X className="h-3 w-3" />
+                                        aria-label="Quitar esta foto"
+                                        className="absolute -right-2 -top-2 flex h-9 w-9 items-center justify-center rounded-full border-2 border-red-200 bg-white text-red-600 shadow-sm disabled:opacity-50">
+                                  <X className="h-5 w-5" />
                                 </button>
                               )}
                             </div>
@@ -1546,18 +1697,18 @@ export default function MecanicoOTPage() {
                   })()}
 
                   <div className="mt-2 flex gap-2">
-                    <input type="text" placeholder="Observación…"
+                    <input type="text" placeholder="Comentario (opcional)…" aria-label="Comentario"
                            value={observations[it.instance_item_id] ?? it.observacion ?? ''}
                            onChange={(e) => setObservations((p) => ({ ...p, [it.instance_item_id]: e.target.value }))}
                            onBlur={() => saveObs(it)}
-                           className="flex-1 rounded-lg border border-gray-200 px-3 py-2 text-sm" />
+                           className="min-h-[52px] min-w-0 flex-1 rounded-xl border border-gray-300 px-3 text-base" />
                     <button type="button" onClick={() => fileRefs.current[it.instance_item_id]?.click()}
-                            title="Cámara o galería · varias fotos o video"
-                            className={`flex h-10 min-w-10 items-center justify-center gap-1 rounded-lg border px-2 ${
+                            title="Cámara o galería · varias fotos o video" aria-label="Agregar foto"
+                            className={`flex h-[52px] min-w-[56px] items-center justify-center gap-1 rounded-xl border-2 px-2 ${
                               it.foto_url ? 'border-green-300 bg-green-50 text-green-600'
                                 : it.requiere_foto ? 'border-blue-300 bg-blue-50 text-blue-600' : 'border-gray-200 text-gray-500'}`}>
-                      {marcar.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Camera className="h-4 w-4" />}
-                      <Plus className="h-3 w-3" />
+                      {marcar.isPending ? <Loader2 className="h-5 w-5 animate-spin" /> : <Camera className="h-6 w-6" />}
+                      <Plus className="h-4 w-4" />
                     </button>
                     <input ref={(el) => { fileRefs.current[it.instance_item_id] = el }} type="file"
                            accept="image/*,video/*" multiple className="hidden"
@@ -1587,32 +1738,32 @@ export default function MecanicoOTPage() {
 
       {/* Modal finalizar con firma del técnico */}
       {finalizar && (
-        <Modal open onClose={() => setFinalizar(false)} title="Finalizar OT">
+        <Modal open onClose={() => setFinalizar(false)} title="Terminar el trabajo">
           <div className="space-y-3">
             <p className="text-sm text-gray-600">
-              Firma para cerrar tu trabajo. Las tareas NO OK ya se reportaron como No Conformidad.
+              Firma para cerrar tu trabajo. Lo que marcaste «Mal» ya le llegó al jefe como problema.
             </p>
             <label className="flex items-center gap-2 text-sm">
               <input type="checkbox" checked={conObs} onChange={(e) => setConObs(e.target.checked)} />
-              Finalizar con observaciones
+              Quiero dejar un comentario
             </label>
             {conObs && (
               <textarea value={obsFin} onChange={(e) => setObsFin(e.target.value)} rows={2}
-                        placeholder="Observaciones…" className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm" />
+                        placeholder="Comentario para el jefe…" className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm" />
             )}
             {/* [MIG677] Lo que aprende el Copiloto. Opcional y sin formularios:
                 el síntoma ya viene de la OT; basta una línea de causa y otra de lo hecho. */}
             {casoSintoma && (
               <div className="rounded-lg border border-indigo-200 bg-indigo-50/60 px-3 py-2.5">
-                <p className="text-xs font-semibold text-indigo-900">Para el próximo mecánico (opcional)</p>
-                <p className="mt-1 text-[11px] text-indigo-800">Falla: {casoSintoma}</p>
+                <p className="text-sm font-semibold text-indigo-900">Para el próximo mecánico (opcional)</p>
+                <p className="mt-1 text-sm text-indigo-800">Falla: {casoSintoma}</p>
                 <input value={casoCausa} onChange={(e) => setCasoCausa(e.target.value)}
                        placeholder="¿Cuál fue la causa? Ej: arnés rozado detrás del tablero"
                        className="mt-1.5 w-full rounded-lg border border-indigo-200 px-2.5 py-1.5 text-sm" />
                 <input value={casoHecho} onChange={(e) => setCasoHecho(e.target.value)}
                        placeholder="¿Qué hiciste? Ej: reparé arnés y cambié fusible F12"
                        className="mt-1.5 w-full rounded-lg border border-indigo-200 px-2.5 py-1.5 text-sm" />
-                <p className="mt-1 text-[10px] text-indigo-700">
+                <p className="mt-1 text-sm text-indigo-700">
                   Si lo dejas escrito, el Copiloto se lo muestra al próximo que tenga esta falla.
                 </p>
               </div>
@@ -1623,28 +1774,28 @@ export default function MecanicoOTPage() {
                 salida que existe y que el jefe de taller revisa después. */}
             {pidePendientes && (
               <div className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2.5">
-                <p className="text-xs font-medium text-amber-900">
+                <p className="text-sm font-medium text-amber-900">
                   {timing.isError && (timing.error as Error).name === 'PENDIENTES'
                     ? (timing.error as Error).message
                     : `Quedan ${pendientesOblig} tareas obligatorias sin marcar.`}
                 </p>
-                <label className="mt-2 block text-[11px] font-medium text-amber-900">
+                <label className="mt-2 block text-sm font-medium text-amber-900">
                   ¿Por qué quedaron sin hacer?
                   <textarea rows={2} value={motivoPend}
                             onChange={(e) => setMotivoPend(e.target.value)}
                             placeholder="Ej: falta el repuesto del filtro, el cliente se llevó el equipo"
                             className="mt-0.5 w-full rounded-lg border border-amber-300 px-2 py-1.5 text-sm" />
                 </label>
-                <p className="mt-1 text-[10px] text-amber-800">
-                  La OT queda cerrada y marcada para que el jefe de taller la revise. Hasta que
-                  la valide, este trabajo no cuenta para el bono.
+                <p className="mt-1 text-sm text-amber-800">
+                  El trabajo queda cerrado y marcado para que el jefe lo revise. Hasta que
+                  lo apruebe, no cuenta para el bono.
                 </p>
               </div>
             )}
 
             {timing.isError && !pidePendientes && (
-              <p className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs font-medium text-red-700">
-                No se pudo finalizar: {(timing.error as Error).message}
+              <p className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm font-medium text-red-700">
+                No se pudo terminar: {(timing.error as Error).message}
               </p>
             )}
           </div>
@@ -1655,7 +1806,7 @@ export default function MecanicoOTPage() {
                         || (pidePendientes && motivoPend.trim().length < 10)}
               onClick={confirmFinalizar}>
               {timing.isPending ? <Spinner className="h-4 w-4 mr-1" /> : <CheckCircle2 className="h-4 w-4 mr-1" />}
-              {pidePendientes ? 'Cerrar igual — lo revisa el jefe' : 'Finalizar'}
+              {pidePendientes ? 'Cerrar igual — lo revisa el jefe' : 'Terminar'}
             </Button>
           </ModalFooter>
         </Modal>
