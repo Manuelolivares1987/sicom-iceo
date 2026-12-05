@@ -8,7 +8,7 @@
  * FASE 5.6: dashboards prioritarios implementados:
  *   - administrador, gerencia, subgerente_operaciones (via ExecutiveDashboard
  *     existente como fallback temporal, mas bloque admin para admin)
- *   - jefe_mantenimiento / supervisor / planificador → MantenimientoDashboard
+ *   - jefe_mantenimiento / supervisor / planificador → HoyEnElTaller (05-12-2026)
  *   - tecnico_mantenimiento → TecnicoDashboard
  *   - bodeguero → BodegueroDashboard
  *   - operador_abastecimiento → AbastecimientoDashboard
@@ -27,7 +27,8 @@ import { ExecutiveDashboard } from './executive-dashboard'
 import { CommercialDashboard } from './commercial-dashboard'
 import { OperationsDashboard } from './operations-dashboard'
 import { AdminDashboard } from './roles/admin-dashboard'
-import { MantenimientoDashboard } from './roles/mantenimiento-dashboard'
+// [05-12-2026] El jefe de taller abre en «Hoy en el taller»: 6 tarjetas con una acción cada una.
+import { HoyEnElTaller } from '@/components/operaciones/hoy-en-el-taller'
 import { TecnicoDashboard } from './roles/tecnico-dashboard'
 import { BodegueroDashboard } from './roles/bodeguero-dashboard'
 import { AbastecimientoDashboard } from './roles/abastecimiento-dashboard'
@@ -55,7 +56,7 @@ export function RoleDashboardRouter({ fallback }: RoleDashboardRouterProps) {
     case 'jefe_mantenimiento':
     case 'supervisor':
     case 'planificador':
-      return <MantenimientoDashboard />
+      return <HoyEnElTaller />
 
     case 'prevencionista':
       return <PrevencionDashboard />
