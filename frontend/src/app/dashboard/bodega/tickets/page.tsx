@@ -19,12 +19,20 @@ import { useToast } from '@/contexts/toast-context'
 import { useRequireAuth } from '@/hooks/use-require-auth'
 import {
   useTicketsEmitibles, useTickets, useTicketItems, useBodegasTaller, useStockProductos,
-  useCrearTicket, useEntregarTicket, useAnularTicket,
+  useCrearTicket, useAnularTicket,
 } from '@/hooks/use-bodega-tickets'
 import {
   getTicketByFolio, subirFirmaTicket, enviarItemACompra, asignarProductoItem, getDisponibilidadVales,
   type TicketEmitible, type BodegaTicket, type DisponibilidadVale,
 } from '@/lib/services/bodega-tickets'
+import { WifiOff } from 'lucide-react'
+import { useEnLinea } from '@/hooks/use-senal'
+import { DatosDeHace } from '@/components/offline/datos-de-hace'
+import { AbraConSenal, useSinDatosSinSenal } from '@/components/offline/sin-datos-sin-senal'
+import { BotonNecesitaSenal } from '@/components/offline/boton-necesita-senal'
+import { dataUrlABlob, ejecutarOEncolar } from '@/lib/offline/operacion-con-archivos'
+import { opEntregaVale } from '@/lib/offline/bodega-panel-offline'
+import type { BodegaTicketItem } from '@/lib/services/bodega-tickets'
 
 // [MIG675] ¿Alcanza el stock para este vale? El stock se reparte por orden de
 // llegada: si un vale anterior ya se llevó el último filtro, este lo dice antes
@@ -253,6 +261,7 @@ function AmarrarProducto({ itemId, pedido, actualCodigo, actualNombre, onListo }
 // ── Emitir (jefe) ─────────────────────────────────────────────────────────────
 function EmitirTab() {
   const toast = useToast()
+  const enLineaEmitir = useEnLinea()
   const { data: emitibles, isLoading } = useTicketsEmitibles()
   const crear = useCrearTicket()
   const [target, setTarget] = useState<TicketEmitible | null>(null)
@@ -308,7 +317,7 @@ function EmitirTab() {
           </div>
           <ModalFooter>
             <Button variant="outline" onClick={() => setTarget(null)}>Cancelar</Button>
-            <Button disabled={!firma || crear.isPending} onClick={emitir}>
+            <Button disabled={!firma || crear.isPending || !enLineaEmitir} title={enLineaEmitir ? undefined : 'Necesita señal'} onClick={emitir}>
               {crear.isPending ? <Spinner className="h-4 w-4 mr-1" /> : <PenLine className="h-4 w-4 mr-1" />}
               Emitir ticket
             </Button>
@@ -387,6 +396,8 @@ function DespacharTab() {
 
   // Vales pendientes (emitido/parcial): el bodeguero los ve SIN escanear nada
   const { data: todos, isLoading: cargandoLista } = useTickets()
+  const enLinea = useEnLinea()
+  const sinDatos = useSinDatosSinSenal(todos !== undefined)
   const pendientes = useMemo(
     () => (todos ?? []).filter((t) => t.estado === 'emitido' || t.estado === 'parcial'),
     [todos])
@@ -404,7 +415,7 @@ function DespacharTab() {
   const [bodegaId, setBodegaId] = useState('')
   const productoIds = useMemo(() => (items ?? []).map((i) => i.producto_id).filter(Boolean) as string[], [items])
   const { data: stock } = useStockProductos(bodegaId || null, productoIds)
-  const entregar = useEntregarTicket()
+  const [enviandoEntrega, setEnviandoEntrega] = useState(false)
   const [cant, setCant] = useState<Record<string, string>>({})
   const [firmaBod, setFirmaBod] = useState('')
   const [entregadoA, setEntregadoA] = useState('')
@@ -426,6 +437,13 @@ function DespacharTab() {
   async function buscar(f: string) {
     const limpio = extraerFolio(f)
     if (!limpio) return
+    // [Ola 2 offline] Sin señal se busca en los vales que ya están en el equipo.
+    if (!enLinea) {
+      const t = (todos ?? []).find((x) => x.folio.toUpperCase() === limpio.toUpperCase()) ?? null
+      if (!t) toast.error('Sin señal: ese vale no está guardado en este equipo.')
+      setTicket(t); setCant({}); setResultado(null); setEntregaError(null)
+      return
+    }
     setBuscando(true)
     try {
       const t = await getTicketByFolio(limpio)
@@ -506,17 +524,44 @@ function DespacharTab() {
       .map((i) => ({ ticket_item_id: i.id, cantidad: Number(cant[i.id] || 0) }))
       .filter((e) => e.cantidad > 0)
     if (entregas.length === 0) { setEntregaError('Ingresa al menos una cantidad a entregar.'); return }
+    // [Ola 2 offline] Con o sin señal: la entrega lleva su client_uuid (MIG761)
+    // y la firma va a una ruta fija; sin señal queda en el teléfono y sube sola.
+    setEnviandoEntrega(true)
     try {
-      const firmaUrl = firmaBod ? await subirFirmaTicket(firmaBod, 'bodeguero') : null
-      const r = await entregar.mutateAsync({
-        ticketId: ticket.id, bodegaId, entregas, entregadoA: entregadoA.trim() || null, firmaBodegueroUrl: firmaUrl,
+      const nombre = aQuienSeCarga(ticket).titulo
+      const r = await ejecutarOEncolar({
+        tipo: opEntregaVale.tipo,
+        ejecutar: opEntregaVale.ejecutar,
+        resumen: `Vale ${ticket.folio} · ${nombre} · ${entregas.reduce((a, e) => a + e.cantidad, 0)} un.`,
+        vars: { ticketId: ticket.id, folio: ticket.folio, bodegaId, entregas, entregadoA: entregadoA.trim() || null },
+        blobs: { firma: firmaBod ? dataUrlABlob(firmaBod) : null },
       })
-      setResultado({ despacho: r.despacho_folio, estado: r.estado })
-      const t = await getTicketByFolio(ticket.folio)  // refrescar estado
-      setTicket(t)
+      if (r.estado === 'subido') {
+        setResultado({ despacho: r.resultado.despacho_folio, estado: r.resultado.estado })
+        qc.invalidateQueries({ queryKey: ['tickets'] })
+        qc.invalidateQueries({ queryKey: ['ticket-items'] })
+        qc.invalidateQueries({ queryKey: ['stock-productos'] })
+        qc.invalidateQueries({ queryKey: ['bodega-hoy'] })
+        const t = await getTicketByFolio(ticket.folio)  // refrescar estado
+        setTicket(t)
+        toast.success(r.resultado.estado === 'entregado' ? 'Entrega total — ticket cerrado' : 'Entrega parcial registrada')
+      } else {
+        // Se ve ya hecho en este equipo (lo que queda pendiente en el vale).
+        const porItem = new Map(entregas.map((e) => [e.ticket_item_id, e.cantidad]))
+        const nuevos = (items ?? []).map((i) => {
+          const c = porItem.get(i.id) ?? 0
+          return c ? { ...i, cantidad_entregada: i.cantidad_entregada + c, pendiente: Math.max(0, i.pendiente - c) } : i
+        })
+        qc.setQueryData<BodegaTicketItem[]>(['ticket-items', ticket.id], nuevos)
+        const estado = nuevos.every((i) => i.pendiente <= 0) ? 'entregado' : 'parcial'
+        qc.setQueriesData<BodegaTicket[]>({ queryKey: ['tickets'] }, (prev) =>
+          prev?.map((t) => (t.id === ticket.id ? { ...t, estado } : t)))
+        setTicket({ ...ticket, estado })
+        setResultado({ despacho: null, estado: 'pendiente' })
+        toast.success('Sin señal: la entrega quedó guardada en el teléfono y se sube sola.')
+      }
       setCant({}); setFirmaBod('')
-      toast.success(r.estado === 'entregado' ? 'Entrega total — ticket cerrado' : 'Entrega parcial registrada')
-    } catch (e) { setEntregaError((e as Error).message) }
+    } catch (e) { setEntregaError((e as Error).message) } finally { setEnviandoEntrega(false) }
   }
 
   return (
@@ -543,13 +588,16 @@ function DespacharTab() {
 
       {/* Lista de vales pendientes: tocar uno lo carga para despachar */}
       {!ticket && (
-        cargandoLista ? (
+        sinDatos ? <AbraConSenal que="los vales" /> : cargandoLista ? (
           <div className="flex justify-center py-8"><Spinner /></div>
         ) : pendientes.length === 0 ? (
           <p className="py-8 text-center text-sm text-gray-500">No hay vales pendientes de despacho. 🎉</p>
         ) : (
           <div className="space-y-2">
-            <p className="text-xs text-gray-500">{pendientes.length} vale{pendientes.length !== 1 ? 's' : ''} por despachar — toca uno para gestionarlo:</p>
+            <div className="flex flex-wrap items-center gap-2">
+              <p className="text-xs text-gray-500">{pendientes.length} vale{pendientes.length !== 1 ? 's' : ''} por despachar — toca uno para gestionarlo:</p>
+              <DatosDeHace queryKey={['tickets', 'all']} className="ml-auto" />
+            </div>
             {pendientes.map((t) => (
               <button key={t.id} type="button" onClick={() => buscar(t.folio)}
                       className="w-full text-left">
@@ -688,7 +736,7 @@ function DespacharTab() {
                             así que el primer amarre puede estar equivocado. Se
                             corta al haber entrega parcial, porque ahí el descuento
                             ya salió de un artículo concreto. */}
-                        {usable && i.pendiente > 0 && i.cantidad_entregada === 0 && (
+                        {usable && enLinea && i.pendiente > 0 && i.cantidad_entregada === 0 && (
                           <AmarrarProducto itemId={i.id}
                                            pedido={i.descripcion ?? 'el ítem'}
                                            actualCodigo={i.producto_codigo}
@@ -696,11 +744,11 @@ function DespacharTab() {
                                            onListo={() => refetchItems()} />
                         )}
                         {usable && i.pendiente > 0 && (
-                          <button type="button" onClick={() => mandarACompra(i)} disabled={aCompraBusy === i.id}
+                          <button type="button" onClick={() => mandarACompra(i)} disabled={aCompraBusy === i.id || !enLinea}
                                   title="No lo voy a entregar: enviar solicitud de compra a adquisiciones"
                                   className="flex shrink-0 items-center gap-1 rounded-lg border border-indigo-300 bg-indigo-50 px-2 py-1.5 text-[11px] font-semibold text-indigo-700 disabled:opacity-50">
-                            {aCompraBusy === i.id ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <ShoppingCart className="h-3.5 w-3.5" />}
-                            A compra
+                            {aCompraBusy === i.id ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : enLinea ? <ShoppingCart className="h-3.5 w-3.5" /> : <WifiOff className="h-3.5 w-3.5" />}
+                            {enLinea ? 'A compra' : 'Necesita señal'}
                           </button>
                         )}
                         {i.pendiente <= 0 && <CheckCircle2 className="h-4 w-4 text-green-600" />}
@@ -747,9 +795,9 @@ function DespacharTab() {
                       <span>{entregaError}</span>
                     </div>
                   )}
-                  <Button variant="primary" className="w-full" disabled={entregar.isPending} onClick={confirmar}>
-                    {entregar.isPending ? <Spinner className="h-4 w-4 mr-1" /> : <CheckCircle2 className="h-4 w-4 mr-1" />}
-                    Confirmar entrega (rebaja FIFO)
+                  <Button variant="primary" className="w-full" disabled={enviandoEntrega} onClick={confirmar}>
+                    {enviandoEntrega ? <Spinner className="h-4 w-4 mr-1" /> : <CheckCircle2 className="h-4 w-4 mr-1" />}
+                    {enLinea ? 'Confirmar entrega (rebaja FIFO)' : 'Confirmar entrega (se sube al volver la señal)'}
                   </Button>
                 </>
               )}
@@ -758,7 +806,13 @@ function DespacharTab() {
         </>
       )}
 
-      {resultado && (
+      {resultado && resultado.estado === 'pendiente' && (
+        <div role="status" className="flex items-start gap-2 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
+          <WifiOff className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
+          <span>Entrega guardada en el teléfono: <b>1 pendiente</b>. Se sube sola cuando vuelva la señal (ver <a className="font-semibold underline" href="/dashboard/pendientes/">Pendientes</a>).</span>
+        </div>
+      )}
+      {resultado && resultado.estado !== 'pendiente' && (
         <div className="rounded-lg bg-green-50 border border-green-200 p-3 text-sm text-green-800">
           {resultado.estado === 'entregado'
             ? '✓ Entrega TOTAL — ticket cerrado (no se puede reusar).'
@@ -1024,10 +1078,10 @@ function HistorialTab() {
                 Imprimir
               </Button>
               {(t.estado === 'emitido' || t.estado === 'parcial') && (
-                <Button variant="ghost" size="sm"
+                <BotonNecesitaSenal className="rounded-lg px-2 py-1 text-sm text-gray-700 hover:bg-gray-100"
                         onClick={async () => { if (await confirmar({ titulo: `¿Anular el ticket ${t.folio}?`, confirmar: 'Anular', peligro: true })) anular.mutate({ ticketId: t.id }) }}>
                   Anular
-                </Button>
+                </BotonNecesitaSenal>
               )}
             </CardContent>
           </Card>

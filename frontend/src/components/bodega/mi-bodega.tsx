@@ -26,6 +26,9 @@ import { useAuth } from '@/contexts/auth-context'
 import { cn } from '@/lib/utils'
 import { BotonGrande, ChipEstado, EncabezadoPillado, Seccion, type Tono } from '@/components/operaciones/ui'
 import { HoyEnBodega } from './hoy-en-bodega'
+import { useRequiereSenal } from '@/hooks/use-senal'
+import { DatosDeHace } from '@/components/offline/datos-de-hace'
+import { AbraConSenal, useSinDatosSinSenal } from '@/components/offline/sin-datos-sin-senal'
 
 type Mundo = 'taller' | 'combustible' | 'lubricantes' | 'bodegas'
 
@@ -102,6 +105,9 @@ export function MiBodega() {
   const mundo = (sp.get('mundo') as Mundo) || 'taller'
   const qc = useQueryClient()
   const { data: d, isLoading, isFetching, error } = useMundos()
+  // [Ola 2 offline] Sin señal se ve lo último cargado (bodega-mundos y la
+  // auditoría están en la lista blanca de consultas-persistentes).
+  const sinDatos = useSinDatosSinSenal(d !== undefined)
   const ir = (m: Mundo) => router.replace(`?mundo=${m}`, { scroll: false })
 
   const cqb = d?.bodegas.find((b) => b.codigo === 'BOD-CQB-F01')
@@ -138,7 +144,9 @@ export function MiBodega() {
           </button>
         }
       />
-      {error && <div className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-800">No se pudo cargar: {(error as Error).message}</div>}
+      <DatosDeHace queryKey={['bodega-mundos']} />
+      {error && !sinDatos && <div className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-800">No se pudo cargar: {(error as Error).message}</div>}
+      {sinDatos && mundo !== 'taller' && <AbraConSenal que="Mi bodega" />}
 
       {/* Los 4 mundos: tocar uno lo abre abajo */}
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4" role="tablist">
@@ -242,6 +250,8 @@ function AuditoriaCombustible({ resumen }: { resumen: Mundos['combustible'] }) {
   const [nota, setNota] = useState('')
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState<{ ok: boolean; t: string } | null>(null)
+  // [Ola 2 offline] Auditar es control (firma de quien revisa): exige señal.
+  const { puede: conSenal, motivo: sinSenal } = useRequiereSenal()
 
   const elegibles = useMemo(() => filas.filter((f) => f.despachado_por_id !== perfil?.id), [filas, perfil?.id])
   const toggle = (id: string) => setSel((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n })
@@ -283,11 +293,12 @@ function AuditoriaCombustible({ resumen }: { resumen: Mundos['combustible'] }) {
             <span className="text-sm font-semibold text-pillado-ink">{sel.size} elegido{sel.size === 1 ? '' : 's'}</span>
             <input value={nota} onChange={(e) => setNota(e.target.value)} placeholder="Nota (obligatoria para observar)"
               className="min-w-[220px] flex-1 rounded-lg border border-gray-300 px-3 py-2 text-sm" />
-            <button type="button" disabled={busy} onClick={() => revisar('ok')}
+            {!conSenal && <span className="w-full text-sm font-semibold text-amber-800">{sinSenal}: revisar despachos no se puede dejar pendiente.</span>}
+            <button type="button" disabled={busy || !conSenal} onClick={() => revisar('ok')}
               className="flex min-h-[44px] items-center gap-1.5 rounded-xl bg-pillado-green-600 px-4 text-sm font-semibold text-white disabled:opacity-50">
               {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <CheckCircle2 className="h-4 w-4" />} Revisado OK
             </button>
-            <button type="button" disabled={busy} onClick={() => revisar('observado')}
+            <button type="button" disabled={busy || !conSenal} onClick={() => revisar('observado')}
               className="flex min-h-[44px] items-center gap-1.5 rounded-xl bg-red-600 px-4 text-sm font-semibold text-white disabled:opacity-50">
               <ShieldAlert className="h-4 w-4" /> Observar
             </button>
@@ -296,7 +307,8 @@ function AuditoriaCombustible({ resumen }: { resumen: Mundos['combustible'] }) {
         {msg && <p className={cn('text-sm', msg.ok ? 'text-pillado-green-800' : 'text-red-700')}>{msg.t}</p>}
 
         {isLoading && <Loader2 className="h-5 w-5 animate-spin text-gray-400" />}
-        {!isLoading && filas.length === 0 && (
+        {!isLoading && !conSenal && filas.length === 0 && <AbraConSenal compacto que="la auditoría" />}
+        {!isLoading && conSenal && filas.length === 0 && (
           <p className="flex items-center gap-2 text-sm text-pillado-green-800"><CheckCircle2 className="h-4 w-4" /> Nada pendiente de revisar.</p>
         )}
         <div className="divide-y">

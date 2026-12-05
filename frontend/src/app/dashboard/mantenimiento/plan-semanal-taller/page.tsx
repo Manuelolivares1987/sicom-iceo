@@ -715,7 +715,9 @@ export default function PlanSemanalTallerPage() {
                       key={dia.id}
                       fecha={dia.fecha}
                       nombre={dia.nombre_dia}
-                      jornadas={jornadasVisibles.filter((j) => j.plan_dia_id === dia.id)}
+                      // Por fecha y no por plan_dia_id: una jornada movida SIN SEÑAL solo
+                      // trae la fecha nueva (taller-plan-offline) y se quedaba en el día viejo.
+                      jornadas={jornadasVisibles.filter((j) => j.dia_fecha === dia.fecha)}
                       onAsignar={(j) => setAsignarOpen(j)}
                       onDetalle={(j) => setDetalleOpen(j)}
                       onQuitar={(j) => {

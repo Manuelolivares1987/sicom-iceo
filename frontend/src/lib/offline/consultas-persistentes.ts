@@ -63,6 +63,8 @@ export const PREFIJOS_PERSISTIBLES: readonly string[] = [
   'conductores', 'tecnicos-', 'mi-tecnico', 'taller-tecnicos', 'cecos-', 'puntos-faena', 'tipos-otros-usados',
   // Permisos (el menú tiene que armarse sin señal)
   'rol-permisos-overrides', 'permisos-extra',
+  // [Ola 2] ¿Puede aprobar conteos? (sin señal el botón se ve, deshabilitado, en vez de desaparecer)
+  'inventario-puede-aprobar',
   // Prevención / EPP / Gemba / inicio seguro
   'prevencion', 'prev-', 'epp-', 'gemba-', 'inicio-seguro', 'centinela-',
   // Calidad

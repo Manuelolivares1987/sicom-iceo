@@ -222,7 +222,10 @@ export function estadoTrabajo(estado: string): { texto: string; tono: Tono } {
 }
 
 export function TarjetaTrabajo({ o, diasAtraso }: { o: MecanicoOT; diasAtraso: number }) {
-  const e = estadoTrabajo(o.ot_estado)
+  // [05-12-2026] «Terminé» sin señal: la tarjeta lo dice (antes desaparecía).
+  const e = o.cierre_local === 'por_subir' ? { texto: 'Terminada · por subir', tono: 'verde' as Tono }
+    : o.cierre_local === 'rechazado' ? { texto: 'No se pudo cerrar', tono: 'rojo' as Tono }
+    : estadoTrabajo(o.ot_estado)
   const total = o.checklist_total ?? 0
   const hechos = o.checklist_completados ?? 0
   return (
@@ -244,7 +247,10 @@ export function TarjetaTrabajo({ o, diasAtraso }: { o: MecanicoOT; diasAtraso: n
         )}
         <span className="font-mono">{o.ot_folio}</span>
       </div>
-      {diasAtraso > 0 && (
+      {o.cierre_local === 'rechazado' && o.cierre_motivo && (
+        <p className="mt-2 text-sm font-medium text-red-700">{o.cierre_motivo}</p>
+      )}
+      {diasAtraso > 0 && o.cierre_local !== 'por_subir' && (
         <div className="mt-2"><ChipEstado tono="rojo">Atrasado {diasAtraso} día{diasAtraso === 1 ? '' : 's'}</ChipEstado></div>
       )}
       {total > 0 && (
