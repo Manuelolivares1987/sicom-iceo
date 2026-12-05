@@ -24,6 +24,7 @@ import { supabase } from '@/lib/supabase'
 import { useAuth } from '@/contexts/auth-context'
 import { RepuestosPorAprobar } from '@/components/mantenimiento/repuestos-por-aprobar'
 import { cn } from '@/lib/utils'
+import { EppMiEquipo } from '@/components/prevencion/epp-mi-equipo'
 import { BotonGrande, ChipEstado, EncabezadoPillado, Seccion, TarjetaAccion, type Tono } from './ui'
 
 interface FilaOT { id: string; folio: string; patente: string | null; estado: string; mecanico?: string | null; dias?: number; tipo?: string; updated_at?: string; cierre_validacion_estado?: string | null }
@@ -141,6 +142,9 @@ export function HoyEnElTaller() {
           </div>
         </Seccion>
       )}
+
+      {/* [05-12-2026] EPP del equipo de Coquimbo: quién tiene su kit al día (MIG750). */}
+      <EppMiEquipo faenaCodigo="COQUIMBO" titulo="El equipo · EPP" />
 
       <div className="grid gap-6 lg:grid-cols-2">
         <Seccion titulo="El equipo ahora">
