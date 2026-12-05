@@ -116,3 +116,51 @@ test('Felipe en el teléfono: acepta el torque con valor con coma y foto', async
   await sinPantallaDeError(page)
   expect(erroresJs).toEqual([])
 })
+
+// [MIG747] Calama: el camión vuelve del taller externo; el supervisor hace el
+// checklist en su teléfono, adjunta el informe del taller, firma y lo envía.
+test('Supervisor Calama: liberación remota desde el teléfono, sin rol de Calidad', async ({ page, conSesion, fake, erroresJs }) => {
+  const AUD = 'a0000000-0000-4000-8000-000000000747'
+  const ACT = 'c0000000-0000-4000-8000-000000000747'
+  fake.comoPerfil({ rol: 'supervisor', nombre_completo: 'Supervisor Calama' }, null)
+  fake.rpcs.fn_calidad_puede_terreno = () => true
+  fake.tablas.activos = [{ id: ACT, codigo: 'SVBJ-57', patente: 'SVBJ-57', nombre: 'Volvo aljibe', estado: 'operativo', estado_comercial: 'arrendado', operacion: 'Calama' }]
+  fake.tablas.v_auditorias_calidad_pendientes = []
+  const item = (i: number, extra: Record<string, unknown> = {}) => ({ id: `i0000000-0000-4000-8000-00000000074${i}`, auditoria_id: AUD, categoria: 'tecnica',
+    orden: i, descripcion: `Punto ${i} del estándar`, obligatorio: true, critico: false, resultado: 'pendiente', bloque: 'b01_cabina', bloque_orden: 1,
+    requiere_foto: false, aplica_tipo: true, observacion: null, foto_url: null, ...extra })
+  fake.tablas.auditoria_calidad_items = [item(1), item(2, { requiere_foto: true })]
+  fake.rpcs.fn_iniciar_auditoria_calidad = () => ({ auditoria_id: AUD, retomada: false, items_total: 2 })
+  fake.rpcs.rpc_guardar_avance_auditoria = (a, db) => {
+    for (const it of a.p_items as Record<string, unknown>[]) Object.assign(db.tablas.auditoria_calidad_items.find((r) => r.id === it.id)!, it)
+    return { guardados: 1 }
+  }
+  fake.rpcs.rpc_calidad_remota_enviar = () => ({ enviada: true })
+  await conSesion()
+  await page.goto('/dashboard/mantenimiento/auditoria-calidad/')
+  await expect(page.getByText(/Liberación remota \(Calama\)/)).toBeVisible({ timeout: 30_000 })
+  await expect(page.getByText(/vista de lectura/)).toHaveCount(0)
+  await page.getByRole('button', { name: /Iniciar/ }).click()
+  await page.getByRole('button', { name: /Todo el bloque OK/ }).click()
+  // El punto que pide foto: sin foto no se envía.
+  await page.locator('input[type="file"][capture]').nth(1).setInputFiles(FOTO)
+  await page.getByPlaceholder(/Kaufmann/).fill('Kaufmann Calama')
+  await page.locator('input[type="file"][accept="image/*,application/pdf"]').setInputFiles(FOTO)
+  await expect(page.getByText('documento 1')).toBeVisible()
+  const lienzo = page.locator('canvas').last()
+  await lienzo.scrollIntoViewIfNeeded()
+  const b = (await lienzo.boundingBox())!
+  await page.mouse.move(b.x + 20, b.y + 20); await page.mouse.down()
+  await page.mouse.move(b.x + 140, b.y + 50, { steps: 8 }); await page.mouse.up()
+  const guardar = page.getByRole('button', { name: 'Guardar firma' })
+  if (await guardar.isVisible().catch(() => false)) await guardar.last().click()
+  await foto(page, '08-calama-envio')
+  await page.getByRole('button', { name: /Enviar a Calidad/ }).click()
+  await expect(page.getByText(/Enviado a Calidad/)).toBeVisible()
+  const args = fake.rpcLlamadas('rpc_calidad_remota_enviar')[0].cuerpo as Record<string, unknown>
+  expect(args.p_taller_externo).toBe('Kaufmann Calama')
+  expect((args.p_informe_urls as string[]).length).toBe(1)
+  expect(args.p_firma_url).toBeTruthy()
+  await sinPantallaDeError(page)
+  expect(erroresJs).toEqual([])
+})

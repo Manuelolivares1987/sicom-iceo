@@ -134,6 +134,19 @@ export function useKpiCalidadTaller() {
 }
 
 /** Equipos en mantención candidatos a auditar (Gate 2). */
+/** [MIG747] ¿Este usuario inspecciona en terreno equipos de taller externo (Calama)? */
+export function useCalidadPuedeTerreno() {
+  return useQuery({
+    queryKey: ['calidad-puede-terreno'],
+    staleTime: 5 * 60_000,
+    queryFn: async () => {
+      const { data, error } = await supabase.rpc('fn_calidad_puede_terreno', {})
+      if (error) return false
+      return data === true
+    },
+  })
+}
+
 export function useEquiposParaAuditar() {
   return useQuery({
     queryKey: ['equipos-para-auditar'],
@@ -142,8 +155,10 @@ export function useEquiposParaAuditar() {
       // (primera instancia) los que están comercialmente 'disponible'.
       const { data, error } = await supabase
         .from('activos')
-        .select('id, codigo, patente, nombre, estado, estado_comercial')
-        .or('estado.in.(en_mantenimiento,fuera_servicio,en_transito),estado_comercial.eq.disponible')
+        .select('id, codigo, patente, nombre, estado, estado_comercial, operacion')
+        // [MIG747] Los de Calama (taller externo) siempre: su supervisor los
+        // revisa al salir del taller externo y Calidad firma a distancia.
+        .or('estado.in.(en_mantenimiento,fuera_servicio,en_transito),estado_comercial.eq.disponible,operacion.eq.Calama')
         .order('patente')
       if (error) throw error
       return data ?? []

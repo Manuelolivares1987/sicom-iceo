@@ -22,7 +22,7 @@ import { SalidasArriendoCalidad } from '@/components/calidad/salidas-arriendo'
 import { NcPorEquipoCalidad } from '@/components/calidad/nc-por-equipo'
 import { PuntosRetencionCalidad } from '@/components/calidad/puntos-retencion'
 import {
-  useAuditoriasPendientes, useAuditoriaItems, useEquiposParaAuditar,
+  useAuditoriasPendientes, useAuditoriaItems, useEquiposParaAuditar, useCalidadPuedeTerreno,
   useIniciarAuditoria, useResolverAuditoria, useDiferidosActivo,
   useDiferirItem, useGenerarOtPendientes, useKpiCalidadTaller,
   useGuardarAvanceAuditoria,
@@ -34,6 +34,7 @@ import {
   type CalidadPlanTarea, type CalidadTareaTipo,
 } from '@/lib/services/calidad-plan'
 import { subirFirma } from '@/lib/services/verificacion'
+import { subirEvidencia } from '@/lib/image/evidencia'
 import { subirFotoItemAuditoria, getInformesSalida } from '@/lib/services/informe-salida'
 import { supabase } from '@/lib/supabase'
 import { cn, todayISO } from '@/lib/utils'
@@ -75,6 +76,9 @@ function AuditoriaCalidadPageInner() {
   // (fn_calidad_plan_autorizado); generar el chequeo masivo, la jefatura.
   const puedeGestionar = puedeAuditar || canApprove('mantenimiento')
   const puedeGenerarMasivo = rol === 'administrador' || canApprove('mantenimiento')
+  // [MIG747] Supervisor de la operación con taller externo (Calama): hace el
+  // checklist en terreno y lo envía; Calidad firma a distancia.
+  const { data: puedeTerreno = false } = useCalidadPuedeTerreno()
 
   const [backfillRunning, setBackfillRunning] = useState(false)
   const [backfillMsg, setBackfillMsg] = useState<string | null>(null)
@@ -105,7 +109,7 @@ function AuditoriaCalidadPageInner() {
   }, [equipos, buscaEquipo])
   const iniciar = useIniciarAuditoria()
 
-  const [sel, setSel] = useState<{ auditoria_id: string; activo_id: string; label: string } | null>(null)
+  const [sel, setSel] = useState<SelAuditoria | null>(null)
   // ?tab=plan abre directo el plan semanal (entrada propia en el sidebar).
   const searchParams = useSearchParams()
   const [tab, setTab] = useState<'auditorias' | 'plan' | 'salidas' | 'nc' | 'retencion'>('auditorias')
@@ -184,7 +188,17 @@ function AuditoriaCalidadPageInner() {
         </div>
       )}
 
-      {!puedeAuditar && (
+      {!puedeAuditar && puedeTerreno && (
+        <Card className="border-sky-300"><CardContent className="py-4 text-sm text-sky-900 flex items-start gap-2">
+          <ShieldCheck className="h-4 w-4 shrink-0 mt-0.5" />
+          <span>
+            <strong>Liberación remota (Calama).</strong> Cuando un camión vuelve del taller externo, inícielo,
+            marque el checklist con fotos, adjunte el informe del taller y envíelo: Calidad lo revisa y firma
+            el informe de salida a distancia.
+          </span>
+        </CardContent></Card>
+      )}
+      {!puedeAuditar && !puedeTerreno && (
         <Card className="border-amber-300"><CardContent className="py-4 text-sm text-amber-800 flex items-start gap-2">
           <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5" />
           <span>
@@ -227,6 +241,7 @@ function AuditoriaCalidadPageInner() {
                           con guión bajo: el valor de la base, tal cual. */}
                       {etiquetaEstadoActivo(e.estado)}
                       {e.estado_comercial === 'disponible' && <Badge variant="operativo" className="text-[9px]">disponible</Badge>}
+                      {e.operacion === 'Calama' && <span className="rounded bg-sky-100 px-1 py-0.5 text-[9px] text-sky-800">Calama · remota</span>}
                       {abierta && (
                         <span className="rounded bg-amber-100 px-1 py-0.5 text-[9px] text-amber-800">
                           {abierta.items_marcados ?? 0}/{abierta.items_total} avanzado
@@ -234,10 +249,12 @@ function AuditoriaCalidadPageInner() {
                       )}
                     </div>
                   </div>
-                  <Button size="sm" variant="outline" disabled={!puedeAuditar || iniciar.isPending}
+                  <Button size="sm" variant="outline"
+                    disabled={!(puedeAuditar || (puedeTerreno && e.operacion === 'Calama')) || iniciar.isPending}
                     onClick={async () => {
                       const r: any = await iniciar.mutateAsync({ activo_id: e.id })
-                      if (r?.auditoria_id) setSel({ auditoria_id: r.auditoria_id, activo_id: e.id, label: e.patente ?? e.codigo })
+                      if (r?.auditoria_id) setSel({ auditoria_id: r.auditoria_id, activo_id: e.id, label: e.patente ?? e.codigo,
+                        operacion: e.operacion ?? null, remota: abierta?.enviada_calidad_at ? abierta : null })
                     }}>
                     {abierta
                       ? <><Play className="h-4 w-4 mr-1" /> Continuar</>
@@ -257,10 +274,16 @@ function AuditoriaCalidadPageInner() {
               {loadingPend && <Spinner className="h-5 w-5" />}
               {pendientes.map((a: any) => (
                 <button key={a.id}
-                  onClick={() => setSel({ auditoria_id: a.id, activo_id: a.activo_id, label: a.patente ?? a.codigo })}
+                  onClick={() => setSel({ auditoria_id: a.id, activo_id: a.activo_id, label: a.patente ?? a.codigo,
+                    operacion: a.operacion ?? null, remota: a.enviada_calidad_at ? a : null })}
                   className={cn('w-full text-left rounded-lg border p-3 text-sm transition-colors',
                     sel?.auditoria_id === a.id ? 'border-emerald-500 bg-emerald-50' : 'hover:bg-muted')}>
-                  <div className="font-semibold">{a.patente ?? a.codigo}</div>
+                  <div className="flex items-center gap-2 font-semibold">
+                    {a.patente ?? a.codigo}
+                    {a.enviada_calidad_at && (
+                      <span className="rounded bg-sky-600 px-1.5 py-0.5 text-[10px] font-semibold text-white">Remota · por firmar</span>
+                    )}
+                  </div>
                   <div className="text-xs text-muted-foreground">
                     {/* [MIG260] El avance queda guardado: se puede retomar donde se dejó. */}
                     {a.items_marcados ?? 0}/{a.items_total} marcados · {a.folio ?? 'sin OT'}
@@ -288,7 +311,8 @@ function AuditoriaCalidadPageInner() {
 
         {/* Detalle */}
         {sel
-          ? <AuditoriaDetalle key={sel.auditoria_id} sel={sel} puedeAuditar={puedeAuditar} onDone={() => setSel(null)} />
+          ? <AuditoriaDetalle key={sel.auditoria_id} sel={sel} puedeAuditar={puedeAuditar}
+              terreno={!puedeAuditar && puedeTerreno && sel.operacion === 'Calama'} onDone={() => setSel(null)} />
           : <Card><CardContent className="py-16 text-center text-muted-foreground">
               <ShieldCheck className="h-10 w-10 mx-auto mb-2 opacity-40" />
               Inicia o selecciona una auditoría.
@@ -700,9 +724,99 @@ function InformesSalidaCard() {
   )
 }
 
-function AuditoriaDetalle({ sel, puedeAuditar, onDone }: {
-  sel: { auditoria_id: string; activo_id: string; label: string }; puedeAuditar: boolean; onDone: () => void
+interface RemotaInfo {
+  enviada_calidad_at: string | null
+  taller_externo: string | null
+  informe_externo_urls: string[] | null
+  terreno_nombre: string | null
+  terreno_observaciones: string | null
+}
+interface SelAuditoria {
+  auditoria_id: string; activo_id: string; label: string
+  operacion?: string | null
+  remota?: RemotaInfo | null
+}
+
+/** [MIG747] El supervisor de Calama envía su inspección para la firma remota de Calidad. */
+function EnvioRemoto({ auditoriaId, pendientes, sinFoto, onEnviado }: {
+  auditoriaId: string; pendientes: number; sinFoto: number; onEnviado: () => void
 }) {
+  const [taller, setTaller] = useState('')
+  const [informes, setInformes] = useState<string[]>([])
+  const [obs, setObs] = useState('')
+  const [firma, setFirma] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState<string | null>(null)
+
+  const subirInforme = async (files: FileList | null) => {
+    if (!files?.length) return
+    setErr(null); setBusy(true)
+    try {
+      const urls: string[] = []
+      for (const f of Array.from(files)) urls.push(await subirEvidencia('documentos', `auditoria-remota/${auditoriaId}/informe-taller`, f))
+      setInformes((l) => [...l, ...urls])
+    } catch (e) { setErr(e instanceof Error ? e.message : 'No se pudo subir el informe') } finally { setBusy(false) }
+  }
+
+  const enviar = async () => {
+    setErr(null)
+    if (pendientes > 0) { setErr(`Faltan ${pendientes} punto(s) del checklist por marcar.`); return }
+    if (sinFoto > 0) { setErr(`Faltan ${sinFoto} foto(s) de evidencia.`); return }
+    if (taller.trim().length < 3) { setErr('Anote el taller externo que hizo el trabajo.'); return }
+    if (!informes.length) { setErr('Adjunte el informe u OT del taller externo (foto o PDF).'); return }
+    if (!firma) { setErr('Falta su firma.'); return }
+    setBusy(true)
+    try {
+      const { data: firmaUrl, error: fe } = await subirFirma(auditoriaId, 'tecnico', firma)
+      if (fe) throw fe
+      const { error } = await supabase.rpc('rpc_calidad_remota_enviar', {
+        p_auditoria_id: auditoriaId, p_taller_externo: taller.trim(), p_informe_urls: informes,
+        p_firma_url: firmaUrl, p_observaciones: obs.trim() || null,
+      })
+      if (error) throw error
+      onEnviado()
+    } catch (e) { setErr(e instanceof Error ? e.message : 'No se pudo enviar') } finally { setBusy(false) }
+  }
+
+  return (
+    <div className="space-y-3 rounded-lg border-2 border-sky-300 bg-sky-50/60 p-3">
+      <h3 className="text-sm font-semibold text-sky-900">Enviar a Calidad para la firma remota</h3>
+      <label className="block text-sm">Taller externo que hizo el trabajo
+        <input value={taller} onChange={(e) => setTaller(e.target.value)} placeholder="Ej. Kaufmann Calama"
+          className="mt-1 w-full rounded border px-2 py-2 text-sm" />
+      </label>
+      <div className="space-y-1">
+        <span className="text-sm">Informe u OT del taller externo</span>
+        <div className="flex flex-wrap items-center gap-2">
+          <label className={cn('flex min-h-[44px] cursor-pointer items-center gap-1.5 rounded-lg border bg-white px-3 text-sm', busy && 'opacity-50')}>
+            <Camera className="h-4 w-4" /> {informes.length ? 'Agregar otro' : 'Foto o PDF del informe'}
+            <input type="file" accept="image/*,application/pdf" multiple className="hidden" disabled={busy}
+              onChange={(e) => { void subirInforme(e.target.files); e.target.value = '' }} />
+          </label>
+          {informes.map((u, i) => (
+            <a key={u} href={u} target="_blank" rel="noreferrer" className="text-xs text-sky-800 underline">documento {i + 1}</a>
+          ))}
+        </div>
+      </div>
+      <label className="block text-sm">Observaciones (opcional)
+        <input value={obs} onChange={(e) => setObs(e.target.value)} className="mt-1 w-full rounded border px-2 py-2 text-sm" />
+      </label>
+      <SignaturePad label="Firma del supervisor (inspección en terreno)" onCapture={setFirma} />
+      {err && <div className="flex items-start gap-2 text-sm text-red-700"><AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" /> <span className="whitespace-pre-line">{err}</span></div>}
+      <Button disabled={busy} onClick={enviar} className="w-full">
+        <ShieldCheck className="h-4 w-4 mr-1" /> Enviar a Calidad
+      </Button>
+    </div>
+  )
+}
+
+function AuditoriaDetalle({ sel, puedeAuditar, terreno = false, onDone }: {
+  sel: SelAuditoria; puedeAuditar: boolean; terreno?: boolean; onDone: () => void
+}) {
+  const [enviadaAhora, setEnviadaAhora] = useState(false)
+  const enviada = enviadaAhora || !!sel.remota?.enviada_calidad_at
+  // Marca el checklist: Calidad, o el supervisor de terreno hasta que lo envía.
+  const puedeMarcar = puedeAuditar || (terreno && !enviada)
   const { data: items = [], isLoading } = useAuditoriaItems(sel.auditoria_id)
   const { data: diferidos = [] } = useDiferidosActivo(sel.activo_id)
   const resolver = useResolverAuditoria()
@@ -728,7 +842,7 @@ function AuditoriaDetalle({ sel, puedeAuditar, onDone }: {
   const [folioEmitido, setFolioEmitido] = useState<string | null>(null)
 
   const persistir = (items: Array<{ id: string; resultado?: string; observacion?: string | null; foto_url?: string }>) => {
-    if (!puedeAuditar || items.length === 0) return
+    if (!puedeMarcar || items.length === 0) return
     guardarAvance.mutate({ auditoria_id: sel.auditoria_id, items }, {
       onSuccess: () => {
         setGuardarErr(null)
@@ -907,7 +1021,7 @@ function AuditoriaDetalle({ sel, puedeAuditar, onDone }: {
         )}
 
         {/* [MIG263] Evidencia: la foto es la que sostiene el informe de salida. */}
-        {puedeAuditar && (
+        {puedeMarcar && (
           <div className="flex items-center gap-2">
             {foto ? (
               <a href={foto} target="_blank" rel="noreferrer" className="shrink-0">
@@ -954,7 +1068,10 @@ function AuditoriaDetalle({ sel, puedeAuditar, onDone }: {
       <h3 className="text-sm font-semibold text-muted-foreground">{titulo} ({list.length})</h3>
       {bloquesDe(list).map(([bloque, its]) => {
         const hechos = its.filter((it: AuditoriaItem) => itemState(it).resultado !== 'pendiente').length
-        const abierto = abiertos[bloque] ?? hechos < its.length
+        // Queda abierto mientras falte marcar algo O falte una foto exigida: antes
+        // «Todo el bloque OK» lo cerraba y escondía el punto que pide foto.
+        const faltaFotoBloque = its.some((it: AuditoriaItem) => sinFoto.some((x) => x.id === it.id))
+        const abierto = abiertos[bloque] ?? (hechos < its.length || faltaFotoBloque)
         return (
           <div key={bloque} className="rounded-lg border">
             <div className="flex flex-wrap items-center gap-2 border-b bg-gray-50 px-3 py-2">
@@ -967,7 +1084,7 @@ function AuditoriaDetalle({ sel, puedeAuditar, onDone }: {
                 hechos === its.length ? 'bg-green-100 text-green-700' : 'bg-gray-200 text-gray-600')}>
                 {hechos}/{its.length}
               </span>
-              {puedeAuditar && hechos < its.length && (
+              {puedeMarcar && hechos < its.length && (
                 <button type="button" onClick={() => marcarLote(its.filter((it: AuditoriaItem) => itemState(it).resultado === 'pendiente'), 'ok')}
                         className="ml-auto rounded border border-green-300 bg-green-50 px-2 py-0.5 text-[11px] font-medium text-green-700 hover:bg-green-100">
                   Todo el bloque OK
@@ -991,6 +1108,26 @@ function AuditoriaDetalle({ sel, puedeAuditar, onDone }: {
       </CardHeader>
       <CardContent className="space-y-5">
         {isLoading && <Spinner className="h-5 w-5" />}
+
+        {/* [MIG747] Liberación remota: lo que Calidad revisa antes de firmar. */}
+        {sel.remota?.enviada_calidad_at && (
+          <div className="rounded-lg border border-sky-300 bg-sky-50 p-3 text-sm text-sky-900">
+            <div className="font-semibold">Liberación remota · inspección en terreno de {sel.remota.terreno_nombre ?? 'el supervisor'}</div>
+            <div className="mt-0.5">Taller externo: <strong>{sel.remota.taller_externo}</strong> · enviada {cuandoFue(sel.remota.enviada_calidad_at)}</div>
+            {sel.remota.terreno_observaciones && <div className="mt-0.5">«{sel.remota.terreno_observaciones}»</div>}
+            <div className="mt-1 flex flex-wrap gap-3">
+              {(sel.remota.informe_externo_urls ?? []).map((u, i) => (
+                <a key={u} href={u} target="_blank" rel="noreferrer" className="font-medium underline">Informe del taller {i + 1}</a>
+              ))}
+            </div>
+            <p className="mt-1 text-xs">Revise las fotos de cada punto y el informe del taller; si está conforme, firme abajo como siempre.</p>
+          </div>
+        )}
+        {terreno && enviada && (
+          <div className="rounded-lg border border-emerald-300 bg-emerald-50 p-3 text-sm text-emerald-900">
+            Enviado a Calidad. Felipe recibe el aviso, revisa la evidencia y firma el informe de salida a distancia.
+          </div>
+        )}
 
         {/* [MIG263] Aprobada: el informe de salida ya está emitido. */}
         {folioEmitido && (
@@ -1026,7 +1163,7 @@ function AuditoriaDetalle({ sel, puedeAuditar, onDone }: {
               <div className="h-full bg-emerald-500 transition-all"
                    style={{ width: `${items.length ? Math.round((marcados / items.length) * 100) : 0}%` }} />
             </div>
-            {noAplican > 0 && puedeAuditar && (
+            {noAplican > 0 && puedeMarcar && (
               <button type="button"
                 onClick={() => marcarLote(items.filter((it) => !it.aplica_tipo &&
                   itemState(it).resultado === 'pendiente'), 'na')}
@@ -1099,6 +1236,13 @@ function AuditoriaDetalle({ sel, puedeAuditar, onDone }: {
             </div>
           )}
         </div>
+
+        {terreno && !enviada && items.length > 0 && (
+          <EnvioRemoto auditoriaId={sel.auditoria_id}
+            pendientes={items.filter((it) => it.aplica_tipo && itemState(it).resultado === 'pendiente').length}
+            sinFoto={sinFoto.length}
+            onEnviado={() => setEnviadaAhora(true)} />
+        )}
 
         {/* Cierre */}
         {puedeAuditar && (
