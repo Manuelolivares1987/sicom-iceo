@@ -12,6 +12,7 @@ import {
   HandCoins,
   Receipt,
   Tags,
+  Landmark,
   LayoutDashboard,
   FileText,
   Share2,
@@ -59,6 +60,7 @@ import {
   FileWarning,
   PackagePlus,
   KeyRound,
+  LineChart,
 } from 'lucide-react'
 import { useNcPorDecidir } from '@/hooks/use-nc-por-decidir'
 import { cn } from '@/lib/utils'
@@ -174,6 +176,19 @@ const navGroups: NavGroup[] = [
             badge: 'Nuevo',
             roles: ['administrador', 'gerencia', 'subgerente_operaciones'],
             tooltip: 'Prefactura mensual por contrato y patente: el cliente la aprueba por link y sale el archivo para Softland',
+          },
+          // Mismo permiso que cobranza (fn_finanzas_puede_ver, MIG762).
+          {
+            label: 'Conciliación bancaria', href: '/dashboard/finanzas/conciliacion', icon: Landmark,
+            badge: 'Nuevo',
+            roles: ['administrador', 'gerencia', 'subgerente_operaciones'],
+            tooltip: 'Cartola Santander contra facturas: sugerencias que aprenden y archivo para Softland',
+          },
+          {
+            label: 'Flujo de caja', href: '/dashboard/finanzas/flujo-caja', icon: LineChart,
+            badge: 'Nuevo',
+            roles: ['administrador', 'gerencia', 'subgerente_operaciones'],
+            tooltip: 'Cobros esperados semana a semana según cómo paga cada cliente, y lo que está en riesgo',
           },
         ],
       },
