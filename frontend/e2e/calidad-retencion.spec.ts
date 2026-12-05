@@ -62,8 +62,12 @@ test('Mecánico con señal: ve los puntos, pide inspección y no puede finalizar
   await foto(page, '02-mecanico-pidio-inspeccion')
 
   // Finalizar no abre el modal de firma: lo lleva a los puntos.
-  await page.getByRole('button', { name: 'Finalizar', exact: true }).click()
-  await expect(page.getByText('Finalizar OT')).toHaveCount(0)
+  // [05-12] El botón grande ya no dice «Finalizar» mudo: dice qué falta
+  // (Frenos está rechazado → «Corrige y avisa a Calidad: …»). El modal de
+  // firma se llama ahora «Terminar el trabajo».
+  await expect(page.getByRole('button', { name: '3. Terminé', exact: true })).toHaveCount(0)
+  await page.getByRole('button', { name: /Corrige y avisa a Calidad: Torque de ruedas, Frenos/ }).click()
+  await expect(page.getByText('Terminar el trabajo')).toHaveCount(0)
   await expect(page.getByText(/Falta la firma de Calidad: /)).toBeVisible()
   expect(fake.rpcLlamadas('rpc_taller_finalizar_mecanico')).toHaveLength(0)
   await foto(page, '03-mecanico-intenta-finalizar')
@@ -85,8 +89,9 @@ test('Mecánico sin señal: igual ve los puntos de retención de la OT', async (
   await expect(page.getByText(/Firma de Calidad · 2 por firmar/)).toBeVisible()
   await expect(page.getByRole('button', { name: /Sin señal: pídela al volver la señal/ }).first()).toBeDisabled()
   // Finalizar sin señal tampoco queda en cola: avisa en el acto.
-  await page.getByRole('button', { name: 'Finalizar', exact: true }).click()
-  await expect(page.getByText('Finalizar OT')).toHaveCount(0)
+  // Sin señal los puntos vienen de la copia local y pueden llegar en otro orden.
+  await page.getByRole('button', { name: /a Calidad: (Torque de ruedas, Frenos|Frenos, Torque de ruedas)/ }).click()
+  await expect(page.getByText('Terminar el trabajo')).toHaveCount(0)
 })
 
 test('Felipe en el teléfono: acepta el torque con valor con coma y foto', async ({ page, conSesion, fake, erroresJs }) => {

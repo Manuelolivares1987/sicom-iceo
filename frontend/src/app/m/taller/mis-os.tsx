@@ -56,7 +56,11 @@ function fechaLegible(f: string): { texto: string; atrasada: boolean; esHoy: boo
   return { texto: `programada para el ${txt}`, atrasada: false, esHoy: false }
 }
 
-export function MisOrdenesDeServicio({ online }: { online: boolean }) {
+export function MisOrdenesDeServicio({ online, hayOtroTrabajo = false }: {
+  online: boolean
+  /** Hay trabajos (OT) en la portada: entonces «no tienes órdenes» no se dice. */
+  hayOtroTrabajo?: boolean
+}) {
   const qc = useQueryClient()
   const [terminando, setTerminando] = useState<string | null>(null)
   const [observacion, setObservacion] = useState('')
@@ -119,6 +123,9 @@ export function MisOrdenesDeServicio({ online }: { online: boolean }) {
 
   // Cuenta compartida o cuenta sin técnico vinculado: la pantalla de siempre.
   if (!tecnicoId) return null
+  // [05-12] Decía «el jefe todavía no te asigna una orden de servicio» con
+  // trabajos listados justo arriba: se leía como que no había nada que hacer.
+  if (!isLoading && oss.length === 0 && hayOtroTrabajo && !error) return null
 
   return (
     <section className="space-y-2">
@@ -126,7 +133,7 @@ export function MisOrdenesDeServicio({ online }: { online: boolean }) {
                         onElegir={(tipo, texto) => pausando && parar.mutate({ osId: pausando, tipo, texto })} />
       <div className="flex items-baseline justify-between">
         <h2 className="text-sm font-bold text-gray-900">Mi trabajo</h2>
-        <span className="text-[11px] text-gray-500">
+        <span className="text-sm text-gray-500">
           {oss.length === 0 ? 'nada asignado' : `${oss.length} orden${oss.length === 1 ? '' : 'es'} de servicio`}
         </span>
       </div>
@@ -135,22 +142,22 @@ export function MisOrdenesDeServicio({ online }: { online: boolean }) {
         <div className="flex justify-center py-4"><Spinner className="h-5 w-5" /></div>
       )}
 
-      {!isLoading && oss.length === 0 && (
-        <p className="rounded-lg border border-dashed border-gray-300 bg-white px-3 py-3 text-center text-xs text-gray-500">
-          El jefe de taller todavía no te asigna una orden de servicio.
+      {!isLoading && oss.length === 0 && !hayOtroTrabajo && (
+        <p className="rounded-lg border border-dashed border-gray-300 bg-white px-3 py-3 text-center text-sm text-gray-500">
+          Tu jefe todavía no te asigna trabajo para hoy.
         </p>
       )}
 
       {error && (
-        <p className="rounded-lg border border-red-300 bg-red-50 px-3 py-2 text-xs text-red-800">
+        <p className="rounded-lg border border-red-300 bg-red-50 px-3 py-2 text-sm text-red-800">
           {(error as Error).message}
         </p>
       )}
 
       {!online && oss.length > 0 && (
-        <p className="flex items-center gap-1.5 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+        <p className="flex items-center gap-1.5 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900">
           <WifiOff className="h-4 w-4 shrink-0" />
-          Sin señal el reloj no se puede marcar. Avísale al jefe de taller la hora real de partida.
+          Sin señal igual puedes marcar Empezar, Parar y Terminé: queda guardado en el teléfono y se envía solo cuando vuelva la señal.
         </p>
       )}
 
@@ -196,12 +203,12 @@ function TarjetaOS(p: {
       <div className="flex items-start gap-2">
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-1.5">
-            <span className="rounded bg-gray-100 px-1.5 py-0.5 font-mono text-[11px] text-gray-700">
+            <span className="rounded bg-gray-100 px-1.5 py-0.5 font-mono text-sm text-gray-700">
               {os.folio}
             </span>
             <span className="text-sm font-bold text-gray-900">{os.patente}</span>
             {os.trabajando && (
-              <span className="flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-medium text-amber-800">
+              <span className="flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-sm font-medium text-amber-800">
                 <Play className="h-3 w-3" /> andando
               </span>
             )}
@@ -211,14 +218,14 @@ function TarjetaOS(p: {
           {os.fecha_programada && (() => {
             const f = fechaLegible(os.fecha_programada)
             return (
-              <p className={`mt-0.5 flex items-center gap-1 text-[11px] font-semibold ${
+              <p className={`mt-0.5 flex items-center gap-1 text-sm font-semibold ${
                 f.atrasada ? 'text-red-600' : f.esHoy ? 'text-orange-700' : 'text-gray-600'}`}>
                 <CalendarDays className="h-3 w-3" /> {f.texto}
               </p>
             )
           })()}
-          <p className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-gray-500">
-            {os.ncs > 0 && <span>{os.ncs} no conformidad{os.ncs === 1 ? '' : 'es'}</span>}
+          <p className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-sm text-gray-500">
+            {os.ncs > 0 && <span>{os.ncs} problema{os.ncs === 1 ? '' : 's'} por arreglar</span>}
             <span className="flex items-center gap-1">
               <Clock className="h-3 w-3" /> llevo {horasLegibles(os.mis_horas)}
               {os.horas_estimadas ? ` · asignado ${os.horas_estimadas} h` : ''}
@@ -236,7 +243,7 @@ function TarjetaOS(p: {
                        style={{ width: `${Math.min(100, Math.round(frac * 100))}%` }} />
                 </div>
                 {pasado && (
-                  <p className="mt-0.5 text-[11px] font-semibold text-red-600">
+                  <p className="mt-0.5 text-sm font-semibold text-red-600">
                     Te pasaste del tiempo asignado por {horasLegibles(os.mis_horas - os.horas_estimadas)}.
                     Avísale al jefe de taller.
                   </p>
@@ -248,13 +255,13 @@ function TarjetaOS(p: {
         {/* [MIG508] Abre el detalle de la OS (sus actividades); desde ahí se
             llega al checklist completo de la OT. */}
         <Link href={`/m/taller/os/${os.os_id}`} aria-label="Ver las actividades de la OS"
-              className="shrink-0 rounded-md border border-gray-200 p-1.5 text-gray-400 active:bg-gray-50">
+              className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border border-gray-200 text-gray-500 active:bg-gray-50">
           <ChevronRight className="h-4 w-4" />
         </Link>
       </div>
 
       {bloqueado && (
-        <p className="mt-2 flex items-start gap-1.5 rounded border border-amber-300 bg-amber-50 px-2 py-1.5 text-[11px] text-amber-900">
+        <p className="mt-2 flex items-start gap-1.5 rounded border border-amber-300 bg-amber-50 px-2 py-1.5 text-sm text-amber-900">
           <AlertTriangle className="mt-px h-3.5 w-3.5 shrink-0" />
           {os.bloqueo}
         </p>
@@ -262,17 +269,17 @@ function TarjetaOS(p: {
 
       {p.terminando ? (
         <div className="mt-2 rounded border border-gray-200 bg-gray-50 p-2">
-          <label className="text-[11px] font-medium text-gray-700">¿Qué hiciste? (opcional)</label>
+          <label className="text-sm font-medium text-gray-700">¿Qué hiciste? (opcional)</label>
           <textarea rows={2} value={p.observacion} onChange={(e) => p.onObservacion(e.target.value)}
                     placeholder="Lo que quede acá lo lee el jefe de taller al revisar"
                     className="mt-1 w-full rounded border border-gray-300 px-2 py-1.5 text-sm" />
           <div className="mt-2 flex gap-2">
             <button onClick={p.onTerminar} disabled={p.ocupado}
-                    className="flex-1 rounded-md bg-green-700 px-3 py-2 text-sm font-semibold text-white disabled:opacity-50">
+                    className="flex-1 rounded-md bg-green-700 min-h-[52px] px-3 text-base font-semibold text-white disabled:opacity-50">
               Confirmar que terminé
             </button>
             <button onClick={p.onCancelarTerminar}
-                    className="rounded-md border border-gray-300 px-3 py-2 text-sm text-gray-700">
+                    className="rounded-md border border-gray-300 min-h-[52px] px-3 text-base text-gray-700">
               Volver
             </button>
           </div>
@@ -281,17 +288,17 @@ function TarjetaOS(p: {
         <div className="mt-2 flex gap-2">
           {os.trabajando ? (
             <button onClick={p.onParar} disabled={p.ocupado}
-                    className="flex flex-1 items-center justify-center gap-1.5 rounded-md border border-orange-300 bg-white px-3 py-2 text-sm font-semibold text-orange-700 disabled:opacity-50">
+                    className="flex flex-1 items-center justify-center gap-1.5 rounded-md border border-orange-300 bg-white min-h-[52px] px-3 text-base font-semibold text-orange-700 disabled:opacity-50">
               <Pause className="h-4 w-4" /> Parar
             </button>
           ) : (
             <button onClick={p.onEmpezar} disabled={p.ocupado || bloqueado}
-                    className="flex flex-1 items-center justify-center gap-1.5 rounded-md bg-orange-700 px-3 py-2 text-sm font-semibold text-white disabled:opacity-50">
+                    className="flex flex-1 items-center justify-center gap-1.5 rounded-md bg-orange-700 min-h-[52px] px-3 text-base font-semibold text-white disabled:opacity-50">
               <Play className="h-4 w-4" /> Empezar
             </button>
           )}
           <button onClick={p.onPedirTerminar} disabled={p.ocupado}
-                  className="flex items-center justify-center gap-1.5 rounded-md border border-green-300 bg-white px-3 py-2 text-sm font-semibold text-green-700 disabled:opacity-50">
+                  className="flex items-center justify-center gap-1.5 rounded-md border border-green-300 bg-white min-h-[52px] px-3 text-base font-semibold text-green-700 disabled:opacity-50">
             <CheckCircle2 className="h-4 w-4" /> Terminé
           </button>
         </div>
@@ -323,7 +330,7 @@ export function OsDelTaller() {
               className="flex w-full items-center gap-1.5 rounded-lg bg-gray-100 px-3 py-2 text-left active:bg-gray-200">
         <ChevronDown className={`h-4 w-4 shrink-0 text-gray-500 transition-transform ${abierto ? '' : '-rotate-90'}`} />
         <span className="text-sm font-bold text-gray-900">Órdenes de servicio del taller</span>
-        <span className="ml-auto text-[11px] text-gray-500">
+        <span className="ml-auto text-sm text-gray-500">
           {oss.length} abierta{oss.length === 1 ? '' : 's'}
         </span>
       </button>
@@ -335,17 +342,17 @@ export function OsDelTaller() {
           <Link key={os.os_id} href={`/m/taller/os/${os.os_id}`}
                 className="block rounded-lg border border-gray-200 bg-white p-3 active:bg-gray-50">
             <div className="flex flex-wrap items-center gap-1.5">
-              <span className="rounded bg-gray-100 px-1.5 py-0.5 font-mono text-[11px] text-gray-700">{os.folio}</span>
+              <span className="rounded bg-gray-100 px-1.5 py-0.5 font-mono text-sm text-gray-700">{os.folio}</span>
               <span className="text-sm font-bold text-gray-900">{os.patente ?? '—'}</span>
-              <span className="rounded-full bg-gray-100 px-2 py-0.5 text-[10px] font-medium text-gray-600">
+              <span className="rounded-full bg-gray-100 px-2 py-0.5 text-sm font-medium text-gray-600">
                 {ESTADO_OS_LABEL[os.estado] ?? os.estado}
               </span>
               {os.es_externo && (
-                <span className="rounded-full bg-indigo-100 px-2 py-0.5 text-[10px] font-medium text-indigo-700">externo</span>
+                <span className="rounded-full bg-indigo-100 px-2 py-0.5 text-sm font-medium text-indigo-700">externo</span>
               )}
             </div>
             <p className="mt-0.5 text-sm text-gray-800">{os.titulo}</p>
-            <p className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-gray-500">
+            <p className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-sm text-gray-500">
               {os.responsable && <span>asignada a <b className="text-gray-700">{os.responsable}</b></span>}
               {f && (
                 <span className={`flex items-center gap-1 font-semibold ${
@@ -354,7 +361,7 @@ export function OsDelTaller() {
                 </span>
               )}
               {os.horas_estimadas ? <span>· {os.horas_estimadas} h</span> : null}
-              {os.ncs > 0 && <span>· {os.ncs} NC</span>}
+              {os.ncs > 0 && <span>· {os.ncs} problema{os.ncs === 1 ? '' : 's'}</span>}
               <span className="ml-auto flex items-center gap-0.5 font-semibold text-blue-600">
                 ver actividades <ChevronRight className="h-3 w-3" />
               </span>
@@ -363,7 +370,7 @@ export function OsDelTaller() {
         )
       })}
       {abierto && (
-        <p className="text-[10px] text-gray-500">
+        <p className="text-sm text-gray-500">
           Para mover el reloj de una OS entra con tu propia cuenta: el tiempo que se mide es el que se reparte.
         </p>
       )}

@@ -62,30 +62,30 @@ function Tarjeta({ a, online }: { a: MiActividad; online: boolean }) {
       <button type="button" onClick={() => setAbierta(!abierta)} className="flex w-full items-center justify-between gap-2 text-left">
         <div className="min-w-0">
           <p className="text-sm font-bold text-gray-900">{a.patente} · {a.nombre}</p>
-          <p className="text-xs text-gray-500">
+          <p className="text-sm text-gray-500">
             {fechaCorta(a.fecha_inicio)}{a.fecha_fin !== a.fecha_inicio ? ` al ${fechaCorta(a.fecha_fin)}` : ''} · {a.responsable}
           </p>
-          {atrasada && <p className="text-xs font-semibold text-red-700">Atrasada</p>}
-          {a.estado === 'hecha' && !a.rechazo_motivo && <p className="text-xs font-semibold text-amber-700">Falta la evidencia</p>}
+          {atrasada && <p className="text-sm font-semibold text-red-700">Atrasada</p>}
+          {a.estado === 'hecha' && !a.rechazo_motivo && <p className="text-sm font-semibold text-amber-700">Falta la evidencia</p>}
         </div>
         {abierta ? <ChevronDown className="h-4 w-4 shrink-0 text-gray-400" /> : <ChevronRight className="h-4 w-4 shrink-0 text-gray-400" />}
       </button>
 
       {a.rechazo_motivo && (
-        <p className="mt-2 flex items-start gap-1.5 rounded bg-red-50 p-2 text-xs text-red-800">
+        <p className="mt-2 flex items-start gap-1.5 rounded bg-red-50 p-2 text-sm text-red-800">
           <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />Rechazada: {a.rechazo_motivo}
         </p>
       )}
 
       {abierta && (
         <div className="mt-3 space-y-2 border-t border-gray-100 pt-3">
-          {a.notas && <p className="text-xs text-gray-600">{a.notas}</p>}
+          {a.notas && <p className="text-sm text-gray-600">{a.notas}</p>}
           {!online && (
-            <p className="flex items-center gap-1.5 rounded bg-amber-50 p-2 text-xs text-amber-800">
+            <p className="flex items-center gap-1.5 rounded bg-amber-50 p-2 text-sm text-amber-800">
               <WifiOff className="h-3.5 w-3.5" />Sin señal: la evidencia se sube cuando vuelva la conexión.
             </p>
           )}
-          {error && <p className="rounded bg-red-50 p-2 text-xs text-red-800">{error}</p>}
+          {error && <p className="rounded bg-red-50 p-2 text-sm text-red-800">{error}</p>}
 
           {a.evidencia === 'foto' ? (
             <label className={`flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-lg bg-orange-700 px-3 text-sm font-semibold text-white ${!online || ocupado ? 'pointer-events-none opacity-50' : ''}`}>
@@ -103,21 +103,21 @@ function Tarjeta({ a, online }: { a: MiActividad; online: boolean }) {
             </label>
           ) : (
             <div className="space-y-2">
-              <label className="block text-xs font-medium text-gray-700">
+              <label className="block text-sm font-medium text-gray-700">
                 Certificado (foto o PDF)
-                <input type="file" accept="image/*,application/pdf" className="mt-1 block w-full text-xs" onChange={(e) => setArchivo(e.target.files?.[0] ?? null)} />
+                <input type="file" accept="image/*,application/pdf" className="mt-1 block w-full text-sm" onChange={(e) => setArchivo(e.target.files?.[0] ?? null)} />
               </label>
               <div className="grid grid-cols-2 gap-2">
-                <label className="block text-xs font-medium text-gray-700">
+                <label className="block text-sm font-medium text-gray-700">
                   Emisión
                   <input type="date" value={emision} onChange={(e) => setEmision(e.target.value)} className="mt-1 h-11 w-full rounded border border-gray-300 px-2 text-sm" />
                 </label>
-                <label className="block text-xs font-medium text-gray-700">
+                <label className="block text-sm font-medium text-gray-700">
                   Vence
                   <input type="date" value={vencimiento} onChange={(e) => setVencimiento(e.target.value)} className="mt-1 h-11 w-full rounded border border-gray-300 px-2 text-sm" />
                 </label>
               </div>
-              <label className="block text-xs font-medium text-gray-700">
+              <label className="block text-sm font-medium text-gray-700">
                 N° de certificado (opcional)
                 <input value={numero} onChange={(e) => setNumero(e.target.value)} className="mt-1 h-11 w-full rounded border border-gray-300 px-2 text-sm" />
               </label>
@@ -155,7 +155,7 @@ export function MisActividades({ online }: { online: boolean }) {
     staleTime: 60_000,
   })
   if (isLoading) return null
-  if (error) return <p className="rounded bg-red-50 p-2 text-xs text-red-800">No se pudieron cargar las actividades del camión.</p>
+  if (error) return <p className="rounded bg-red-50 p-2 text-sm text-red-800">No se pudieron cargar las actividades del camión.</p>
   const lista = data ?? []
   if (lista.length === 0) return null
   return (
