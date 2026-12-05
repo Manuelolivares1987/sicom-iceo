@@ -323,6 +323,8 @@ export interface SalidaCombustiblePayload {
   // MIG437: segunda carga del dia a la misma patente externa (solo jefatura)
   autorizar_recarga_dia?:      boolean | null
   motivo_recarga_dia?:         string | null
+  // MIG761: identificador del teléfono; reintentar con el mismo no duplica la carga
+  client_uuid?:                string | null
 }
 
 export interface SalidaCombustibleResult {
@@ -561,6 +563,8 @@ export async function registrarSalidaCombustible(payload: SalidaCombustiblePaylo
     // MIG437
     p_autorizar_recarga_dia:      payload.autorizar_recarga_dia ?? false,
     p_motivo_recarga_dia:         payload.motivo_recarga_dia ?? null,
+    // MIG761: solo si viene (carga hecha sin señal / reintento)
+    ...(payload.client_uuid ? { p_client_uuid: payload.client_uuid } : {}),
   })
   if (error) return { data: null, error }
   return { data: data as SalidaCombustibleResult, error: null }

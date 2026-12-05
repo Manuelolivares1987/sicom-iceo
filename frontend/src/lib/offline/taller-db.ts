@@ -50,6 +50,12 @@ export type TallerPending = {
   /** [MIG673] kind='item': OK con observación. */
   observado?: boolean
   firma_blob_id?: string | null   // firma del técnico para finalizar
+  /** [05-12-2026] Se apretó «Terminé» sin señal (el jefe se entera si el servidor lo rechaza). */
+  encolado_sin_senal?: boolean
+  /** [05-12-2026] El servidor rechazó el cierre: queda guardado (firma incluida)
+   *  y NO se reintenta solo — p.ej. si faltaba Calidad, cerraría la OT sola apenas
+   *  Calidad firmara. El mecánico lo reintenta o lo descarta. */
+  rechazo?: 'calidad' | 'pendientes' | 'otro' | null
   // kind = 'recurso' (repuesto/material solicitado para reparar, MIG197)
   producto_id?: string | null
   producto_nombre?: string | null  // solo para mostrar en la UI offline
