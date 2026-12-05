@@ -231,7 +231,7 @@ CREATE POLICY estado_pago_evento_ver ON estado_pago_evento FOR SELECT TO authent
 
 REVOKE ALL ON contrato_tarifa, contrato_condicion, contrato_condicion_historial,
               estado_pago, estado_pago_linea, estado_pago_evento FROM anon;
-REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON contrato_tarifa, contrato_condicion, contrato_condicion_historial,
+REVOKE ALL ON contrato_tarifa, contrato_condicion, contrato_condicion_historial,
               estado_pago, estado_pago_linea, estado_pago_evento FROM authenticated;
 GRANT SELECT ON contrato_tarifa, contrato_condicion, contrato_condicion_historial,
                 estado_pago, estado_pago_linea, estado_pago_evento TO authenticated;
