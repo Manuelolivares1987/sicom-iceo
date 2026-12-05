@@ -5,7 +5,6 @@ import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
 import {
   Menu,
-  Search,
   Bell,
   ChevronRight,
   LogOut,
@@ -13,6 +12,7 @@ import {
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { useAuth } from '@/contexts/auth-context'
+import { BuscadorGlobal } from './buscador-global'
 import {
   useAlertasNoLeidas, useMarcarLeida,
   useConteoPorDecidir, useMarcarInformativasLeidas,
@@ -157,16 +157,9 @@ export default function Header({ onMenuToggle }: HeaderProps) {
       {/* Spacer */}
       <div className="flex-1" />
 
-      {/* Search */}
-      <div className="hidden max-w-xs flex-1 md:block">
-        <div className="relative">
-          <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
-          <input
-            type="text"
-            placeholder="Buscar equipos, OTs, documentos..."
-            className="w-full rounded-lg border border-gray-200 bg-gray-50 py-2 pl-10 pr-4 text-sm text-gray-700 placeholder-gray-400 transition-colors focus:border-pillado-green-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-pillado-green-500/20"
-          />
-        </div>
+      {/* Búsqueda global (Ctrl+K / ⌘K / «/») — MIG759 */}
+      <div className="flex justify-end md:max-w-xs md:flex-1">
+        <BuscadorGlobal />
       </div>
 
       {/* Notifications */}
