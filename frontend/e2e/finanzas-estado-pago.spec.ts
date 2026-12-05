@@ -80,7 +80,7 @@ test('estado de pago: genera, descuenta la indisponibilidad, envía el link, el 
     // 1. Generar el mes.
     await page.getByRole('button', { name: /^Generar (enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|octubre|noviembre|diciembre)/ }).click()
     await expect(page.getByText(/1 estado\(s\) de pago generados/)).toBeVisible()
-    await expect(page.getByRole('cell', { name: /CTR-PRUEBA/ })).toBeVisible()
+    await expect(page.getByRole('cell', { name: /CTR-PRUEBA/ }).first()).toBeVisible()
 
     // 2. Detalle: días contados y la línea de descuento aparte.
     await page.getByRole('button', { name: 'Ver estado de pago CTR-PRUEBA' }).click()
