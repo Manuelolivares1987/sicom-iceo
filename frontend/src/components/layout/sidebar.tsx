@@ -388,7 +388,7 @@ const navGroups: NavGroup[] = [
     // tarjeta pasan a «Bodega · reportes». No se borra ninguna pantalla.
     label: 'Bodega',
     items: [
-      { label: 'Hoy en bodega', href: '/dashboard/bodega/hoy', icon: Sun, extendedModule: 'bodega',
+      { label: 'Mi bodega', href: '/dashboard/bodega/mi-bodega', icon: Sun, extendedModule: 'bodega',
         tooltip: 'Vales por entregar, repuestos por conseguir y lo que llegó, en una pantalla' },
       { label: 'Cargar combustible', href: '/dashboard/combustible/salida', icon: Fuel, extendedModule: 'bodega',
         tooltip: 'Despacho a un camión de la flota o externo (MYG, Lisset…). Si la patente no está, se agrega ahí mismo' },
