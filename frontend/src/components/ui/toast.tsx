@@ -10,8 +10,8 @@ export interface ToastData {
   id: string
   message: string
   variant: ToastVariant
-  /** ms antes de cerrarse solo. Los errores no se cierran solos (WCAG 2.2.1). */
-  duration?: number
+  /** ms antes de cerrarse solo; null = queda fijo hasta cerrarlo. */
+  duration?: number | null
 }
 
 const variantConfig: Record<
@@ -53,11 +53,16 @@ interface ToastProps {
   onDismiss: (id: string) => void
 }
 
-/** Duración por defecto: error = no se cierra solo; aviso = 8 s; resto = 5 s. */
+/**
+ * Duración por defecto: error y aviso = 8 s; resto = 5 s. El tiempo se pausa
+ * con el foco dentro (WCAG 2.2.1). No se dejan fijos: en el
+ * teléfono el aviso queda sobre la barra de acciones de abajo y taparía el
+ * botón principal («Cerrar pauta», «Visto bueno»…) hasta que lo cierren a mano.
+ * `duration: null` lo deja fijo cuando de verdad haga falta.
+ */
 function duracionDe(t: ToastData): number | null {
-  if (t.duration != null) return t.duration
-  if (t.variant === 'error') return null
-  if (t.variant === 'warning') return 8000
+  if (t.duration !== undefined) return t.duration
+  if (t.variant === 'error' || t.variant === 'warning') return 8000
   return 5000
 }
 
@@ -66,7 +71,7 @@ function Toast({ toast, onDismiss }: ToastProps) {
   const Icon = config.icon
   const duration = duracionDe(toast)
   const [exiting, setExiting] = React.useState(false)
-  // Pausa mientras el mouse está encima o el foco está dentro (WCAG 2.2.1).
+  // Pausa mientras el foco está dentro (WCAG 2.2.1).
   const [pausado, setPausado] = React.useState(false)
   const restanteRef = React.useRef(duration ?? 0)
   const inicioRef = React.useRef(0)
@@ -102,8 +107,10 @@ function Toast({ toast, onDismiss }: ToastProps) {
       role={esError ? 'alert' : 'status'}
       aria-live={esError ? 'assertive' : 'polite'}
       aria-atomic="true"
-      onMouseEnter={() => setPausado(true)}
-      onMouseLeave={() => setPausado(false)}
+      // Pausa solo con el foco dentro (teclado / lector). No se pausa al pasar
+      // el mouse: un toque o un clic que cae sobre el aviso (que en el teléfono
+      // queda encima de la barra de acciones) lo dejaba pegado tapando el botón
+      // principal. Para leerlo con calma: 8 s y la X para cerrarlo.
       onFocus={() => setPausado(true)}
       onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setPausado(false) }}
     >
