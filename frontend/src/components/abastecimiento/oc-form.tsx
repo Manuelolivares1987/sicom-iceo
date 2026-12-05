@@ -1,6 +1,6 @@
 'use client'
 
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { Plus, Save, ArrowLeft, AlertCircle } from 'lucide-react'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
@@ -36,7 +36,10 @@ interface FormErrors {
   itemRows?: Record<number, ItemErrors>
 }
 
-export function OCForm() {
+export function OCForm({ prefill }: {
+  /** [MIG751] Producto (y cantidad) que llegan desde «Pedir reposición». */
+  prefill?: { productoId: string; cantidad?: number }
+} = {}) {
   const router = useRouter()
   const toast = useToast()
 
@@ -61,6 +64,23 @@ export function OCForm() {
   )
 
   const crear = useCrearOC()
+
+  // [MIG751] Poner el producto pedido en la primera línea apenas cargue el
+  // catálogo (una sola vez: después manda lo que el usuario edite).
+  const [prefillAplicado, setPrefillAplicado] = useState(false)
+  useEffect(() => {
+    if (!prefill || prefillAplicado || productos.length === 0) return
+    const p = productos.find((pp) => pp.id === prefill.productoId)
+    setPrefillAplicado(true)
+    if (!p) return
+    setItems([{
+      ...nuevoItem(),
+      producto_id: p.id,
+      descripcion: p.nombre,
+      unidad: p.unidad_medida || 'unidad',
+      cantidad_comprada: prefill.cantidad ?? '',
+    }])
+  }, [prefill, prefillAplicado, productos])
 
   const totalGeneral = items.reduce((s, it) => {
     const cant = typeof it.cantidad_comprada === 'number' ? it.cantidad_comprada : 0

@@ -15,6 +15,7 @@ import {
   Share2,
   ClipboardList,
   Wrench,
+  Sun,
   Package,
   Ticket,
   Fuel,
@@ -197,9 +198,14 @@ const navGroups: NavGroup[] = [
         ],
       },
       {
+        // [05-12-2026] Manuel: el jefe de taller y los mecánicos saben poco de
+        // tecnología. Este grupo deja SOLO lo del día a día, con palabras de
+        // taller; lo ocasional pasa a «Taller · herramientas». No se borra
+        // ninguna pantalla: sólo se ordena el menú.
         label: 'Taller',
         items: [
-          { label: 'Panel Taller', href: '/dashboard/mantenimiento', icon: Wrench, module: 'mantenimiento' },
+          { label: 'Hoy en el taller', href: '/dashboard/mantenimiento/hoy', icon: Sun, module: 'mantenimiento',
+            tooltip: 'Lo que espera por usted hoy: repuestos, problemas, atrasos, Calidad, cierres y camiones' },
           // El acceso a la app del mecánico estaba sólo en el grupo de
           // administrador, al final del menú: quien planifica el taller no
           // tenía cómo mirar lo mismo que ve el operador en su teléfono.
@@ -208,8 +214,15 @@ const navGroups: NavGroup[] = [
           { label: 'Gantt del taller', href: '/dashboard/mantenimiento/gantt-taller', icon: CalendarRange, module: 'mantenimiento',
             tooltip: 'Lavado, revisión técnica y lo que le toca a cada camión, con evidencia. Es lo que se ve en el televisor' },
           { label: 'Plan semanal', href: '/dashboard/mantenimiento/plan-semanal-taller', icon: CalendarClock, module: 'mantenimiento' },
-          { label: 'No Conformidades', href: '/dashboard/mantenimiento/no-conformidades', icon: AlertTriangle, module: 'mantenimiento', contador: 'nc-por-decidir',
-            tooltip: 'Hallazgos por planificar y repuestos que el operador pide aprobar' },
+          { label: 'Problemas y repuestos', href: '/dashboard/mantenimiento/no-conformidades', icon: AlertTriangle, module: 'mantenimiento', contador: 'nc-por-decidir',
+            tooltip: 'Fallas encontradas (no conformidades) por planificar y repuestos que el mecánico pide aprobar' },
+          { label: 'Preventivas (calendario)', href: '/dashboard/mantenimiento', icon: Wrench, module: 'mantenimiento',
+            tooltip: 'Planes de mantención preventiva, calendario, vencidos y pautas del fabricante' },
+        ],
+      },
+      {
+        label: 'Taller · herramientas',
+        items: [
           { label: 'Equipos auxiliares', href: '/dashboard/mantenimiento/auxiliares', icon: Layers, module: 'mantenimiento' },
           // [MIG452-456] El bono deja de ser discrecional: se calcula, se cierra
           // y el trabajador lo revisa en su teléfono.
@@ -217,34 +230,37 @@ const navGroups: NavGroup[] = [
           // marcha blanca lo valide. El candado de verdad está en el RPC
           // (`taller_bono_acceso`); esta lista sólo evita mostrar una puerta
           // que se va a cerrar en la cara.
-          { label: 'Bono del taller', href: '/dashboard/mantenimiento/bono-taller', icon: Wallet, module: 'mantenimiento', badge: 'NUEVO',
+          { label: 'Bono del taller', href: '/dashboard/mantenimiento/bono-taller', icon: Wallet, module: 'mantenimiento',
             roles: ['administrador', 'subgerente_operaciones', 'jefe_operaciones', 'jefe_mantenimiento'],
             tooltip: 'Plan de incentivo por trabajo + KPI de disponibilidad, y el cierre del corte' },
           // [MIG399] Los tres tramos del trabajo medidos con los relojes que el
           // sistema ya guardaba: checklist, repuesto y no conformidad.
           // [MIG597] Horómetro GPS por equipo y próximo preventivo por horas.
-          { label: 'Horas por equipo', href: '/dashboard/mantenimiento/horas-equipos', icon: Gauge, module: 'mantenimiento', badge: 'NUEVO',
+          { label: 'Horas por equipo', href: '/dashboard/mantenimiento/horas-equipos', icon: Gauge, module: 'mantenimiento',
             tooltip: 'Horas trabajadas, próximo preventivo, qué se hace en cada servicio y repuestos a comprar' },
-          { label: 'Cuánto nos demoramos', href: '/dashboard/mantenimiento/tiempos', icon: Clock, module: 'mantenimiento', badge: 'NUEVO',
+          { label: 'Cuánto nos demoramos', href: '/dashboard/mantenimiento/tiempos', icon: Clock, module: 'mantenimiento',
             tooltip: 'Cuánto toma el checklist, conseguir un repuesto y resolver una NC' },
           // [MIG543] El copiloto de diagnóstico: qué pregunta el taller, si las
           // respuestas sirven, casos resueltos y vacíos del corpus.
-          { label: 'Copiloto Técnico', href: '/dashboard/mantenimiento/copiloto', icon: Bot, module: 'mantenimiento', badge: 'NUEVO',
+          { label: 'Copiloto Técnico', href: '/dashboard/mantenimiento/copiloto', icon: Bot, module: 'mantenimiento',
             roles: ['administrador', 'gerencia', 'subgerente_operaciones', 'jefe_operaciones', 'jefe_mantenimiento', 'planificador'],
             tooltip: 'Consultas y diagnósticos del taller con IA: feedback, casos técnicos, fallas recurrentes y costo' },
           // [MIG406] Elegir la patente y pasar todo lo suyo a historia, para
           // empezar limpio después del mes de prueba.
-          { label: 'Guardar en el historial', href: '/dashboard/mantenimiento/historial-equipos', icon: Archive, module: 'mantenimiento', badge: 'NUEVO',
+          { label: 'Guardar en el historial', href: '/dashboard/mantenimiento/historial-equipos', icon: Archive, module: 'mantenimiento',
             tooltip: 'Elegir patentes y pasar sus NC, OT, vales y checklists a historia. No borra: se puede deshacer' },
         ],
       },
       {
         label: 'Calidad',
         items: [
-          { label: 'Plan semanal calidad', href: '/dashboard/mantenimiento/auditoria-calidad?tab=plan', icon: CalendarClock, module: 'mantenimiento', badge: 'Nuevo' },
-          { label: 'Puntos de retención', href: '/dashboard/mantenimiento/auditoria-calidad?tab=retencion', icon: ClipboardCheck, module: 'mantenimiento', badge: 'Nuevo' },
-          { label: 'NC por equipo', href: '/dashboard/mantenimiento/auditoria-calidad?tab=nc', icon: ClipboardCheck, module: 'mantenimiento' },
-          { label: 'Auditoría de calidad', href: '/dashboard/mantenimiento/auditoria-calidad', icon: ShieldCheck, module: 'mantenimiento' },
+          // [05-12-2026] Eran 4 entradas a la MISMA página con distinta pestaña.
+          // Quedan 2: la inspección de salida y las firmas en la OT. El plan
+          // semanal y las NC por equipo siguen como pestañas dentro.
+          { label: 'Calidad: inspección de salida', href: '/dashboard/mantenimiento/auditoria-calidad', icon: ShieldCheck, module: 'mantenimiento',
+            tooltip: 'Informe de salida, plan semanal de Calidad y no conformidades por equipo (pestañas)' },
+          { label: 'Firmas de Calidad en la OT', href: '/dashboard/mantenimiento/auditoria-calidad?tab=retencion', icon: ClipboardCheck, module: 'mantenimiento',
+            tooltip: 'Puntos de retención: torque, frenos, dirección… que Calidad firma antes de cerrar' },
         ],
       },
     ],
@@ -366,29 +382,44 @@ const navGroups: NavGroup[] = [
   // <QuickActionsGrid> agrupados por seccion. El bodeguero no tiene que
   // navegar entre multiples paneles.
   {
+    // [05-12-2026] Manuel: «la pantalla del bodeguero es súper enredada».
+    // Arriba, en el orden de su día: qué hay hoy, cargar combustible, lo que
+    // llegó, entregar vales, comprar lo que falta y enviar a faena. Reportes y
+    // tarjeta pasan a «Bodega · reportes». No se borra ninguna pantalla.
     label: 'Bodega',
     items: [
+      { label: 'Mi bodega', href: '/dashboard/bodega/mi-bodega', icon: Sun, extendedModule: 'bodega',
+        tooltip: 'Vales por entregar, repuestos por conseguir y lo que llegó, en una pantalla' },
+      { label: 'Cargar combustible', href: '/dashboard/combustible/salida', icon: Fuel, extendedModule: 'bodega',
+        tooltip: 'Despacho a un camión de la flota o externo (MYG, Lisset…). Si la patente no está, se agrega ahí mismo' },
+      { label: 'Ingresar mercadería', href: '/dashboard/bodega/ingreso', icon: PackagePlus, extendedModule: 'bodega',
+        tooltip: 'Llegó una factura o guía: proveedor, documento, productos → stock. Sin orden de compra' },
+      { label: 'Entregar vales', href: '/dashboard/bodega/tickets', icon: Ticket, extendedModule: 'bodega',
+        tooltip: 'Vales del taller por despachar (con fotos), solicitudes de material e historial' },
+      { label: 'Comprar repuestos', href: '/dashboard/bodega/seguimiento-repuestos', icon: ShoppingCart, extendedModule: 'bodega',
+        tooltip: 'Repuestos sin stock: solicitar la orden de compra (la emite Softland), en qué va cada compra y cuándo llega' },
+      // [MIG712] Coquimbo despacha a la faena; la faena confirma lo que llegó.
+      { label: 'Enviar a faena', href: '/dashboard/bodega/envios', icon: Truck, extendedModule: 'bodega',
+        tooltip: 'Armar el envío a Franke (con lo que le falta para 30 días de consumo); sale de Coquimbo y la faena confirma la recepción' },
+      { label: 'Stock y conteo', href: '/dashboard/inventario', icon: Package, extendedModule: 'bodega',
+        tooltip: 'Stock, conteo físico, alertas de mínimo y el resto de herramientas de bodega' },
       // Sin gate de módulo a propósito: quien pide un tóner es de
       // administración, de prevención o de comercial, y ninguno tiene el
       // permiso de bodega. Es la única entrada que tiene oficina (MIG374).
-      { label: 'Pedir a bodega', href: '/dashboard/bodega/pedir', icon: PackageSearch, badge: 'Nuevo',
+      { label: 'Pedir a bodega', href: '/dashboard/bodega/pedir', icon: PackageSearch,
         tooltip: 'Pedir útiles, tóner, insumos de aseo o cualquier artículo que no venga de un hallazgo ni de una orden de trabajo' },
-      { label: 'Ingresar mercadería', href: '/dashboard/bodega/ingreso', icon: PackagePlus, extendedModule: 'bodega', badge: 'Nuevo',
-        tooltip: 'Llegó una factura o guía: proveedor, documento, productos → stock. Sin orden de compra' },
-      // [MIG712] Coquimbo despacha a la faena; la faena confirma lo que llegó.
-      { label: 'Enviar a faena', href: '/dashboard/bodega/envios', icon: Truck, extendedModule: 'bodega', badge: 'Nuevo',
-        tooltip: 'Armar el envío a Franke (con lo que le falta para 30 días de consumo); sale de Coquimbo y la faena confirma la recepción' },
-      { label: 'Panel Bodega', href: '/dashboard/inventario', icon: Package, extendedModule: 'bodega',
-        tooltip: 'Stock, compras, salidas, combustible y reportes — todo en un solo panel' },
+    ],
+  },
+  {
+    label: 'Bodega · reportes',
+    items: [
       // [MIG694] Bodega también ve el consolidado de combustible y las transacciones de la tarjeta.
-      { label: 'Consolidado combustible', href: '/dashboard/comercial/combustible-consolidado', icon: Fuel, extendedModule: 'bodega',
+      { label: 'Combustible por cliente', href: '/dashboard/comercial/combustible-consolidado', icon: Fuel, extendedModule: 'bodega',
         tooltip: 'Stock en vivo de los estanques de Coquimbo y ventas/despachos por cliente (lo mismo que ve Comercial)' },
-      { label: 'Transacciones tarjeta', href: '/dashboard/flota/rendimiento-combustible', icon: Fuel, extendedModule: 'bodega', badge: 'Nuevo',
+      { label: 'Tarjeta Aramco', href: '/dashboard/flota/rendimiento-combustible', icon: Fuel, extendedModule: 'bodega',
         tooltip: 'Cargas de la tarjeta Aramco cruzadas con el GPS: diferencias que hay que justificar' },
-      { label: 'Pedidos a bodega', href: '/dashboard/bodega/tickets', icon: Ticket, extendedModule: 'bodega', badge: 'Nuevo',
-        tooltip: 'Todo el pedido del taller en un lugar: vales por despachar (con fotos), solicitudes de material e historial' },
-      { label: 'Seguimiento repuestos', href: '/dashboard/bodega/seguimiento-repuestos', icon: ShoppingCart, extendedModule: 'bodega', badge: 'Nuevo',
-        tooltip: 'Repuestos pedidos por el taller sin stock: solicitar la OC (la emite Softland), ver en qué está cada compra y cuándo llega' },
+      { label: 'Patentes externas', href: '/dashboard/combustible/vehiculos-externos', icon: Truck, extendedModule: 'bodega',
+        tooltip: 'Lista de camiones externos autorizados a cargar (MYG, Lisset…): editar o dar de baja' },
     ],
   },
   // Faena — el combustible de faena no es de la bodega de Coquimbo: se compra
@@ -668,6 +699,8 @@ export default function Sidebar({ collapsed, onToggle, onClose }: SidebarProps) 
 
   const isActive = (href: string) => {
     if (href === '/dashboard') return pathname === '/dashboard'
+    // «Preventivas» vive en la raíz de mantenimiento: sin esto quedaba marcada en TODAS sus subpáginas.
+    if (href === '/dashboard/mantenimiento') return pathname.replace(/\/$/, '') === href
     return pathname.startsWith(href)
   }
 

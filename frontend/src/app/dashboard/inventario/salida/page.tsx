@@ -176,14 +176,21 @@ export default function SalidaInventarioPage() {
 
       <h1 className="text-2xl font-bold text-gray-900">Salida de Inventario</h1>
 
-      <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900 flex items-start gap-2">
-        <AlertCircle className="h-4 w-4 mt-0.5 shrink-0" />
-        <div>
-          <strong>Flujo legacy.</strong> Para nuevas salidas asociadas a OT con FIFO + CECO usá{' '}
-          <Link href="/dashboard/inventario/salida-ot/nueva" className="text-amber-700 underline font-semibold">
-            Salida con OT (FIFO)
-          </Link>.
+      {/* [MIG751] Pantalla antigua: se avisa en palabras simples cuál usar. */}
+      <div className="flex flex-col gap-3 rounded-xl border-2 border-pillado-orange-200 bg-pillado-orange-50 p-4 text-sm text-gray-800">
+        <div className="flex items-start gap-2">
+          <AlertCircle className="mt-0.5 h-5 w-5 shrink-0 text-pillado-orange-500" />
+          <p>
+            <strong>Esta pantalla es la antigua.</strong> Para sacar repuestos para una
+            orden de trabajo, use la pantalla nueva.
+          </p>
         </div>
+        <Link
+          href="/dashboard/inventario/salida-ot/nueva"
+          className="inline-flex min-h-[48px] items-center justify-center rounded-lg bg-pillado-green-600 px-4 text-base font-semibold text-white hover:bg-pillado-green-700"
+        >
+          Ir a la pantalla nueva de salida
+        </Link>
       </div>
 
       {/* Scanner button */}
