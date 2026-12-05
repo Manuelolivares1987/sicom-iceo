@@ -144,7 +144,8 @@ test('cobranza activa: a quién llamar, promesa, correo y flujo de caja', async 
   await expect(page.getByText('En riesgo sin fecha')).toBeVisible()
   await page.getByRole('button', { name: 'Ver tabla' }).click()
   await expect(page.getByRole('row', { name: /^Semana del/ })).toHaveCount(12)
-  await expect(page.getByRole('cell', { name: '$12.500.000' })).toBeVisible()
+  // Semana 2: 12,5 MM en riesgo (y es también el total de esa semana).
+  await expect(page.getByRole('row', { name: /^Semana del/ }).nth(1).getByRole('cell', { name: '$12.500.000' })).toHaveCount(2)
   await page.screenshot({ path: 'test-results/flujo-caja.png', fullPage: true })
 
   await sinPantallaDeError(page)
