@@ -74,4 +74,29 @@ describe('bandeja de salida de terreno', () => {
     expect(o.estado).toBe('rechazada')
     expect(o.error).toContain('El camión no existe')
   })
+
+  it('sin permiso (42501) con sesión: espera, pero a los 10 intentos queda rechazada', async () => {
+    B.registrarTipo('t-perm', async () => { throw errorPg('42501', 'permission denied') })
+    await B.encolar({ id: 'p1', tipo: 't-perm', resumen: 'r', payload: {} })
+    for (let i = 1; i < B.MAX_INTENTOS_SIN_PERMISO; i++) {
+      await B.sincronizarBandeja(true)
+      expect((await B.listarBandeja())[0].estado).toBe('pendiente')
+    }
+    await B.sincronizarBandeja(true)
+    const o = (await B.listarBandeja())[0]
+    expect(o.estado).toBe('rechazada')
+    expect(o.error).toContain('Sin permiso')
+    expect(await B.contarBandeja({ sinRechazadas: true })).toBe(0)
+  })
+
+  it('no sube lo que dejó otra persona en el equipo', async () => {
+    const m = vi.fn(async () => undefined)
+    B.registrarTipo('t-otro', m)
+    await B.encolar({ id: 'o1', tipo: 't-otro', resumen: 'r', payload: {} })
+    const { default: Dexie } = await import('dexie')
+    const d = new Dexie('sicom-bandeja'); d.version(1).stores({ ops: 'id, tipo, estado, proximo_at, creado_at' })
+    await d.table('ops').update('o1', { usuario_id: 'otra' }); d.close()
+    expect(await B.sincronizarBandeja(true)).toBe(0)
+    expect(m).not.toHaveBeenCalled()
+  })
 })

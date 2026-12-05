@@ -90,7 +90,7 @@ export interface EvidenciaPruebaRow {
 export async function listarEvidenciasPrueba(otId: string) {
   const { data, error } = await supabase
     .from('calama_evidencias')
-    .select('id, contexto, momento, tipo, archivo_url, storage_path, descripcion, sync_status, client_uuid, lat, lng, tomada_en, created_at')
+    .select('id, contexto, momento, tipo, archivo_url, storage_path, descripcion, sync_status, client_uuid, lat:gps_lat, lng:gps_lng, tomada_en:created_at, created_at')
     .eq('ot_id', otId)
     .eq('es_prueba', true)
     .order('created_at', { ascending: false })
@@ -157,7 +157,7 @@ export async function eliminarPruebaTerreno(otId: string): Promise<{
         .eq('es_prueba', true),
       supabase
         .from('calama_firmas_jornada')
-        .select('storage_path')
+        .select('storage_path:firma_storage_path')
         .eq('ot_id', otId)
         .eq('es_prueba', true),
     ])

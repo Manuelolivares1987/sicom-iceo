@@ -15,6 +15,7 @@ import {
   supabase, leerSesionPersistida, guardarIdentidadEquipo, leerIdentidadEquipo, borrarIdentidadEquipo,
 } from '@/lib/supabase'
 import { EVENTO_CONECTIVIDAD } from '@/lib/conectividad'
+import { fijarUsuarioConsultas, borrarConsultas } from '@/lib/offline/consultas-persistentes'
 import { ULTIMA_APP_KEY } from '@/lib/app-terreno'
 import type { UsuarioPerfil } from '@/types/database'
 
@@ -100,6 +101,9 @@ async function contarPendientesOffline(): Promise<number> {
     async () => (await import('@/lib/offline/faena-bitacora-offline')).pendientesCount(),
     async () => (await import('@/lib/offline/faena-entrega-offline')).pendientesCount(),
     async () => (await import('@/lib/offline/enex-offline')).getEnexPendingCount(),
+    // [Ola 0 offline] La bandeja única (panel, EPP, carga Franke…): las rechazadas
+    // no cuentan, ya no van a subir solas.
+    async () => (await import('@/lib/offline/bandeja')).contarBandeja({ sinRechazadas: true }),
   ]
   for (const c of contadores) { try { total += await c() } catch { /* sin base */ } }
   return total
@@ -130,8 +134,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const usuarioAnterior = useRef<string | null | undefined>(undefined)
   useEffect(() => {
     const actual = user?.id ?? null
-    if (usuarioAnterior.current !== undefined && usuarioAnterior.current !== actual) {
-      if (actual) void queryClient.resetQueries()
+    const anterior = usuarioAnterior.current
+    if (anterior !== undefined && anterior !== actual) {
+      // [Ola 0 offline 05-12-2026] Lo guardado en el equipo es por persona.
+      fijarUsuarioConsultas(actual)
+      // De nadie → alguien (arranque o login): se vuelven a pedir SIN botar lo
+      // que hay. resetQueries borraba también lo recién restaurado del equipo
+      // y, sin señal, el panel quedaba en la ruedita.
+      if (actual && anterior === null) void queryClient.invalidateQueries()
+      // De una persona a otra: lo de la anterior no vale.
+      else if (actual) void queryClient.resetQueries()
       else queryClient.clear()
     }
     usuarioAnterior.current = actual
@@ -443,6 +455,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     try {
       const { clearTallerDB } = await import('@/lib/offline/taller-db')
       await clearTallerDB()
+    } catch { /* noop */ }
+    // [Ola 0 offline 05-12-2026] Lo consultado en el panel y la caché de lectura
+    // de terreno quedaban con los datos del anterior. La bandeja se borra solo
+    // si no le queda nada por subir (si quedaba, la persona ya eligió salir).
+    await borrarConsultas()
+    try {
+      const { default: Dexie } = await import('dexie')
+      await Dexie.delete('sicom-terreno-cache')
+    } catch { /* noop */ }
+    try {
+      const { contarBandeja, borrarBandeja } = await import('@/lib/offline/bandeja')
+      if ((await contarBandeja({ sinRechazadas: true })) === 0) await borrarBandeja()
     } catch { /* noop */ }
     return true
   }, [])

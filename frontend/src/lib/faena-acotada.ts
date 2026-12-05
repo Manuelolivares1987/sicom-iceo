@@ -14,6 +14,8 @@ const WEB_BASE = [
   '/dashboard/ordenes-trabajo',
   '/dashboard/mantenimiento/plan-semanal-taller',
   '/dashboard/prevencion/personal',
+  // [Ola 0 offline] Lo que quedó en el equipo sin subir: lo ve cualquiera.
+  '/dashboard/pendientes',
 ]
 
 /** Lo propio de cada faena, además de su panel_web. */

@@ -77,6 +77,7 @@ const breadcrumbMap: Record<string, string> = {
   '/dashboard/contratos': 'Contratos',
   '/dashboard/activos': 'Activos',
   '/dashboard/ordenes-trabajo': 'Órdenes de Trabajo',
+  '/dashboard/pendientes': 'Pendientes',
   '/dashboard/mantenimiento': 'Mantenimiento',
   '/dashboard/inventario': 'Inventario',
   '/dashboard/abastecimiento': 'Abastecimiento',
@@ -268,6 +269,7 @@ export default function Header({ onMenuToggle }: HeaderProps) {
       <div className="relative">
         <button
           onClick={() => setShowUserMenu(!showUserMenu)}
+          aria-label="Menú de usuario"
           className="flex h-9 w-9 items-center justify-center rounded-full bg-pillado-green-500 text-sm font-bold text-white hover:bg-pillado-green-600"
         >
           {initials}

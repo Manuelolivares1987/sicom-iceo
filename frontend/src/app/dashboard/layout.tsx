@@ -9,6 +9,8 @@ import { useRequireAuth } from '@/hooks/use-require-auth'
 import { usePermissions } from '@/hooks/use-permissions'
 import { useAuth } from '@/contexts/auth-context'
 import { Spinner } from '@/components/ui/spinner'
+// [Ola 0 offline] Lo que el panel encola sin señal se sube desde cualquier pantalla.
+import '@/lib/offline/registrar-tipos-panel'
 
 export default function DashboardLayout({
   children,

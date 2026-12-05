@@ -270,10 +270,12 @@ export async function addEvidenciaOT(
   }
 
   const fileExt = file.name.split('.').pop()
-  const filePath = `${otId}/${Date.now()}.${fileExt}`
+  // [05-12-2026] El bucket «evidencias-ot» nunca existió (subir daba «Bucket not found»).
+  // La evidencia va al bucket «documentos», carpeta propia (mismas políticas que Calidad).
+  const filePath = `ot-evidencias/${otId}/${Date.now()}.${fileExt}`
 
   const { error: uploadError } = await supabase.storage
-    .from('evidencias-ot')
+    .from('documentos')
     .upload(filePath, file)
 
   if (uploadError) {
@@ -281,7 +283,7 @@ export async function addEvidenciaOT(
   }
 
   const { data: { publicUrl } } = supabase.storage
-    .from('evidencias-ot')
+    .from('documentos')
     .getPublicUrl(filePath)
 
   const { data: { user } } = await supabase.auth.getUser()
@@ -301,14 +303,14 @@ export async function addEvidenciaOT(
 
     if (error) {
       // Cleanup uploaded file if DB insert fails
-      await supabase.storage.from('evidencias-ot').remove([filePath])
+      await supabase.storage.from('documentos').remove([filePath])
       return { data: null, error }
     }
 
     return { data, error: null }
   } catch (err) {
     // Cleanup uploaded file on unexpected error
-    await supabase.storage.from('evidencias-ot').remove([filePath])
+    await supabase.storage.from('documentos').remove([filePath])
     return { data: null, error: err }
   }
 }

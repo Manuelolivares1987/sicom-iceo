@@ -24,6 +24,7 @@ import { supabase } from '@/lib/supabase'
 import { useAuth } from '@/contexts/auth-context'
 import { RepuestosPorAprobar } from '@/components/mantenimiento/repuestos-por-aprobar'
 import { cn } from '@/lib/utils'
+import { DatosDeHace } from '@/components/offline/datos-de-hace'
 import { EppMiEquipo } from '@/components/prevencion/epp-mi-equipo'
 import { BotonGrande, ChipEstado, EncabezadoPillado, Seccion, TarjetaAccion, type Tono } from './ui'
 
@@ -31,6 +32,9 @@ interface FilaOT { id: string; folio: string; patente: string | null; estado: st
 interface TallerHoy {
   repuestos_por_aprobar: number; repuestos_mas_viejo_dias: number | null
   nc_sin_planificar: number; nc_mas_vieja_dias: number | null
+  // [MIG758] Preventivas que el sistema creó solas y esperan entrar al plan.
+  preventivas_por_planificar?: number; preventivas_vencidas_sin_ot?: number
+  preventivas_por_planificar_lista?: { id: string; folio: string; patente: string | null; pauta: string | null; fecha: string | null }[]
   atrasadas: number; atrasadas_lista: FilaOT[]
   calidad_abiertos: number; calidad_por_firmar: number; calidad_rechazados: number
   por_cerrar: number; por_cerrar_lista: FilaOT[]
@@ -63,14 +67,25 @@ const ESTADO_OT: Record<string, string> = {
 export function HoyEnElTaller() {
   const { perfil } = useAuth()
   const qc = useQueryClient()
-  const { data: d, isLoading, isFetching, error } = useTallerHoy()
+  const { data: d, isLoading, isFetching, error, dataUpdatedAt } = useTallerHoy()
   const [verRepuestos, setVerRepuestos] = useState(false)
 
   const nombre = perfil?.nombre_completo?.split(' ')[0]
   const hoyTxt = new Date().toLocaleDateString('es-CL', { weekday: 'long', day: 'numeric', month: 'long' })
   const hoy = hoyTxt.charAt(0).toUpperCase() + hoyTxt.slice(1)
   const tono = (n: number | undefined, siHay: Tono = 'rojo'): Tono => (n == null ? 'gris' : n === 0 ? 'verde' : siHay)
-  const pendientesHoy = d ? d.repuestos_por_aprobar + d.nc_sin_planificar + d.atrasadas + d.calidad_rechazados + d.por_cerrar : null
+  const nPrev = d?.preventivas_por_planificar ?? 0
+  const pendientesHoy = d ? d.repuestos_por_aprobar + d.nc_sin_planificar + nPrev + d.atrasadas + d.calidad_rechazados + d.por_cerrar : null
+  // [05-12-2026] Manuel: al planificador «le debería saltar» lo preventivo: su tarjeta va primero.
+  const esPlanificador = perfil?.rol === 'planificador'
+  const tarjetaPreventivas = (
+    <TarjetaAccion key="prev" titulo="Preventivas por planificar" icono={CalendarClock} cargando={isLoading}
+      numero={d ? nPrev : undefined} tono={tono(nPrev, 'naranjo')}
+      detalle={nPrev
+        ? `Vencieron por horas, km o fecha y el sistema ya creó su OT. Métalas al plan semanal.${d?.preventivas_vencidas_sin_ot ? ` Además ${d.preventivas_vencidas_sin_ot} vencida${d.preventivas_vencidas_sin_ot === 1 ? '' : 's'} sin OT.` : ''}`
+        : d?.preventivas_vencidas_sin_ot ? `${d.preventivas_vencidas_sin_ot} preventiva${d.preventivas_vencidas_sin_ot === 1 ? '' : 's'} vencida${d.preventivas_vencidas_sin_ot === 1 ? '' : 's'} sin OT: revise el plan del equipo.` : 'Ninguna preventiva espera entrar al plan.'}
+      accion="Ver cuáles" href="#preventivas" />
+  )
 
   return (
     <div className="mx-auto max-w-7xl space-y-6">
@@ -78,7 +93,9 @@ export function HoyEnElTaller() {
         titulo={`Hoy en el taller${nombre ? ` · Hola, ${nombre}` : ''}`}
         subtitulo={hoy}
         derecha={
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            {/* [Ola 0 offline] Sin señal se ve lo último guardado, y se dice de cuándo. */}
+            <DatosDeHace actualizado={d ? dataUpdatedAt : null} />
             <button type="button" onClick={() => qc.invalidateQueries({ queryKey: ['taller-hoy'] })}
               className="flex min-h-[44px] items-center gap-1.5 rounded-xl border border-gray-300 bg-white px-3 text-sm font-medium text-gray-700 hover:bg-gray-50">
               <RefreshCw className={cn('h-4 w-4', isFetching && 'animate-spin')} /> Actualizar
@@ -91,7 +108,8 @@ export function HoyEnElTaller() {
         }
       />
 
-      {error && (
+      {/* Con datos guardados, un fallo de red no es «no se pudo cargar»: ya se ve lo último. */}
+      {error && !d && (
         <div className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-800">
           No se pudo cargar el resumen del taller: {(error as Error).message}
         </div>
@@ -107,6 +125,7 @@ export function HoyEnElTaller() {
       )}
 
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        {esPlanificador && tarjetaPreventivas}
         <TarjetaAccion titulo="Repuestos por aprobar" icono={Package} cargando={isLoading}
           numero={d?.repuestos_por_aprobar} tono={tono(d?.repuestos_por_aprobar)}
           detalle={d?.repuestos_por_aprobar ? `Los mecánicos esperan. El más antiguo, ${hace(d.repuestos_mas_viejo_dias)}.` : 'Nadie espera un repuesto.'}
@@ -115,6 +134,7 @@ export function HoyEnElTaller() {
           numero={d?.nc_sin_planificar} tono={tono(d?.nc_sin_planificar, 'ambar')}
           detalle={d?.nc_sin_planificar ? `Fallas encontradas que todavía no tienen trabajo asignado. La más antigua, ${hace(d.nc_mas_vieja_dias)}.` : 'Todas las fallas tienen trabajo asignado.'}
           accion="Planificar" href="/dashboard/mantenimiento/no-conformidades" />
+        {!esPlanificador && tarjetaPreventivas}
         <TarjetaAccion titulo="Trabajos atrasados" icono={Wrench} cargando={isLoading}
           numero={d?.atrasadas} tono={tono(d?.atrasadas)}
           detalle={d?.atrasadas ? 'Pasaron su fecha y no están terminados. Reprograme o cierre.' : 'Todo dentro de su fecha.'}
@@ -141,6 +161,27 @@ export function HoyEnElTaller() {
             <RepuestosPorAprobar onCambio={() => qc.invalidateQueries({ queryKey: ['taller-hoy'] })} />
           </div>
         </Seccion>
+      )}
+
+      {nPrev > 0 && (
+        <div id="preventivas">
+          <Seccion titulo="Preventivas por planificar"
+            derecha={<Link href="/dashboard/mantenimiento/plan-semanal-taller" className="text-sm font-semibold text-pillado-green-700 underline">Abrir plan semanal</Link>}>
+            <div className="divide-y rounded-2xl border border-gray-200 bg-white shadow-sm">
+              {(d?.preventivas_por_planificar_lista ?? []).map((o) => (
+                <Link key={o.id} href={`/dashboard/ordenes-trabajo/${o.id}`}
+                  className="flex min-h-[56px] items-center gap-3 px-4 py-2 hover:bg-gray-50">
+                  <CalendarClock className="h-5 w-5 shrink-0 text-pillado-orange-600" aria-hidden="true" />
+                  <div className="min-w-0 flex-1">
+                    <div className="truncate text-sm font-semibold text-pillado-ink">{o.patente ?? 'Sin equipo'} · {o.folio}</div>
+                    <div className="truncate text-sm text-gray-600">{o.pauta ?? 'Preventiva'}</div>
+                  </div>
+                  <ChipEstado tono="ambar">Por planificar</ChipEstado>
+                </Link>
+              ))}
+            </div>
+          </Seccion>
+        </div>
       )}
 
       {/* [05-12-2026] EPP del equipo de Coquimbo: quién tiene su kit al día (MIG750). */}
