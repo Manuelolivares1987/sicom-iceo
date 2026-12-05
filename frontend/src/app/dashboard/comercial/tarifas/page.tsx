@@ -9,11 +9,14 @@
 // la nueva con su fecha y la anterior se cierra sola el día antes. Todo queda
 // en el historial (quién y cuándo). Arriba, los equipos con contrato y SIN
 // tarifa: con eso vacío, el estado de pago del mes sale completo.
+// [MIG768] Por cliente Softland: qué referencias exige en la factura (OC, HES,
+// contrato, posición), con qué código y si pide una factura por HES. Y por
+// contrato, de qué día se toma la UF (se carga sola).
 // ============================================================================
 
 import { useMemo, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { AlertTriangle, FileUp, History, Plus, Settings2 } from 'lucide-react'
+import { AlertTriangle, FileText, FileUp, History, Plus, Settings2 } from 'lucide-react'
 import { useRequireAuth } from '@/hooks/use-require-auth'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Spinner } from '@/components/ui/spinner'
@@ -26,9 +29,10 @@ import { useConfirm } from '@/contexts/confirm-context'
 import { useToast } from '@/contexts/toast-context'
 import { calcularLineas, totales, ETIQUETA_CONCEPTO } from '@/lib/finanzas/calculo-estado-pago'
 import { leerArchivoTarifas } from '@/lib/finanzas/importar-tarifas'
+import { NOMBRE_REGLA_UF, type ReglaUf } from '@/lib/finanzas/referencias-cliente'
 import {
-  cerrarTarifa, fmtPesos, getPanelTarifas, guardarCondicion, guardarTarifa, importarTarifas, SinPermisoEstadoPago,
-  type CondicionContrato, type ContratoTarifas, type FilaImportacion, type Modalidad, type Moneda, type PanelTarifas, type Tarifa,
+  cerrarTarifa, fmtPesos, getPanelTarifas, getReglasReferencia, guardarCondicion, guardarReglaReferencia, guardarTarifa,
+  importarTarifas, SinPermisoEstadoPago, type ReglaClienteFila, type CondicionContrato, type ContratoTarifas, type FilaImportacion, type Modalidad, type Moneda, type PanelTarifas, type Tarifa,
 } from '@/lib/services/estado-pago'
 
 const fecha = (s: string | null) => (s ? s.slice(0, 10).split('-').reverse().join('-') : '—')
@@ -48,6 +52,8 @@ export default function TarifasPage() {
   const [nueva, setNueva] = useState<{ activoId: string | null } | null>(null)
   const [condicion, setCondicion] = useState(false)
   const [importar, setImportar] = useState(false)
+  const [reglaRef, setReglaRef] = useState(false)
+  const reglas = useQuery({ queryKey: ['reglas-referencia'], queryFn: getReglasReferencia, enabled: !!data })
 
   const contrato = data?.contratos.find((c) => c.id === contratoId) ?? null
   const tarifas = useMemo(() => (data?.tarifas ?? []).filter((t) => t.contrato_id === contratoId), [data, contratoId])
@@ -109,6 +115,22 @@ export default function TarifasPage() {
             <CardContent><ResumenCondicion c={contrato.condicion} clientes={data.clientes_softland} /></CardContent>
           </Card>
 
+          {contrato.condicion?.cod_aux && (
+            <Card>
+              <CardHeader className="flex flex-row items-center justify-between gap-2">
+                <CardTitle className="text-base">Referencias que exige el cliente en la factura</CardTitle>
+                {data.puede_editar && (
+                  <BotonNecesitaSenal className={buttonVariants({ size: 'sm', variant: 'outline' })} onClick={() => setReglaRef(true)}>
+                    <FileText className="h-4 w-4" aria-hidden="true" /> Cambiar
+                  </BotonNecesitaSenal>
+                )}
+              </CardHeader>
+              <CardContent>
+                <ResumenReglaRef r={reglas.data?.reglas.find((x) => x.cod_aux === contrato.condicion?.cod_aux) ?? null} />
+              </CardContent>
+            </Card>
+          )}
+
           <Card>
             <CardHeader className="flex flex-row items-center justify-between gap-2">
               <CardTitle className="text-base">Tarifas vigentes</CardTitle>
@@ -162,6 +184,10 @@ export default function TarifasPage() {
       {nueva && contrato && <ModalTarifa contrato={contrato} panel={data} activoInicial={nueva.activoId} onClose={() => setNueva(null)} />}
       {condicion && contrato && <ModalCondicion contrato={contrato} panel={data} onClose={() => setCondicion(false)} />}
       {importar && <ModalImportar onClose={() => setImportar(false)} />}
+      {reglaRef && contrato?.condicion?.cod_aux && (
+        <ModalReglaRef codAux={contrato.condicion.cod_aux} cliente={data.clientes_softland.find((x) => x.cod_aux === contrato.condicion?.cod_aux)?.nombre ?? null}
+          r={reglas.data?.reglas.find((x) => x.cod_aux === contrato.condicion?.cod_aux) ?? null} onClose={() => setReglaRef(false)} />
+      )}
     </div>
   )
 }
@@ -177,6 +203,7 @@ function ResumenCondicion({ c, clientes }: { c: CondicionContrato | null; client
           : `Descuenta desde ${c.umbral_horas} h${c.modo_umbral === 'exceso' ? ', solo el exceso' : ', todo'}`}</dd></div>
       <div><dt className="text-xs text-gray-600">Mes parcial</dt><dd className="text-gray-900">{c.prorratea ? `Prorratea por ${c.base_dias === '30' ? '30 días' : 'días calendario'}` : 'Cobra el mes completo'}</dd></div>
       <div><dt className="text-xs text-gray-600">Incluye</dt><dd className="text-gray-900">{[c.incluye_combustible && 'combustible', c.incluye_recobros && 'recobros'].filter(Boolean).join(' y ') || 'solo arriendo'}</dd></div>
+      <div><dt className="text-xs text-gray-600">Valor de la UF</dt><dd className="text-gray-900">{NOMBRE_REGLA_UF[c.regla_uf ?? 'ultimo_dia']} (se carga sola)</dd></div>
       <div><dt className="text-xs text-gray-600">Contacto que aprueba</dt><dd className="text-gray-900">{c.contacto_nombre ?? '—'}{c.contacto_email ? ` · ${c.contacto_email}` : ''}</dd></div>
     </dl>
   )
@@ -309,6 +336,7 @@ function ModalCondicion({ contrato, panel, onClose }: { contrato: ContratoTarifa
     modo_umbral: c0?.modo_umbral ?? 'total', prorratea: c0?.prorratea ?? true, base_dias: c0?.base_dias ?? 'calendario',
     incluye_combustible: c0?.incluye_combustible ?? true, alias_combustible: c0?.alias_combustible ?? '',
     incluye_recobros: c0?.incluye_recobros ?? true, contacto_nombre: c0?.contacto_nombre ?? '', contacto_email: c0?.contacto_email ?? '',
+    regla_uf: c0?.regla_uf ?? 'ultimo_dia',
   })
   const [guardando, setGuardando] = useState(false)
   const set = (k: keyof typeof f, v: string | boolean) => setF((x) => ({ ...x, [k]: v }))
@@ -322,7 +350,7 @@ function ModalCondicion({ contrato, panel, onClose }: { contrato: ContratoTarifa
         umbral_horas: Math.round(f.unidad === 'dias' ? n * 24 : n), modo_umbral: f.modo_umbral as 'total' | 'exceso',
         prorratea: f.prorratea, base_dias: f.base_dias as 'calendario' | '30', incluye_combustible: f.incluye_combustible,
         alias_combustible: f.alias_combustible || null, incluye_recobros: f.incluye_recobros,
-        contacto_nombre: f.contacto_nombre || null, contacto_email: f.contacto_email || null,
+        contacto_nombre: f.contacto_nombre || null, contacto_email: f.contacto_email || null, regla_uf: f.regla_uf as ReglaUf,
       })
       toast.success('Condiciones guardadas')
       await qc.invalidateQueries({ queryKey: ['tarifas-panel'] })
@@ -357,6 +385,8 @@ function ModalCondicion({ contrato, panel, onClose }: { contrato: ContratoTarifa
           <Input label="Nombre del cliente en las ventas de combustible" value={f.alias_combustible} onChange={(e) => set('alias_combustible', e.target.value)}
                  helperText="Como lo anota bodega; las patentes externas del contrato entran solas" />
           <Casilla checked={!!f.incluye_recobros} onChange={(v) => set('incluye_recobros', v)}>Incluir recobros por daños emitidos</Casilla>
+          <Select label="UF para las tarifas en UF" value={f.regla_uf} onChange={(e) => set('regla_uf', e.target.value)}
+                  options={(Object.keys(NOMBRE_REGLA_UF) as ReglaUf[]).map((k) => ({ value: k, label: NOMBRE_REGLA_UF[k] }))} />
         </div>
         <div className="grid gap-3 sm:grid-cols-2">
           <Input label="Quién aprueba (nombre)" value={f.contacto_nombre} onChange={(e) => set('contacto_nombre', e.target.value)} />
@@ -428,6 +458,66 @@ function ModalImportar({ onClose }: { onClose: () => void }) {
         <Button variant="ghost" onClick={onClose}>Cancelar</Button>
         <BotonNecesitaSenal className={buttonVariants({ size: 'md' })} disabled={ocupado || !revision || revision.errores.length > 0 || revision.validas === 0}
           onClick={() => void aplicar()}>Importar {revision?.validas ?? ''}</BotonNecesitaSenal>
+      </ModalFooter>
+    </Modal>
+  )
+}
+
+function ResumenReglaRef({ r }: { r: ReglaClienteFila | null }) {
+  if (!r) return <p className="text-sm text-gray-700">Sin regla: no exige referencias. Si el cliente pide OC o HES en la factura, cárguelo aquí (si no, la rechaza).</p>
+  const partes = [
+    r.exige_oc && `OC (código ${r.tipo_oc})`, r.exige_hes && `HES (código ${r.tipo_hes})`,
+    r.exige_contrato && `N° de contrato (código ${r.tipo_contrato})`, r.exige_posicion && 'posición de la OC/HES',
+  ].filter(Boolean)
+  return (
+    <div className="space-y-1 text-sm text-gray-900">
+      <p>{partes.length ? `Exige ${partes.join(', ')}.` : 'No exige referencias.'}{r.factura_por_hes ? ' Una factura por cada HES.' : ''}</p>
+      {r.notas && <p className="text-xs text-gray-600">{r.notas}</p>}
+      <p className="text-xs text-gray-500">Rige para todos los contratos de este cliente{r.actualizado_por_nombre ? ` · cambió ${r.actualizado_por_nombre}` : ''}.</p>
+    </div>
+  )
+}
+
+function ModalReglaRef({ codAux, cliente, r, onClose }: { codAux: string; cliente: string | null; r: ReglaClienteFila | null; onClose: () => void }) {
+  const qc = useQueryClient()
+  const toast = useToast()
+  const [f, setF] = useState({
+    exige_oc: r?.exige_oc ?? false, tipo_oc: r?.tipo_oc ?? '801', exige_hes: r?.exige_hes ?? false, tipo_hes: r?.tipo_hes ?? 'HES',
+    exige_contrato: r?.exige_contrato ?? false, tipo_contrato: r?.tipo_contrato ?? '803', exige_posicion: r?.exige_posicion ?? false,
+    factura_por_hes: r?.factura_por_hes ?? false, notas: r?.notas ?? '',
+  })
+  const [guardando, setGuardando] = useState(false)
+  const set = (k: keyof typeof f, v: string | boolean) => setF((x) => ({ ...x, [k]: v }))
+
+  async function guardar() {
+    setGuardando(true)
+    try {
+      await guardarReglaReferencia(codAux, { ...f, notas: f.notas.trim() || null })
+      toast.success('Regla del cliente guardada')
+      await Promise.all([qc.invalidateQueries({ queryKey: ['reglas-referencia'] }), qc.invalidateQueries({ queryKey: ['estados-pago'] })])
+      onClose()
+    } catch (e) { toast.error((e as Error).message) } finally { setGuardando(false) }
+  }
+
+  return (
+    <Modal open onClose={onClose} title={`Referencias en la factura · ${cliente ?? codAux}`} className="sm:max-w-2xl"
+           description="Lo que el cliente valida en cada factura. Confírmelo con su instructivo de facturación vigente. Cada cambio queda registrado.">
+      <div className="space-y-3">
+        {([['exige_oc', 'tipo_oc', 'Orden de compra (OC)'], ['exige_hes', 'tipo_hes', 'HES (hoja de entrada de servicio)'],
+           ['exige_contrato', 'tipo_contrato', 'N° de contrato del cliente']] as const).map(([k, t, etiqueta]) => (
+          <div key={k} className="grid items-end gap-3 sm:grid-cols-2">
+            <Casilla checked={!!f[k]} onChange={(v) => set(k, v)}>Exige {etiqueta}</Casilla>
+            {f[k] && <Input label={`Código de tipo de ${etiqueta.split(' (')[0]}`} value={f[t]} onChange={(e) => set(t, e.target.value.toUpperCase())}
+                            helperText="Ej.: 801 (OC), 802 o HES; lo que pida el cliente" />}
+          </div>
+        ))}
+        <Casilla checked={!!f.exige_posicion} onChange={(v) => set('exige_posicion', v)}>Exige la posición (ítem) de la OC/HES</Casilla>
+        <Casilla checked={!!f.factura_por_hes} onChange={(v) => set('factura_por_hes', v)}>Una factura por cada HES (divide el estado de pago por patente)</Casilla>
+        <Input label="Notas (cómo lo pide el cliente)" value={f.notas} onChange={(e) => set('notas', e.target.value)} />
+      </div>
+      <ModalFooter className="-mx-6 -mb-6 mt-4">
+        <Button variant="ghost" onClick={onClose}>Cancelar</Button>
+        <BotonNecesitaSenal className={buttonVariants({ size: 'md' })} disabled={guardando} onClick={() => void guardar()}>Guardar</BotonNecesitaSenal>
       </ModalFooter>
     </Modal>
   )
