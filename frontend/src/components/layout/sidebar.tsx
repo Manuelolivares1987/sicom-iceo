@@ -167,7 +167,7 @@ const navGroups: NavGroup[] = [
             roles: ['administrador', 'gerencia', 'subgerente_operaciones'],
             tooltip: 'Cartera de clientes desde Softland: vencido, por vencer y quién paga cómo',
           },
-          // Mismo permiso que cobranza (fn_finanzas_puede_ver, MIG761).
+          // Mismo permiso que cobranza (fn_finanzas_puede_ver, MIG762).
           {
             label: 'Conciliación bancaria', href: '/dashboard/finanzas/conciliacion', icon: Landmark,
             badge: 'Nuevo',

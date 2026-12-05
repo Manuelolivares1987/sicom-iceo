@@ -1,7 +1,7 @@
 'use client'
 
 // ============================================================================
-// Conciliación bancaria (MIG761) — cartola Santander, cuenta 1-1-01-02
+// Conciliación bancaria (MIG762) — cartola Santander, cuenta 1-1-01-02
 // ----------------------------------------------------------------------------
 // Reemplaza «cartola, regla y lápiz». Se lee de izquierda a derecha:
 //   1. Listos para confirmar → coincidencia EXACTA (folio, o RUT + monto).

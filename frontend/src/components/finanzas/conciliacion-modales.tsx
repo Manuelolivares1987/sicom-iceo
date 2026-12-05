@@ -1,6 +1,6 @@
 'use client'
 
-// Modales de la conciliación bancaria (MIG761): subir cartola, conciliar a
+// Modales de la conciliación bancaria (MIG762): subir cartola, conciliar a
 // mano (facturas / proveedor / cuenta), ignorar con motivo y crear regla.
 
 import { useEffect, useMemo, useState } from 'react'

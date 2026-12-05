@@ -1,5 +1,5 @@
 -- ============================================================================
--- SICOM-ICEO | 761 — Finanzas: conciliación bancaria (cartola Santander)
+-- SICOM-ICEO | 762 — Finanzas: conciliación bancaria (cartola Santander)
 -- ============================================================================
 -- Dolor (Pillado, 05-12-2026): la conciliación se hacía «con cartola, regla y
 -- lápiz» una vez a la semana. Clientes chicos transfieren sin glosa (se cuadra
@@ -63,7 +63,7 @@ CREATE TABLE IF NOT EXISTS banco_cartola (
     CONSTRAINT banco_cartola_hash_uq UNIQUE (archivo_hash)
 );
 CREATE INDEX IF NOT EXISTS idx_banco_cartola_hasta ON banco_cartola (cuenta, hasta DESC);
-COMMENT ON TABLE banco_cartola IS 'Cartolas bancarias subidas (Excel/CSV leído en el navegador). MIG761.';
+COMMENT ON TABLE banco_cartola IS 'Cartolas bancarias subidas (Excel/CSV leído en el navegador). MIG762.';
 
 CREATE TABLE IF NOT EXISTS banco_movimiento (
     id               UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -92,7 +92,7 @@ CREATE TABLE IF NOT EXISTS banco_movimiento (
 CREATE INDEX IF NOT EXISTS idx_banco_mov_estado ON banco_movimiento (estado, fecha);
 CREATE INDEX IF NOT EXISTS idx_banco_mov_cartola ON banco_movimiento (cartola_id);
 CREATE INDEX IF NOT EXISTS idx_banco_mov_fecha ON banco_movimiento (cuenta, fecha DESC);
-COMMENT ON TABLE banco_movimiento IS 'Movimientos de cartola (uno por línea, hash único). MIG761.';
+COMMENT ON TABLE banco_movimiento IS 'Movimientos de cartola (uno por línea, hash único). MIG762.';
 
 CREATE TABLE IF NOT EXISTS banco_regla (
     id               UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -120,7 +120,7 @@ CREATE TABLE IF NOT EXISTS banco_regla (
 CREATE UNIQUE INDEX IF NOT EXISTS uq_banco_regla_aprendida
     ON banco_regla (tipo_patron, patron, sentido) WHERE origen = 'aprendida';
 CREATE INDEX IF NOT EXISTS idx_banco_regla_activa ON banco_regla (activa, tipo_patron);
-COMMENT ON TABLE banco_regla IS 'Reglas de conciliación (del usuario o aprendidas al confirmar). MIG761.';
+COMMENT ON TABLE banco_regla IS 'Reglas de conciliación (del usuario o aprendidas al confirmar). MIG762.';
 
 CREATE TABLE IF NOT EXISTS banco_conciliacion (
     id               UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -150,7 +150,7 @@ CREATE INDEX IF NOT EXISTS idx_banco_conc_mov ON banco_conciliacion (movimiento_
 CREATE INDEX IF NOT EXISTS idx_banco_conc_doc ON banco_conciliacion (cod_aux, tipo_doc, folio) WHERE deshecho_at IS NULL AND destino = 'cxc';
 CREATE INDEX IF NOT EXISTS idx_banco_conc_export ON banco_conciliacion (creado_at) WHERE deshecho_at IS NULL AND exportado_at IS NULL;
 COMMENT ON TABLE banco_conciliacion IS
-    'Movimiento ↔ documento (CxC, proveedor o cuenta) con monto aplicado. 1↔N y N↔1. Deshacer marca, no borra. MIG761.';
+    'Movimiento ↔ documento (CxC, proveedor o cuenta) con monto aplicado. 1↔N y N↔1. Deshacer marca, no borra. MIG762.';
 
 -- RLS: se lee con permiso de finanzas; nadie escribe directo (solo RPC).
 ALTER TABLE banco_cartola      ENABLE ROW LEVEL SECURITY;

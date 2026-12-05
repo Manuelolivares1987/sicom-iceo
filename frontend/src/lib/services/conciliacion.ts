@@ -3,7 +3,7 @@ import type { FilaCartola, EncabezadoCartola } from '@/lib/finanzas/cartola-pars
 import type { LineaExportada } from '@/lib/finanzas/formato-softland-provisional'
 
 // ============================================================================
-// Conciliación bancaria (MIG761)
+// Conciliación bancaria (MIG762)
 // ----------------------------------------------------------------------------
 // Todo pasa por RPC SECURITY DEFINER que verifican el permiso de finanzas:
 // un 42501 es «no autorizado», no una bandeja vacía. Es dinero: nada de esto

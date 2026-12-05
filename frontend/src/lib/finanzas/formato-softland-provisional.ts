@@ -1,5 +1,5 @@
 // ============================================================================
-// Archivo para Softland — FORMATO PROVISIONAL (MIG761)
+// Archivo para Softland — FORMATO PROVISIONAL (MIG762)
 // ----------------------------------------------------------------------------
 // SICOM no escribe en Softland: lo conciliado sale en un archivo de carga
 // masiva que se sube a Softland a mano.

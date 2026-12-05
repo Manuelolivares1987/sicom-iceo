@@ -1,5 +1,5 @@
 // ============================================================================
-// Lectura de la cartola bancaria EN EL NAVEGADOR (MIG761)
+// Lectura de la cartola bancaria EN EL NAVEGADOR (MIG762)
 // ----------------------------------------------------------------------------
 // El archivo nunca sale del equipo: se lee acá y a la base llegan solo las
 // filas (fecha, glosa, monto, n° documento, sucursal) y una huella SHA-256

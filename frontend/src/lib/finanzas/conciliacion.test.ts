@@ -1,4 +1,4 @@
-// Bandeja y archivo para Softland (MIG761). Datos inventados.
+// Bandeja y archivo para Softland (MIG762). Datos inventados.
 import { describe, it, expect } from 'vitest'
 import { agrupar, columnaDe, diferencia, pctConciliado, type MovimientoAbierto } from '@/lib/services/conciliacion'
 import { armarArchivoSoftland, COLUMNAS, nombreArchivoSoftland, type LineaExportada } from './formato-softland-provisional'
