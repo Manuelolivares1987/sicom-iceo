@@ -24,6 +24,7 @@ import { supabase } from '@/lib/supabase'
 import { useAuth } from '@/contexts/auth-context'
 import { RepuestosPorAprobar } from '@/components/mantenimiento/repuestos-por-aprobar'
 import { cn } from '@/lib/utils'
+import { DatosDeHace } from '@/components/offline/datos-de-hace'
 import { EppMiEquipo } from '@/components/prevencion/epp-mi-equipo'
 import { BotonGrande, ChipEstado, EncabezadoPillado, Seccion, TarjetaAccion, type Tono } from './ui'
 
@@ -63,7 +64,7 @@ const ESTADO_OT: Record<string, string> = {
 export function HoyEnElTaller() {
   const { perfil } = useAuth()
   const qc = useQueryClient()
-  const { data: d, isLoading, isFetching, error } = useTallerHoy()
+  const { data: d, isLoading, isFetching, error, dataUpdatedAt } = useTallerHoy()
   const [verRepuestos, setVerRepuestos] = useState(false)
 
   const nombre = perfil?.nombre_completo?.split(' ')[0]
@@ -78,7 +79,9 @@ export function HoyEnElTaller() {
         titulo={`Hoy en el taller${nombre ? ` · Hola, ${nombre}` : ''}`}
         subtitulo={hoy}
         derecha={
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            {/* [Ola 0 offline] Sin señal se ve lo último guardado, y se dice de cuándo. */}
+            <DatosDeHace actualizado={d ? dataUpdatedAt : null} />
             <button type="button" onClick={() => qc.invalidateQueries({ queryKey: ['taller-hoy'] })}
               className="flex min-h-[44px] items-center gap-1.5 rounded-xl border border-gray-300 bg-white px-3 text-sm font-medium text-gray-700 hover:bg-gray-50">
               <RefreshCw className={cn('h-4 w-4', isFetching && 'animate-spin')} /> Actualizar
@@ -91,7 +94,8 @@ export function HoyEnElTaller() {
         }
       />
 
-      {error && (
+      {/* Con datos guardados, un fallo de red no es «no se pudo cargar»: ya se ve lo último. */}
+      {error && !d && (
         <div className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-800">
           No se pudo cargar el resumen del taller: {(error as Error).message}
         </div>

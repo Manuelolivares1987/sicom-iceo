@@ -30,6 +30,8 @@ export type OperacionBandeja = {
   intentos: number
   proximo_at: number               // epoch ms del próximo intento
   error?: string | null
+  /** [Ola 0] Primera vez que el servidor dijo «sin permiso» (42501) con sesión válida. */
+  permiso_desde?: number | null
   usuario_id: string | null
   creado_at: string
 }
@@ -71,14 +73,26 @@ export async function listarBandeja(tipo?: string): Promise<OperacionBandeja[]> 
   } catch { return [] }
 }
 
-export async function contarBandeja(): Promise<number> {
-  try { return await db().ops.count() } catch { return 0 }
+export async function contarBandeja(opts?: { sinRechazadas?: boolean }): Promise<number> {
+  try {
+    if (opts?.sinRechazadas) return await db().ops.where('estado').notEqual('rechazada').count()
+    return await db().ops.count()
+  } catch { return 0 }
+}
+
+/** [Ola 0] Cerrar sesión sin nada por subir: no queda la bandeja del anterior. */
+export async function borrarBandeja(): Promise<void> {
+  try {
+    if (_db) { _db.close(); _db = null }
+    await Dexie.delete('sicom-bandeja')
+  } catch { /* sin IndexedDB */ }
+  avisar()
 }
 
 export async function descartar(id: string): Promise<void> { await db().ops.delete(id); avisar() }
 
 export async function reintentarYa(id: string): Promise<void> {
-  await db().ops.update(id, { estado: 'pendiente', proximo_at: 0, error: null })
+  await db().ops.update(id, { estado: 'pendiente', proximo_at: 0, error: null, intentos: 0, permiso_desde: null })
   avisar()
   void sincronizarBandeja(true)
 }
@@ -95,6 +109,13 @@ export function esTransitorio(e: unknown): boolean {
     || /fetch|network|timeout|tiempo|jwt|token|abort|failed to|load failed|conexi|no autorizado|not authorized|permission/.test(m)
 }
 export const esDuplicado = (e: unknown) => codigo(e) === '23505'
+
+/** [Ola 0] «Sin permiso» (42501) con sesión válida: se espera (puede ser un
+ *  token a medio renovar), pero no para siempre. Pasados estos intentos o este
+ *  tiempo desde el primero, queda «rechazada» a la vista en «Pendientes». */
+export const MAX_INTENTOS_SIN_PERMISO = 10
+export const MAX_ESPERA_SIN_PERMISO_MS = 24 * 60 * 60 * 1000
+export const esSinPermiso = (e: unknown) => codigo(e) === '42501'
 
 /** [22-11-2026] Solo la red caída o lenta (más estricto que esTransitorio: un
  *  error sin código armado por la app —p. ej. «falta la foto»— NO es señal). */
@@ -126,7 +147,11 @@ async function vuelta(forzar: boolean): Promise<number> {
   if (!estaEnLinea() || !haySesionServidor()) return 0
   let ok = 0
   const ahora = Date.now()
-  const ops = (await listarBandeja()).filter((o) => o.estado !== 'rechazada' && (forzar || o.proximo_at <= ahora))
+  // [Ola 0] Solo lo de quien está conectado: lo que dejó otra persona en el
+  // equipo no se sube con la sesión de la siguiente (quedaría a su nombre).
+  const yo = leerSesionPersistida()?.user.id ?? null
+  const ops = (await listarBandeja()).filter((o) => o.estado !== 'rechazada' && (forzar || o.proximo_at <= ahora)
+    && (!o.usuario_id || !yo || o.usuario_id === yo))
   for (const op of ops) {
     const m = manejadores.get(op.tipo)
     if (!m) continue // el tipo se registra al cargar su pantalla o el sincronizador
@@ -149,9 +174,15 @@ async function vuelta(forzar: boolean): Promise<number> {
     } catch (e) {
       if (esDuplicado(e)) { await db().ops.delete(op.id); ok++; continue }
       const intentos = op.intentos + 1
-      if (esTransitorio(e)) {
+      const permisoDesde = esSinPermiso(e) ? (op.permiso_desde ?? Date.now()) : null
+      const sinPermisoAgotado = permisoDesde != null
+        && (intentos >= MAX_INTENTOS_SIN_PERMISO || Date.now() - permisoDesde >= MAX_ESPERA_SIN_PERMISO_MS)
+      if (sinPermisoAgotado) {
+        await db().ops.update(op.id, { estado: 'rechazada', intentos, permiso_desde: permisoDesde,
+          error: `Sin permiso para registrarlo (${msg(e)}). Revise con el administrador o descártelo.` })
+      } else if (esTransitorio(e)) {
         const espera = ESPERAS_MIN[Math.min(intentos - 1, ESPERAS_MIN.length - 1)] * 60_000
-        await db().ops.update(op.id, { estado: 'pendiente', intentos, proximo_at: Date.now() + espera, error: msg(e) })
+        await db().ops.update(op.id, { estado: 'pendiente', intentos, proximo_at: Date.now() + espera, error: msg(e), permiso_desde: permisoDesde })
         if (!estaEnLinea()) break
       } else {
         await db().ops.update(op.id, { estado: 'rechazada', intentos, error: msg(e) })

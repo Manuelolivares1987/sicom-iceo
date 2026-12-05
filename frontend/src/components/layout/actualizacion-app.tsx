@@ -39,7 +39,7 @@ async function limpiarCachesViejas() {
     await Promise.all(keys
       // También las de antes de este cambio (enex-terreno-*): HTML de versiones
       // viejas que se servía con chunks que ya no existen.
-      .filter((k) => (/^terreno-(paginas|rsc)-/.test(k) && !k.endsWith(`-${BUILD}`)) || /^enex-terreno-(paginas|rsc)$/.test(k))
+      .filter((k) => (/^(terreno|dashboard)-(paginas|rsc)-/.test(k) && !k.endsWith(`-${BUILD}`)) || /^enex-terreno-(paginas|rsc)$/.test(k))
       .map((k) => caches.delete(k)))
   } catch { /* sin Cache Storage */ }
 }

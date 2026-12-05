@@ -164,6 +164,44 @@ const withPWA = require('@ducanh2912/next-pwa').default({
           }],
         },
       },
+      // [05-12-2026] Ola 0 offline del panel (/dashboard): «ver todo + operar».
+      // Antes caía en la regla general (32 páginas, 1 día) y sin señal mandaba a
+      // /offline aunque la pantalla se hubiera abierto esa misma mañana. Igual
+      // que las de terreno: 30 días, 4 s de espera a la red, clave sin
+      // parámetros y caché por versión. NO va al precache: el panel es grande y
+      // el teléfono de faena no tiene por qué bajarlo entero; se guarda lo que
+      // cada uno abre. Los datos los guarda React Query (lib/offline/consultas-persistentes).
+      {
+        urlPattern: ({ request, url, sameOrigin }) =>
+          sameOrigin && url.pathname.startsWith('/dashboard/') && request.headers.get('RSC') !== '1',
+        handler: 'NetworkFirst',
+        options: {
+          cacheName: `dashboard-paginas-${BUILD_ID}`,
+          networkTimeoutSeconds: 4,
+          expiration: { maxEntries: 150, maxAgeSeconds: 30 * 24 * 60 * 60 },
+          plugins: [{
+            // Con punto y coma: el plugin copia la función al service worker
+            // en una sola línea.
+            cacheKeyWillBeUsed: async ({ request }) => { const u = new URL(request.url); return u.origin + u.pathname },
+          }],
+        },
+      },
+      {
+        urlPattern: ({ request, url, sameOrigin }) =>
+          sameOrigin && url.pathname.startsWith('/dashboard/') &&
+          request.headers.get('RSC') === '1' && !request.headers.get('Next-Router-Prefetch'),
+        handler: 'NetworkFirst',
+        options: {
+          cacheName: `dashboard-rsc-${BUILD_ID}`,
+          networkTimeoutSeconds: 4,
+          expiration: { maxEntries: 150, maxAgeSeconds: 30 * 24 * 60 * 60 },
+          plugins: [{
+            // Con punto y coma: el plugin copia la función al service worker
+            // en una sola línea.
+            cacheKeyWillBeUsed: async ({ request }) => { const u = new URL(request.url); return u.origin + u.pathname },
+          }],
+        },
+      },
       // [19-11-2026] Las reglas por defecto «pages» y «pages-rsc» esperan a la
       // red SIN límite: con señal a medias, cambiar de pantalla (o el guard que
       // manda a cada uno a su faena) quedaba colgado para siempre. Mismo
@@ -210,6 +248,8 @@ const nextConfig = {
   // (pdfjs-dist queda fuera: es solo del panel de oficina y trae su propio «legacy».)
   transpilePackages: [
     '@tanstack/query-core', '@tanstack/react-query', 'tailwind-merge', 'zod',
+    // [05-12-2026] Ola 0 offline: guardar las consultas del panel en el equipo.
+    '@tanstack/query-persist-client-core', '@tanstack/react-query-persist-client',
     '@supabase/supabase-js', '@supabase/realtime-js', '@supabase/phoenix', '@supabase/auth-js',
     '@supabase/postgrest-js', '@supabase/storage-js', '@supabase/functions-js',
     '@ducanh2912/next-pwa', 'react-leaflet', '@react-leaflet/core', 'yoga-layout', 'iceberg-js',
