@@ -10,6 +10,7 @@ import { usePermissions, type Module, type ExtendedModule } from '@/hooks/use-pe
 import {
   Bot,
   HandCoins,
+  FileCheck2,
   Receipt,
   Tags,
   Landmark,
@@ -189,6 +190,12 @@ const navGroups: NavGroup[] = [
             badge: 'Nuevo',
             roles: ['administrador', 'gerencia', 'subgerente_operaciones'],
             tooltip: 'Cobros esperados semana a semana según cómo paga cada cliente, y lo que está en riesgo',
+          },
+          {
+            label: 'Facturas proveedores', href: '/dashboard/finanzas/proveedores', icon: FileCheck2,
+            badge: 'Nuevo',
+            roles: ['administrador', 'gerencia', 'subgerente_operaciones'],
+            tooltip: 'Facturas recibidas en el SII: aceptar o reclamar dentro de los 8 días, cruzadas con OC y recepción',
           },
         ],
       },
