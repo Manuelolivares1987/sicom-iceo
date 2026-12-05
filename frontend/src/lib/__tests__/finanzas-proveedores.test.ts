@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { estadoPlazo, evaluarCruce, plazoVence, type HechosCruce } from '../finanzas-proveedores'
+import { avisosOrigen, estadoPlazo, evaluarCruce, plazoVence, type HechosCruce } from '../finanzas-proveedores'
 
 // Los mismos casos que database/tests/finanzas_proveedores_sii.sql (T01, T04):
 // la regla vive en la base (fn_sii_calcular_cruce / fn_sii_plazo_vence) y aquí.
@@ -121,5 +121,38 @@ describe('cruce factura ↔ OC ↔ recepción, en palabras', () => {
       .toBe('Sin OC: el proveedor tiene 3 OC aprobadas y ninguna calza con este monto')
     expect(evaluarCruce(oc({ via: null, ref_oc: 777, num_oc: null })).razon)
       .toBe('Cita la OC 777, pero esa OC no está en Softland')
+  })
+})
+
+describe('origen: facturas que solo están en el SII (MIG767)', () => {
+  it('solo en el SII y sin XML: los tres avisos', () => {
+    expect(avisosOrigen({ en_softland: false, tiene_xml: false, cruce: { via: 'monto' } }).map((a) => a.texto)).toEqual([
+      'Solo en el SII: no llegó a Softland',
+      'Sin XML: pídela al proveedor o descárgala del SII',
+      'Cruce aproximado, sin XML (por RUT del proveedor y monto)',
+    ])
+  })
+
+  it('solo en el SII es rojo; sin XML es ámbar', () => {
+    const a = avisosOrigen({ en_softland: false, tiene_xml: false, cruce: null })
+    expect(a[0].tono).toBe('rojo')
+    expect(a[1].tono).toBe('ambar')
+  })
+
+  it('en Softland y con XML: sin avisos', () => {
+    expect(avisosOrigen({ en_softland: true, tiene_xml: true, cruce: { via: 'referencia' } })).toEqual([])
+  })
+
+  it('sin datos de Softland (null) no acusa «solo en el SII»', () => {
+    expect(avisosOrigen({ en_softland: null, tiene_xml: true })).toEqual([])
+  })
+
+  it('la factura sin XML igual cruza por RUT + monto y calza (aproximado)', () => {
+    const h: HechosCruce = {
+      via: 'monto', ref_oc: null, num_oc: 4321, oc_estado: 'AP', oc_neto: 300_000, oc_otro_proveedor: false,
+      facturado_otras: 0, recibido_valor: 300_000, recepcion_sicom: null, oc_abiertas_proveedor: 1, base: 300_000,
+    }
+    expect(evaluarCruce(h)).toEqual({ estado: 'calza', razon: 'Calza con OC 4321 y recepción en Softland' })
+    expect(avisosOrigen({ tiene_xml: false, en_softland: false, cruce: h }).at(-1)?.texto).toMatch(/Cruce aproximado/)
   })
 })

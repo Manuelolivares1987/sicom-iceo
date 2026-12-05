@@ -3,6 +3,7 @@
 # ----------------------------------------------------------------------------
 # Lee las salidas de bodega (iw_gsaen + iw_gmovi, Tipo S, Estado V, conceptos
 # 07 consumo y 08 EPP), las ordenes de compra (owordencom + owordendet, MIG628)
+# los documentos de compra registrados en la contabilidad (cwmovim, MIG767)
 # y los centros de costo (cwtccos) de
 # SERVERPILLADO\SQLEXPRESS por la LAN, y los sube a Supabase con las RPC de
 # MIG594 (anon key + secreto 'softland_sync'; nunca el service_role).
@@ -355,6 +356,32 @@ SELECT a.CodAux, a.RutAux, a.NomAux, a.EMail, MailDte = CAST(a.eMailDTE AS varch
         es_cliente = ((Txt $r['ClaCli']) -eq 'S') } }
     $rAux = Rpc 'rpc_softland_cargar_cxc' @{ p_secreto = $cfg.secreto; p_tipo = 'aux'; p_filas = @($aux) }
     Log "CxC: $($rMov.filas) movimientos ($($rMov.borradas) borrados), $($rLin.filas) lineas de factura, $($rAux.filas) clientes"
+
+    # 3c) Documentos con auxiliar registrados en la contabilidad (MIG767): para
+    #     saber que facturas del SII llegaron a Softland y cuales no. Una fila
+    #     por (auxiliar, tipo, numero); monto = mayor linea del documento. Se
+    #     excluyen las cuentas de clientes. Si falla, el resto de la copia sigue.
+    try {
+        $runCompras = [guid]::NewGuid().ToString()
+        $compras = Leer-Filas @"
+SELECT m.CodAux, m.TtdCod, m.NumDoc, Fecha = MIN(m.MovFe), Haber = MAX(m.MovHaber), Debe = MAX(m.MovDebe), Pct = MIN(m.PctCod)
+  FROM pillado.softland.cwmovim m
+  JOIN pillado.softland.cwcpbte c ON c.CpbAno = m.CpbAno AND c.CpbNum = m.CpbNum AND c.AreaCod = m.AreaCod
+ WHERE c.CpbEst = 'V' AND m.CpbAno >= '2026' AND m.CodAux IS NOT NULL AND m.TtdCod IS NOT NULL AND m.NumDoc > 0
+   AND m.PctCod NOT LIKE '1-1-04-%'
+ GROUP BY m.CodAux, m.TtdCod, m.NumDoc
+"@ { param($r) [ordered]@{
+            cod_aux = (Txt $r['CodAux']); ttd_cod = (Txt $r['TtdCod']); num_doc = [int64](Num $r['NumDoc'])
+            fecha = (Fecha $r['Fecha']); monto = [Math]::Max((Num $r['Haber']), (Num $r['Debe'])); pct_cod = (Txt $r['Pct']) } }
+        $nCompras = 0
+        for ($i = 0; $i -lt $compras.Count; $i += 2000) {
+            $lote = $compras[$i..([Math]::Min($i + 1999, $compras.Count - 1))]
+            $rc = Rpc 'rpc_softland_cargar_compras' @{ p_secreto = $cfg.secreto; p_run = $runCompras; p_filas = @($lote) }
+            $nCompras += [int]$rc.filas
+        }
+        $cc = Rpc 'rpc_softland_cerrar_compras' @{ p_secreto = $cfg.secreto; p_run = $runCompras; p_desde = '2026-01-01' }
+        Log "Documentos de compra en contabilidad: $nCompras ($($cc.borradas) borrados)"
+    } catch { Log "Documentos de compra: no se pudieron copiar ($($_.Exception.Message)). Sigue el resto." }
 
     # 4) Cierre: borra lo anulado en la ventana, refresca el resumen y deja bitacora.
     $stats = @{ docs = $tot.docs; cambiados = $tot.cambiados; lineas = $tot.lineas; equipo = $env:COMPUTERNAME; centros_costo = $ccs.Count

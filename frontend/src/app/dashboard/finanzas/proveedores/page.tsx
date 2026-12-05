@@ -17,7 +17,7 @@
 import { useMemo, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
-  AlertTriangle, CheckCircle2, Clock, FileWarning, Hourglass, Info, PlugZap, Search, Send, ShieldAlert, Undo2, XCircle,
+  AlertTriangle, CheckCircle2, Clock, CloudOff, FileWarning, FileX2, Hourglass, Info, PlugZap, Search, Send, ShieldAlert, Undo2, XCircle,
 } from 'lucide-react'
 import { useRequireAuth } from '@/hooks/use-require-auth'
 import { useRequiereSenal } from '@/hooks/use-senal'
@@ -31,8 +31,8 @@ import { Modal, ModalFooter } from '@/components/ui/modal'
 import { EmptyState } from '@/components/ui/empty-state'
 import { fmtClp, fmtMM } from '@/lib/costos-operacion'
 import {
-  ACCIONES_RECLAMO, MOTIVO_MINIMO, NOMBRE_ACCION, NOMBRE_TIPO_DTE, estadoPlazo, evaluarCruce, tipoConPlazo,
-  type AccionSii, type EstadoPlazo,
+  ACCIONES_ACEPTAR, ACCIONES_RECLAMO, MOTIVO_MINIMO, avisosOrigen, NOMBRE_ACCION, NOMBRE_TIPO_DTE, estadoPlazo, evaluarCruce, tipoConPlazo,
+  type AccionAceptar, type AccionReclamo, type AccionSii, type EstadoPlazo,
 } from '@/lib/finanzas-proveedores'
 import {
   cancelarSii, decidirSii, getBandejaSii, SinPermisoProveedores, type BandejaSii, type DteRecibido,
@@ -70,10 +70,19 @@ function TextoCruce({ d }: { d: DteRecibido }) {
   const c = razonCruce(d)
   const Icono = c.estado === 'calza' ? CheckCircle2 : c.estado === 'sin_oc' ? FileWarning : AlertTriangle
   const color = c.estado === 'calza' ? 'text-green-700' : c.estado === 'sin_oc' ? 'text-red-700' : 'text-amber-800'
+  const avisos = avisosOrigen(d)
   return (
-    <p className={`flex items-start gap-1.5 text-sm font-medium ${color}`}>
-      <Icono className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" /> <span>{c.razon}</span>
-    </p>
+    <div className="space-y-1">
+      <p className={`flex items-start gap-1.5 text-sm font-medium ${color}`}>
+        <Icono className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" /> <span>{c.razon}</span>
+      </p>
+      {avisos.map((a) => (
+        <p key={a.texto} className={`flex items-start gap-1.5 text-xs font-medium ${a.tono === 'rojo' ? 'text-red-700' : 'text-amber-800'}`}>
+          {a.tono === 'rojo' ? <CloudOff className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" /> : <FileX2 className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />}
+          <span>{a.texto}</span>
+        </p>
+      ))}
+    </div>
   )
 }
 
@@ -106,11 +115,12 @@ function EstadoDecision({ d }: { d: DteRecibido }) {
   )
 }
 
-type Filtro = 'abiertas' | 'diferencia' | 'sin_oc' | 'decididas' | 'tacitas' | 'todas'
+type Filtro = 'abiertas' | 'diferencia' | 'sin_oc' | 'solo_sii' | 'decididas' | 'tacitas' | 'todas'
 const FILTROS: { id: Filtro; etiqueta: string }[] = [
   { id: 'abiertas', etiqueta: 'Por decidir' },
   { id: 'diferencia', etiqueta: 'Con diferencia' },
   { id: 'sin_oc', etiqueta: 'Sin OC' },
+  { id: 'solo_sii', etiqueta: 'Solo en el SII' },
   { id: 'decididas', etiqueta: 'Decididas' },
   { id: 'tacitas', etiqueta: 'Tácitas' },
   { id: 'todas', etiqueta: 'Todas' },
@@ -121,6 +131,7 @@ function pasaFiltro(d: DteRecibido, f: Filtro): boolean {
     case 'abiertas': return ABIERTOS.has(d.estado) && tipoConPlazo(d.tipo_dte)
     case 'diferencia': return ABIERTOS.has(d.estado) && c === 'diferencia'
     case 'sin_oc': return c === 'sin_oc'
+    case 'solo_sii': return d.en_softland === false
     case 'decididas': return ['aceptar', 'reclamar', 'enviado'].includes(d.estado)
     case 'tacitas': return d.estado === 'tacita'
     default: return true
@@ -137,16 +148,18 @@ export default function ProveedoresSiiPage() {
   const [filtro, setFiltro] = useState<Filtro>('abiertas')
   const [buscar, setBuscar] = useState('')
   const [reclamo, setReclamo] = useState<DteRecibido | null>(null)
+  const [aceptacion, setAceptacion] = useState<DteRecibido | null>(null)
 
   const ahora = useMemo(() => new Date(), [data]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const decidir = useMutation({
     mutationFn: (v: { d: DteRecibido; accion: AccionSii; motivo: string | null }) => decidirSii(v.d.id, v.accion, v.motivo),
     onSuccess: (_r, v) => {
-      toast.success(v.accion === 'ACD'
+      toast.success(v.accion === 'ACD' || v.accion === 'ERM'
         ? `Factura ${v.d.folio}: aceptación en la cola para el SII.`
         : `Factura ${v.d.folio}: reclamo en la cola para el SII.`)
       setReclamo(null)
+      setAceptacion(null)
       qc.invalidateQueries({ queryKey: ['sii-bandeja'] })
     },
     onError: (e: Error) => toast.error(e.message),
@@ -178,14 +191,14 @@ export default function ProveedoresSiiPage() {
     return <Card><CardContent className="py-10 text-center text-sm text-red-700">No se pudieron cargar las facturas: {(error as Error)?.message}</CardContent></Card>
   }
 
-  async function aceptar(d: DteRecibido) {
+  async function aceptar(d: DteRecibido, accion: AccionAceptar) {
     const c = razonCruce(d)
     const ok = await confirmar({
       titulo: `¿Aceptar la factura ${d.folio} de ${d.razon_social ?? d.rut_emisor}?`,
-      mensaje: `${c.estado !== 'calza' ? `Ojo: ${c.razon}. ` : ''}Aceptar es una acción legal ante el SII (Ley 19.983) y no se puede revertir una vez enviada. Queda registrado quién y cuándo.`,
+      mensaje: `${c.estado !== 'calza' ? `Ojo: ${c.razon}. ` : ''}${accion === 'ERM' ? 'Acuse de recibo de mercaderías o servicios: ' : ''}Aceptar es una acción legal ante el SII (Ley 19.983) y no se puede revertir una vez enviada. Queda registrado quién y cuándo.`,
       confirmar: 'Aceptar factura',
     })
-    if (ok) decidir.mutate({ d, accion: 'ACD', motivo: null })
+    if (ok) decidir.mutate({ d, accion, motivo: null })
   }
 
   async function deshacer(d: DteRecibido) {
@@ -213,7 +226,7 @@ export default function ProveedoresSiiPage() {
     const size = grande ? 'md' : 'sm'
     return (
       <div className="flex flex-wrap gap-2">
-        <Button size={size} onClick={() => aceptar(d)} disabled={!senal.puede || decidir.isPending}
+        <Button size={size} onClick={() => setAceptacion(d)} disabled={!senal.puede || decidir.isPending}
           title={senal.motivo ?? undefined} aria-label={`Aceptar factura ${d.folio}`}>
           <CheckCircle2 className="h-4 w-4" aria-hidden="true" /> Aceptar
         </Button>
@@ -231,7 +244,7 @@ export default function ProveedoresSiiPage() {
       <div>
         <h1 className="text-xl font-bold text-gray-900">Facturas de proveedores</h1>
         <p className="text-sm text-gray-600">
-          Recibidas en el SII. Hay <strong>8 días corridos</strong> desde que llegan al SII para aceptarlas o reclamarlas; después quedan aceptadas solas.
+          Recibidas en el SII (la lista sale del Registro de Compras y Ventas, aunque no lleguen a Softland). Hay <strong>8 días corridos</strong> desde que llegan al SII para aceptarlas o reclamarlas; después quedan aceptadas solas. Conviene decidir antes del día 7.
         </p>
       </div>
 
@@ -265,7 +278,7 @@ export default function ProveedoresSiiPage() {
       </section>
 
       {/* 2. KPI */}
-      <section aria-label="Indicadores" className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      <section aria-label="Indicadores" className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-5">
         <StatCard title="Aceptadas en plazo" icon={CheckCircle2} color="green"
           value={pctPlazo == null ? '—' : `${pctPlazo} %`}
           subtitle={k.cerradas > 0 ? `${k.aceptadas_en_plazo} de ${k.cerradas} con plazo cumplido · ${k.reclamadas_en_plazo} reclamadas` : 'Aún no hay facturas con el plazo cumplido'} />
@@ -274,6 +287,8 @@ export default function ProveedoresSiiPage() {
           subtitle={`${k.abiertas} facturas sin decidir · ${fmtMM(k.monto_en_riesgo_diferencia)} con diferencia`} />
         <StatCard title="Facturas sin OC" icon={FileWarning} color="orange" value={k.sin_oc}
           subtitle="En los últimos 90 días" />
+        <StatCard title="Solo en el SII" icon={CloudOff} color="red" value={k.solo_sii ?? '—'}
+          subtitle={k.solo_sii == null ? 'Sin datos de Softland todavía' : `${fmtMM(k.solo_sii_monto ?? 0)} no llegaron a Softland · ${k.sin_xml ?? 0} sin XML`} />
         <StatCard title="Por enviar al SII" icon={Send} color="blue" value={k.por_enviar}
           subtitle={`${k.tacitas} tácitas en 90 días`} />
       </section>
@@ -337,6 +352,29 @@ export default function ProveedoresSiiPage() {
         )}
       </section>
 
+      {(data.softland_sin_rcv?.length ?? 0) > 0 && (
+        <section aria-labelledby="titulo-inverso" className="space-y-2">
+          <h2 id="titulo-inverso" className="flex items-center gap-2 text-base font-semibold text-gray-900">
+            <AlertTriangle className="h-5 w-5 text-amber-600" aria-hidden="true" /> En Softland pero no en el SII
+            <span className="rounded-full bg-gray-100 px-2 text-sm font-medium text-gray-700">{data.kpi.softland_sin_rcv ?? data.softland_sin_rcv!.length}</span>
+          </h2>
+          <p className="text-sm text-gray-600">Registradas en la contabilidad y no encontradas en el Registro de Compras del SII del mismo período. Revise el folio o el RUT, o si falta cargar el CSV de ese mes: sin el SII no hay crédito fiscal.</p>
+          <ul className="divide-y divide-gray-100 rounded-xl border border-gray-100 bg-white text-sm shadow-sm">
+            {data.softland_sin_rcv!.map((x) => (
+              <li key={`${x.cod_aux}-${x.ttd_cod}-${x.num_doc}`} className="flex flex-wrap justify-between gap-2 px-4 py-2">
+                <span>{x.proveedor ?? `RUT ${x.cod_aux}`} · folio <strong>{x.num_doc}</strong> ({x.ttd_cod}) · {fecha(x.fecha)}</span>
+                <span className="tabular-nums">{fmtClp(x.monto)}</span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      {aceptacion && (
+        <ModalAceptar d={aceptacion} enviando={decidir.isPending} puede={senal.puede} motivoSenal={senal.motivo}
+          onClose={() => setAceptacion(null)} onAceptar={(accion) => aceptar(aceptacion, accion)} />
+      )}
+
       {reclamo && (
         <ModalReclamo d={reclamo} enviando={decidir.isPending} puede={senal.puede} motivoSenal={senal.motivo}
           onClose={() => setReclamo(null)}
@@ -380,11 +418,42 @@ function AvisoAgente({ agente, ahora, porEnviar }: { agente: BandejaSii['agente'
   )
 }
 
+function ModalAceptar({ d, enviando, puede, motivoSenal, onClose, onAceptar }: {
+  d: DteRecibido; enviando: boolean; puede: boolean; motivoSenal: string | null
+  onClose: () => void; onAceptar: (accion: AccionAceptar) => void
+}) {
+  const [accion, setAccion] = useState<AccionAceptar>('ACD')
+  return (
+    <Modal open onClose={onClose} title={`Aceptar factura ${d.folio}`}
+      description={`${d.razon_social ?? d.rut_emisor} · ${fmtClp(d.total)} · ${estadoPlazo(d.plazo_vence).etiqueta}`}>
+      <form id="form-aceptar" className="space-y-4" onSubmit={(e) => { e.preventDefault(); onAceptar(accion) }}>
+        <TextoCruce d={d} />
+        <fieldset className="space-y-2">
+          <legend className="text-sm font-medium text-gray-900">¿Cómo la acepta?</legend>
+          {ACCIONES_ACEPTAR.map((a) => (
+            <label key={a.id} className={`flex cursor-pointer items-start gap-3 rounded-lg border p-3 ${accion === a.id ? 'border-pillado-green-600 bg-pillado-green-50' : 'border-gray-200'}`}>
+              <input type="radio" name="accion-aceptar" value={a.id} checked={accion === a.id} onChange={() => setAccion(a.id)} className="mt-1 h-4 w-4" />
+              <span><span className="block text-sm font-medium text-gray-900">{a.titulo}</span>
+                <span className="block text-xs text-gray-600">{a.ayuda}</span></span>
+            </label>
+          ))}
+        </fieldset>
+      </form>
+      <ModalFooter className="-mx-6 -mb-6 mt-4">
+        <Button variant="ghost" onClick={onClose}>Cancelar</Button>
+        <Button type="submit" form="form-aceptar" disabled={!puede || enviando} loading={enviando} title={motivoSenal ?? undefined}>
+          <CheckCircle2 className="h-4 w-4" aria-hidden="true" /> Aceptar ante el SII
+        </Button>
+      </ModalFooter>
+    </Modal>
+  )
+}
+
 function ModalReclamo({ d, enviando, puede, motivoSenal, onClose, onReclamar }: {
   d: DteRecibido; enviando: boolean; puede: boolean; motivoSenal: string | null
-  onClose: () => void; onReclamar: (accion: Exclude<AccionSii, 'ACD'>, motivo: string) => void
+  onClose: () => void; onReclamar: (accion: AccionReclamo, motivo: string) => void
 }) {
-  const [accion, setAccion] = useState<Exclude<AccionSii, 'ACD'>>('RCD')
+  const [accion, setAccion] = useState<AccionReclamo>('RCD')
   const sugerido = razonCruce(d)
   const [motivo, setMotivo] = useState(sugerido.estado !== 'calza' ? sugerido.razon : '')
   const valido = motivo.trim().length >= MOTIVO_MINIMO

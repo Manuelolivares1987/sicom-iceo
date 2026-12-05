@@ -26,7 +26,8 @@ test('proveedores: vencen pronto, cruce en palabras y reclamo con motivo a la co
     agente: { modo: 'simulacion', ambiente: 'certificacion', equipo: 'PC-OFICINA', version: '1.0',
       ultimo_latido: horas(-1), ultima_descarga: horas(-1), ultimo_error: null, stats: {} },
     kpi: { cerradas: 10, aceptadas_en_plazo: 4, reclamadas_en_plazo: 1, tacitas: 5, monto_en_riesgo: 12_500_000,
-      monto_en_riesgo_diferencia: 4_000_000, abiertas: 3, sin_oc: 1, por_enviar: 0 },
+      monto_en_riesgo_diferencia: 4_000_000, abiertas: 4, sin_oc: 1, por_enviar: 0, solo_sii: 1, solo_sii_monto: 238_000, sin_xml: 1, softland_sin_rcv: 1 },
+    softland_sin_rcv: [{ cod_aux: '99000004', ttd_cod: 'FC', num_doc: 3003, fecha: '2026-11-28', monto: 119_000, proveedor: 'PROVEEDOR CONTABLE DEMO' }],
     dtes: [
       dte({ id: 'd-1001', folio: 1001, plazo_vence: horas(4), cruce: hechos({ recepcion_sicom: { fecha: '2026-12-03' }, num_oc: 1234 }) }),
       dte({ id: 'd-1002', folio: 1002, plazo_vence: horas(30), estado: 'diferencia', cruce_estado: 'diferencia',
@@ -35,6 +36,10 @@ test('proveedores: vencen pronto, cruce en palabras y reclamo con motivo a la co
       dte({ id: 'd-1003', folio: 1003, razon_social: 'OTRO PROVEEDOR DEMO LTDA', rut_emisor: '99000002-7', plazo_vence: horas(24 * 6),
         estado: 'diferencia', cruce_estado: 'sin_oc', cruce: hechos({ via: null, ref_oc: null, num_oc: null, oc_abiertas_proveedor: 0, base: 300_000 }) }),
       dte({ id: 'd-0900', folio: 900, estado: 'tacita', plazo_vence: horas(-48), cruce: hechos({}) }),
+      // Solo en el SII: está en el RCV, no llegó a Softland y no hay XML.
+      dte({ id: 'd-2001', folio: 2001, razon_social: 'PROVEEDOR SOLO SII DEMO', rut_emisor: '99000003-5', plazo_vence: horas(24 * 5),
+        tiene_xml: false, en_softland: false, total: 238_000,
+        cruce: hechos({ via: 'monto', ref_oc: null, num_oc: 4321, oc_neto: 200_000, base: 200_000, recibido_valor: 200_000 }) }),
     ],
   }
   fake.comoPerfil({ rol: 'administrador', nombre_completo: 'Administración' }, null)
@@ -66,6 +71,18 @@ test('proveedores: vencen pronto, cruce en palabras y reclamo con motivo a la co
   await expect(page.getByText('40 %')).toBeVisible()
   await expect(page.getByText('$12,5 M')).toBeVisible()
   await expect(page.getByText('Sin OC', { exact: true })).toBeVisible()
+  // Solo en el SII: entra igual, con plazo, aviso en palabras y su filtro.
+  await expect(page.getByText('Solo en el SII: no llegó a Softland')).toBeVisible()
+  await expect(page.getByText('Sin XML: pídela al proveedor o descárgala del SII')).toBeVisible()
+  await expect(page.getByText(/Cruce aproximado, sin XML/)).toBeVisible()
+  await expect(page.getByText('$0,2 M no llegaron a Softland · 1 sin XML')).toBeVisible()
+  await page.getByRole('button', { name: /^Solo en el SII/ }).click()
+  await expect(page.getByText('PROVEEDOR SOLO SII DEMO')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Aceptar factura 2001' })).toBeEnabled() // sin XML igual se decide
+  await expect(page.getByRole('region', { name: 'Bandeja' }).getByText('PROVEEDOR DEMO UNO SPA')).toHaveCount(0)
+  // Cruce inverso: en Softland pero no en el SII.
+  await expect(page.getByRole('region', { name: /En Softland pero no en el SII/ }).getByText(/folio\s*3003/)).toBeVisible()
+  await page.getByRole('button', { name: /^Por decidir/ }).click()
   await page.screenshot({ path: 'test-results/proveedores-movil.png', fullPage: true })
 
   // Reclamar la 1002 con motivo.

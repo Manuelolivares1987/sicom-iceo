@@ -131,6 +131,8 @@ Afirmar ($rcv[0].fecha_recepcion_sii -eq '2026-12-02T16:40:12-03:00' -and $rcv[0
 Afirmar ($rcv[0].seccion_rcv -eq 'pendiente' -and $rcv[0].fuente -eq 'rcv_csv') 'seccion desde el nombre del archivo'
 Afirmar ($rcv[1].tipo_dte -eq 34 -and $rcv[1].exento -eq 300000) 'exenta'
 Debe-Fallar { Read-RcvCsv 'x.csv' "a;b;c`n1;2;3" } 'CSV ajeno rechazado'
+$sinFecha = @(Read-RcvCsv 'RCV_COMPRA_REGISTRO_x_202612.csv' "Tipo Doc;RUT Proveedor;Razon Social;Folio;Fecha Docto;Monto Neto;Monto IVA Recuperable;Monto Total`n33;99000003-5;PROVEEDOR SOLO SII DEMO;2001;01/12/2026;200000;38000;238000")
+Afirmar ($sinFecha.Count -eq 1 -and $null -eq $sinFecha[0].fecha_recepcion_sii -and $sinFecha[0].total -eq 238000) 'CSV sin Fecha Recepcion: entra igual y el agente la pide al SII'
 
 Write-Output 'XML del DTE (referencias a OC y guia)'
 $xml = @'

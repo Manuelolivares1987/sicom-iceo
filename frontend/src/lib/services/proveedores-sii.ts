@@ -47,6 +47,10 @@ export type DteRecibido = {
   cruce_estado: 'calza' | 'diferencia' | 'sin_oc' | null
   cruce_razon: string | null
   ultima_accion: AccionCola | null
+  /** Trae el XML (o sus referencias). Sin XML el cruce es aproximado. MIG767. */
+  tiene_xml?: boolean
+  /** true registrada en Softland · false solo en el SII · null sin datos de Softland. MIG767. */
+  en_softland?: boolean | null
 }
 
 export type AgenteSii = {
@@ -74,7 +78,14 @@ export type BandejaSii = {
     abiertas: number
     sin_oc: number
     por_enviar: number
+    solo_sii?: number
+    solo_sii_monto?: number
+    sin_xml?: number
+    softland_sin_rcv?: number
   }
+  /** Cruce inverso: en Softland pero no en el RCV del SII (MIG767). */
+  softland_sin_rcv?: { cod_aux: string; ttd_cod: string; num_doc: number; fecha: string | null; monto: number; proveedor: string | null }[]
+  softland_al?: string | null
   dtes: DteRecibido[]
 }
 

@@ -156,9 +156,17 @@ export function evaluarCruce(h: HechosCruce): { estado: EstadoCruce; razon: stri
 
 // ── Acciones ante el SII ────────────────────────────────────────────────────
 
-export type AccionSii = 'ACD' | 'RCD' | 'RFP' | 'RFT'
+export type AccionSii = 'ACD' | 'ERM' | 'RCD' | 'RFP' | 'RFT'
 
-export const ACCIONES_RECLAMO: { id: Exclude<AccionSii, 'ACD'>; titulo: string; ayuda: string }[] = [
+export type AccionAceptar = 'ACD' | 'ERM'
+export type AccionReclamo = 'RCD' | 'RFP' | 'RFT'
+
+export const ACCIONES_ACEPTAR: { id: AccionAceptar; titulo: string; ayuda: string }[] = [
+  { id: 'ACD', titulo: 'Aceptar el contenido', ayuda: 'Montos y datos de la factura están correctos.' },
+  { id: 'ERM', titulo: 'Acuse de recibo de mercaderías o servicios', ayuda: 'Además confirma que llegó lo facturado (Ley 19.983). La factura queda aceptada sin vuelta atrás.' },
+]
+
+export const ACCIONES_RECLAMO: { id: AccionReclamo; titulo: string; ayuda: string }[] = [
   { id: 'RCD', titulo: 'Reclamo al contenido', ayuda: 'Precio, monto, cantidades o datos de la factura no corresponden.' },
   { id: 'RFP', titulo: 'Falta parcial de mercadería', ayuda: 'Llegó solo una parte de lo facturado.' },
   { id: 'RFT', titulo: 'Falta total de mercadería', ayuda: 'No llegó nada de lo facturado.' },
@@ -178,3 +186,20 @@ export const NOMBRE_TIPO_DTE: Record<number, string> = {
 }
 
 export const MOTIVO_MINIMO = 10
+
+// ── Origen: ¿llegó a Softland? ¿tenemos el XML? ─────────────────────────────
+// La fuente de verdad de qué facturas existen es el RCV del SII. Algunas solo
+// llegan al SII: no entran al buzón DTE de Softland ni nos mandan el XML. Son
+// las que se pierden, quedan tácitas y arriesgan el crédito fiscal.
+
+export type OrigenDte = { tiene_xml?: boolean | null; en_softland?: boolean | null; cruce?: Pick<HechosCruce, 'via'> | null }
+
+export function avisosOrigen(d: OrigenDte): { tono: 'rojo' | 'ambar'; texto: string }[] {
+  const avisos: { tono: 'rojo' | 'ambar'; texto: string }[] = []
+  if (d.en_softland === false) avisos.push({ tono: 'rojo', texto: 'Solo en el SII: no llegó a Softland' })
+  if (d.tiene_xml === false) {
+    avisos.push({ tono: 'ambar', texto: 'Sin XML: pídela al proveedor o descárgala del SII' })
+    if (d.cruce?.via !== 'referencia') avisos.push({ tono: 'ambar', texto: 'Cruce aproximado, sin XML (por RUT del proveedor y monto)' })
+  }
+  return avisos
+}

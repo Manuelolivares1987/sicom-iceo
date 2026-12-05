@@ -60,6 +60,29 @@ powershell -ExecutionPolicy Bypass -File .\sii-sync.ps1 -VolverASimulacion    # 
 
 La pantalla de SICOM muestra si el agente está en simulación y cuándo se conectó por última vez.
 
+## Facturas que solo llegan al SII (MIG767)
+
+Algunas facturas de proveedores existen en el SII, pero nunca llegan al buzón DTE de Softland y el proveedor tampoco manda el XML. Son las que hoy se pierden: quedan aceptadas tácitamente y además arriesgan el crédito fiscal si no se registran en Softland a tiempo.
+
+- **La lista de facturas sale del RCV del SII** (CSV de Registro y de Pendientes), no de Softland ni de los XML. Una factura que está solo en el RCV entra igual a la bandeja, con su plazo (recepción SII + 8 días corridos), y se puede aceptar o reclamar. El Registro de Reclamo solo pide RUT del emisor, tipo y folio: **no necesita el XML**.
+- **Fecha de recepción.** El CSV del detalle del RCV trae la columna «Fecha Recepcion». Si un CSV no la trae, o la factura llegó por otra vía, el agente la pide con `consultarFechaRecepcionSii`, empezando por las que no tienen XML.
+- **En pantalla, cada factura dice su origen:**
+  - «Solo en el SII: no llegó a Softland»
+  - «Sin XML: pídela al proveedor o descárgala del SII»
+  - «Cruce aproximado, sin XML»: sin XML no se sabe qué OC cita la factura, así que se cruza por RUT del proveedor + monto (±1 %) y por folio contra la recepción.
+- **Indicador y filtro «Solo en el SII»:** cuántas facturas y cuánto monto.
+- **Cruce inverso.** «En Softland pero no en el SII» lista los documentos registrados en la contabilidad de Softland que no aparecen en el RCV del mismo período.
+- **De dónde sale «en Softland».** `softland-sync.ps1` copia ahora los documentos con auxiliar de la contabilidad (`cwmovim`, comprobantes vigentes desde 2026; sección 3c). Una factura del SII calza si coinciden RUT, folio y monto, o RUT y folio con un tipo de documento que ya calzó en otras 3 facturas. Mientras no haya datos de Softland para esa fecha, la pantalla no acusa «solo en el SII».
+  - La consulta a `cwmovim` no se pudo probar contra el servidor Softland desde este PR. Si falla, el log lo dice («Documentos de compra: no se pudieron copiar…») y el resto de la copia sigue.
+
+### Recomendaciones
+
+- **Revisar la casilla de intercambio en sii.cl.** La causa más probable de que 20-30 % de las facturas no lleguen a Softland es que la casilla de correo de intercambio registrada en el SII no es la que lee Softland. Se revisa y se corrige en el sitio del SII, en la sección de factura electrónica.
+- **Decidir antes del día 7.** La pantalla pone en ámbar las facturas a las que les quedan 2-3 días y en rojo las que vencen hoy o mañana.
+- **Conciliar el RCV con Softland cada mes, antes del F29.** Las «solo en el SII» hay que registrarlas en Softland; las «en Softland pero no en el SII» hay que revisarlas.
+- **Acuse de recibo (ERM).** Además de aceptar el contenido (ACD), se puede dar acuse de recibo de mercaderías o servicios (Ley 19.983). Con eso la factura queda aceptada sin vuelta atrás.
+- **Opción B para no descargar CSV a mano (no contratada ni integrada):** hay servicios que entregan el RCV por API. Por ejemplo, Fintoc tiene una API REST del RCV que incluye la pestaña Pendientes y el estado (aceptada en plazo, tácita, reclamada), carga 12 meses y refresca el mes actual y el anterior. Otras alternativas chilenas: LibreDTE, SimpleAPI, Facturación.cl o el proveedor de factura electrónica de la empresa.
+
 ## Dónde mirar
 
 - Log: `%LOCALAPPDATA%\SICOM\sii-sync\sii-sync.log`. Las líneas `SIMULACION:` dicen lo que se habría enviado.
