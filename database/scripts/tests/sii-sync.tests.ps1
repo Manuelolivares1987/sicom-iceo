@@ -152,6 +152,21 @@ $dx = @(Read-DteXml $null $xml)
 Afirmar ($dx.Count -eq 1 -and $dx[0].folio -eq 1002 -and $dx[0].total -eq 642600 -and $dx[0].rut_receptor -eq '99000000-0') 'encabezado y totales'
 Afirmar ($dx[0].referencias.Count -eq 2 -and $dx[0].referencias[0].tipo -eq '801' -and $dx[0].referencias[0].folio -eq '99002' -and $dx[0].referencias[1].tipo -eq '52') 'referencias OC 801 y guia 52'
 
+Write-Output 'XXE: el XML que llega de la red no lee archivos del PC'
+$secretoXxe = Join-Path ([IO.Path]::GetTempPath()) ("sii-xxe-" + [guid]::NewGuid().ToString('N') + '.txt')
+Set-Content -Path $secretoXxe -Value 'SECRETO-XXE-NO-DEBE-SALIR' -Encoding ASCII
+try {
+    $uri = ([Uri]$secretoXxe).AbsoluteUri
+    $soapXxe = "<?xml version=`"1.0`"?><!DOCTYPE r [<!ENTITY e SYSTEM `"$uri`">]><soapenv:Envelope xmlns:soapenv=`"http://schemas.xmlsoap.org/soap/envelope/`"><soapenv:Body><return><codResp>0</codResp><descResp>&e;</descResp></return></soapenv:Body></soapenv:Envelope>"
+    $leido = $null; try { $leido = (ConvertFrom-RespuestaReclamo $soapXxe).descResp } catch { $leido = $null }
+    Afirmar (-not ("$leido" -match 'SECRETO-XXE')) 'respuesta de reclamo no resuelve entidad externa'
+    $leido = $null; try { $leido = ConvertFrom-RespuestaFechaRecepcion ($soapXxe -replace '<descResp>&e;</descResp>', '' -replace '<codResp>0</codResp>', '&e;') } catch { $leido = $null }
+    Afirmar (-not ("$leido" -match 'SECRETO-XXE')) 'fecha de recepcion no resuelve entidad externa'
+    $wsdlXxe = "<?xml version=`"1.0`"?><!DOCTYPE d [<!ENTITY e SYSTEM `"$uri`">]><definitions targetNamespace=`"&e;`"/>"
+    $leido = $null; try { $leido = Get-NamespaceWsdl $wsdlXxe } catch { $leido = $null }
+    Afirmar (-not ("$leido" -match 'SECRETO-XXE')) 'WSDL no resuelve entidad externa'
+} finally { Remove-Item $secretoXxe -Force -ErrorAction SilentlyContinue }
+
 Write-Output ''
 Write-Output "Resultado: $($script:ok) ok, $($script:fallas) fallas"
 if ($script:fallas -gt 0) { exit 1 }
