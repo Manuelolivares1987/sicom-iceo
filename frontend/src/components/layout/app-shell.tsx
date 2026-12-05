@@ -4,6 +4,7 @@ import { useState, useEffect } from 'react'
 import Sidebar from './sidebar'
 import Header from './header'
 import SugerenciaWidget from '@/components/sugerencias/sugerencia-widget'
+import { EstadoConexion } from '@/components/offline/estado-conexion'
 import { cn } from '@/lib/utils'
 
 export default function AppShell({ children }: { children: React.ReactNode }) {
@@ -54,6 +55,8 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
       {/* Main area */}
       <div className="flex flex-1 flex-col overflow-hidden">
         <Header onMenuToggle={() => setMobileOpen(!mobileOpen)} />
+        {/* [Ola 0 offline] «Sin señal · N pendientes» */}
+        <EstadoConexion />
 
         <main className="flex-1 overflow-y-auto p-4 sm:p-6 lg:p-8">
           {children}
