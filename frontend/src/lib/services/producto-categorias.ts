@@ -22,7 +22,7 @@ export async function crearCategoria(nombre: string) {
 export async function actualizarCategoria(codigo: string, patch: { nombre?: string; activo?: boolean }) {
   const { data: filas, error } = await supabase.from('producto_categorias')
     .update({ ...patch, updated_at: new Date().toISOString() }).eq('codigo', codigo)
-    .select('id')
+    .select('codigo')
   if (error) throw error
   exigirFilas(filas, 'el cambio de la categoría')
 }

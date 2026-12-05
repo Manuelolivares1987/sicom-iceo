@@ -47,7 +47,7 @@ export default function InformeHistorialPage() {
     queryKey: ['activo-informe-historial', activoId],
     queryFn: async (): Promise<ActivoInforme | null> => {
       const { data, error } = await supabase.from('activos')
-        .select('nombre, patente, codigo, numero_serie, anio, modelo:modelos(nombre, marca:marcas(nombre))')
+        .select('nombre, patente, codigo, numero_serie, anio:anio_fabricacion, modelo:modelos(nombre, marca:marcas(nombre))')
         .eq('id', activoId).maybeSingle()
       if (error) throw error
       return (data as unknown as ActivoInforme | null) ?? null
