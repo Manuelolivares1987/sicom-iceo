@@ -25,6 +25,7 @@ import {
 import { RECURSO_ESTADO_LABEL } from '@/lib/services/ot-recursos'
 import { buscarProductos } from '@/lib/services/ot-materiales'
 import { LiberacionCalidadAviso } from '@/components/calidad/liberacion-calidad'
+import { PuntosRetencionOT, usePuntosRetencionOT, PR_ABIERTOS } from '@/components/calidad/puntos-retencion'
 import {
   useMecanicoOTs, useMecanicoChecklist, useMarcarItem, useQuitarFotoItem, useTimingMecanico,
   useAutoSyncTaller, useNetworkStatus, useRecursosOT, useSolicitarRecurso,
@@ -1067,6 +1068,11 @@ export default function MecanicoOTPage() {
     }, { onSuccess: () => setRevCliente(false) })
   }
   const [warnFoto, setWarnFoto] = useState(false)
+  // [MIG745] Puntos de retención sin firmar: la OT no se finaliza (aviso antes de firmar).
+  const { data: prData } = usePuntosRetencionOT(otId)
+  const prAbiertos = (prData?.filas ?? []).filter((p) => PR_ABIERTOS.includes(p.estado))
+  const [warnPR, setWarnPR] = useState(false)
+  const irAPuntos = () => document.getElementById('puntos-retencion')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
   const [sinNombre, setSinNombre] = useState(false)
   // [MIG672] Pausar pregunta por qué (un toque).
   const [pidePausa, setPidePausa] = useState(false)
@@ -1139,6 +1145,7 @@ export default function MecanicoOTPage() {
   const pidePendientes = pendientesOblig > 0 || (timing.isError && (timing.error as Error).name === 'PENDIENTES')
 
   function abrirFinalizar() {
+    if (prAbiertos.length > 0) { setWarnPR(true); irAPuntos(); return }
     if (noOkSinFoto > 0 || fotosEntrega.length > 0) { setWarnFoto(true); return }
     setWarnFoto(false)
     // Limpiar el error de una acción anterior (p.ej. un pausar fallido) para
@@ -1258,6 +1265,20 @@ export default function MecanicoOTPage() {
         </div>
       </div>
 
+      {/* [MIG745] Aviso junto a Finalizar: falta la firma de Calidad */}
+      {!otNoDisponible && prAbiertos.length > 0 && (estado === 'en_ejecucion' || estado === 'pausada') && (
+        <button type="button" onClick={irAPuntos}
+          className={`w-full rounded-xl border-2 px-3 py-2.5 text-left text-sm font-semibold ${warnPR ? 'border-red-500 bg-red-50 text-red-800' : 'border-amber-400 bg-amber-50 text-amber-900'}`}>
+          🔒 Falta la firma de Calidad: {prAbiertos.map((p) => p.nombre).join(', ')}.
+          <span className="block text-xs font-normal">
+            {prAbiertos.some((p) => p.estado === 'rechazado') ? 'Calidad rechazó un punto: corrígelo y vuelve a pedir la inspección. '
+              : prAbiertos.every((p) => p.estado === 'solicitado') ? 'Inspección pedida: espera a Calidad. '
+              : 'Al terminar ese trabajo, pide la inspección. '}
+            Toca aquí para verlo.
+          </span>
+        </button>
+      )}
+
       {/* Cronómetro de jornada */}
       {otNoDisponible ? (
         <p className="rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-xs font-medium text-blue-700">
@@ -1369,6 +1390,9 @@ export default function MecanicoOTPage() {
           El checklist completo ya se hizo en una OT anterior: aquí van las {total} tareas que salieron NO OK.
         </p>
       )}
+
+      {/* [MIG745] Puntos de retención: trabajo crítico que firma Calidad antes de finalizar */}
+      <PuntosRetencionOT otId={otId} />
 
       {/* [MIG743] La OT de entrega no se finaliza sin la liberación de Calidad */}
       {esEntrega && online && ot?.activo_id && <LiberacionCalidadAviso activoId={ot.activo_id} />}

@@ -53,7 +53,9 @@ export function NcPorEquipoCalidad({ puedeGestionar }: { puedeGestionar: boolean
   const [buscar, setBuscar] = useState('')
   const [sel, setSel] = useState<Set<string>>(new Set())
   const [nota, setNota] = useState('')
-  const [sevLote, setSevLote] = useState<SeveridadNC>('media')
+  // Sin valor por defecto: elegir «Menor» y confirmar en lote bajaba las Críticas sin querer.
+  const [sevLote, setSevLote] = useState<SeveridadNC | ''>('')
+  const [porConfirmar, setPorConfirmar] = useState<{ accion: Accion | 'propuesta'; texto: string } | null>(null)
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState<{ ok: boolean; t: string } | null>(null)
 
@@ -114,29 +116,56 @@ export function NcPorEquipoCalidad({ puedeGestionar }: { puedeGestionar: boolean
 
   const elegir = (id: string) => { setActivoSel(id); setSel(new Set()); setMsg(null); setNota('') }
 
-  const ejecutar = async (accion: Accion) => {
+  // Antes de tocar varias NC se muestra qué va a pasar (sin diálogos del navegador).
+  const pedirConfirmacion = (accion: Accion | 'propuesta') => {
     setMsg(null)
     if (sel.size === 0) { setMsg({ ok: false, t: 'Marque al menos una NC.' }); return }
-    if (accion !== 'severidad' && nota.trim().length < 5) {
+    if (accion === 'severidad' && !sevLote) { setMsg({ ok: false, t: 'Elija a qué severidad cambiar.' }); return }
+    if (accion !== 'severidad' && accion !== 'propuesta' && nota.trim().length < 5) {
       setMsg({ ok: false, t: 'Escriba la nota (qué se verificó, motivo del diferido o del archivo).' })
       return
     }
+    const elegidas = todas.filter((n) => sel.has(n.id))
+    const criticas = elegidas.filter((n) => n.severidad === 'critica').length
+    const enOT = elegidas.filter((n) => n.plan_ot_folio).length
+    const partes: string[] = []
+    if (accion === 'severidad' && sevLote !== 'critica' && criticas > 0) partes.push(`${criticas} hoy son Crítica y bajarán a ${severidadLabel(sevLote)}`)
+    if ((accion === 'cerrar' || accion === 'archivar') && enOT > 0) partes.push(`${enOT} están planificadas en una OT: ${accion === 'cerrar' ? 'ciérrelas solo si el trabajo ya se hizo' : 'saldrán de la OT'}`)
+    if ((accion === 'cerrar' || accion === 'archivar') && criticas > 0) partes.push(`${criticas} son Críticas`)
+    const que = { propuesta: 'confirmar la severidad propuesta de', severidad: `cambiar a ${severidadLabel(sevLote as SeveridadNC)}`,
+      cerrar: 'cerrar', diferir: 'diferir', archivar: 'archivar' }[accion]
+    if (elegidas.length <= 3 && partes.length === 0) { void ejecutar(accion); return }
+    setPorConfirmar({ accion, texto: `Va a ${que} ${elegidas.length} NC.${partes.length ? ' Ojo: ' + partes.join('; ') + '.' : ''}` })
+  }
+
+  const ejecutar = async (accion: Accion | 'propuesta') => {
+    setPorConfirmar(null)
+    setMsg(null)
     setBusy(true)
-    const { data, error } = await supabase.rpc('rpc_calidad_nc_gestionar', {
-      p_ids: Array.from(sel),
-      p_accion: accion,
-      p_severidad: accion === 'severidad' ? sevLote : null,
-      p_nota: nota.trim() || null,
-    })
+    // «Confirmar la propuesta»: cada NC queda con la severidad que ya tiene.
+    const grupos: { ids: string[]; sev: string | null }[] = accion === 'propuesta'
+      ? Array.from(new Set(todas.filter((n) => sel.has(n.id)).map((n) => n.severidad)))
+          .map((sev) => ({ ids: todas.filter((n) => sel.has(n.id) && n.severidad === sev).map((n) => n.id), sev }))
+      : [{ ids: Array.from(sel), sev: accion === 'severidad' ? sevLote : null }]
+    let n = 0
+    for (const g of grupos) {
+      const { data, error } = await supabase.rpc('rpc_calidad_nc_gestionar', {
+        p_ids: g.ids,
+        p_accion: accion === 'propuesta' ? 'severidad' : accion,
+        p_severidad: g.sev,
+        p_nota: nota.trim() || null,
+      })
+      if (error) { setBusy(false); setMsg({ ok: false, t: errorMessage(error, 'No se pudo aplicar') }); return }
+      n += (data as { n?: number } | null)?.n ?? g.ids.length
+    }
     setBusy(false)
-    if (error) { setMsg({ ok: false, t: errorMessage(error, 'No se pudo aplicar') }); return }
-    const n = (data as { n?: number } | null)?.n ?? sel.size
-    const verbo = { severidad: `clasificada${n > 1 ? 's' : ''} como ${severidadLabel(sevLote)}`,
+    const verbo = { propuesta: `con severidad confirmada`,
+      severidad: `clasificada${n > 1 ? 's' : ''} como ${severidadLabel(sevLote as SeveridadNC)}`,
       cerrar: `cerrada${n > 1 ? 's' : ''}`, diferir: `diferida${n > 1 ? 's' : ''} con plazo`,
       archivar: `archivada${n > 1 ? 's' : ''} (se puede deshacer en Historial)` }[accion]
     setMsg({ ok: true, t: `${n} NC ${verbo}.` })
     setSel(new Set())
-    if (accion !== 'severidad') setNota('')
+    if (accion !== 'severidad' && accion !== 'propuesta') setNota('')
     qc.invalidateQueries({ queryKey: ['calidad-nc-equipos'] })
     qc.invalidateQueries({ queryKey: ['calidad-nc-abiertas'] })
   }
@@ -206,29 +235,45 @@ export function NcPorEquipoCalidad({ puedeGestionar }: { puedeGestionar: boolean
                   <div className="space-y-2 rounded-lg border bg-gray-50 p-2">
                     <div className="flex flex-wrap items-center gap-2 text-sm">
                       <span className="font-medium">{sel.size} seleccionada{sel.size === 1 ? '' : 's'}</span>
-                      <select value={sevLote} onChange={(e) => setSevLote(e.target.value as SeveridadNC)}
+                      <button disabled={busy} onClick={() => pedirConfirmacion('propuesta')}
+                        className="rounded-md bg-gray-800 px-2 py-1 text-xs font-medium text-white disabled:opacity-50">
+                        Confirmar la severidad propuesta
+                      </button>
+                      <span className="text-xs text-gray-500">o</span>
+                      <select value={sevLote} onChange={(e) => setSevLote(e.target.value as SeveridadNC | '')}
                         className="rounded border px-2 py-1 text-sm">
+                        <option value="">Cambiar a…</option>
                         {SEVERIDAD_OPCIONES.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
                       </select>
-                      <button disabled={busy} onClick={() => ejecutar('severidad')}
-                        className="rounded-md bg-gray-800 px-2 py-1 text-xs font-medium text-white disabled:opacity-50">
-                        Confirmar severidad
-                      </button>
+                      {sevLote && (
+                        <button disabled={busy} onClick={() => pedirConfirmacion('severidad')}
+                          className="rounded-md border border-gray-800 px-2 py-1 text-xs font-medium text-gray-800 disabled:opacity-50">
+                          Cambiar a {severidadLabel(sevLote)}
+                        </button>
+                      )}
                     </div>
                     <div className="flex flex-wrap items-center gap-2">
                       <input value={nota} onChange={(e) => setNota(e.target.value)}
                         placeholder="Nota: qué se verificó / motivo del diferido o del archivo"
                         className="min-w-[240px] flex-1 rounded-md border px-2 py-1 text-sm" />
-                      <button disabled={busy} onClick={() => ejecutar('cerrar')}
+                      <button disabled={busy} onClick={() => pedirConfirmacion('cerrar')}
                         className="rounded-md bg-emerald-600 px-2 py-1 text-xs font-medium text-white disabled:opacity-50">Cerrar</button>
-                      <button disabled={busy} onClick={() => ejecutar('diferir')}
+                      <button disabled={busy} onClick={() => pedirConfirmacion('diferir')}
                         className="rounded-md bg-amber-600 px-2 py-1 text-xs font-medium text-white disabled:opacity-50">Diferir con plazo</button>
-                      <button disabled={busy} onClick={() => ejecutar('archivar')}
+                      <button disabled={busy} onClick={() => pedirConfirmacion('archivar')}
                         className="rounded-md bg-gray-500 px-2 py-1 text-xs font-medium text-white disabled:opacity-50">Archivar</button>
                     </div>
                     <p className="text-[11px] text-gray-500">
                       {SEVERIDAD_OPCIONES.map((o) => `${o.label}: ${o.ayuda}`).join(' · ')}
                     </p>
+                  </div>
+                )}
+                {porConfirmar && (
+                  <div className="flex flex-wrap items-center gap-2 rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900">
+                    <span className="flex-1">{porConfirmar.texto}</span>
+                    <button disabled={busy} onClick={() => ejecutar(porConfirmar.accion)}
+                      className="rounded-md bg-amber-600 px-3 py-1 text-xs font-semibold text-white disabled:opacity-50">Sí, aplicar</button>
+                    <button onClick={() => setPorConfirmar(null)} className="rounded-md px-2 py-1 text-xs text-gray-700">Cancelar</button>
                   </div>
                 )}
                 {msg && (
