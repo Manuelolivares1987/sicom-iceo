@@ -21,7 +21,13 @@ import { useRequireAuth } from '@/hooks/use-require-auth'
 import { useToast } from '@/contexts/toast-context'
 import { cn, errorMessage } from '@/lib/utils'
 import { BODEGA_FRANKE, buscarProducto, nuevoUuid, type ProductoLector } from '@/lib/services/bodega-faena'
-import { BODEGA_COQUIMBO, ESTADO_ENVIO, anularEnvio, crearEnvio, getEnvios, getSugerido, type Envio } from '@/lib/services/bodega-envios'
+import { BODEGA_COQUIMBO, ESTADO_ENVIO, anularEnvio, getEnvios, getSugerido, type Envio } from '@/lib/services/bodega-envios'
+import { WifiOff } from 'lucide-react'
+import { useEnLinea } from '@/hooks/use-senal'
+import { useMutacionEncolable } from '@/hooks/use-mutacion-encolable'
+import { DatosDeHace } from '@/components/offline/datos-de-hace'
+import { AbraConSenal, useSinDatosSinSenal } from '@/components/offline/sin-datos-sin-senal'
+import { opEnvioFaena, TIPO_BODEGA_ENVIO, type EnvioPanel } from '@/lib/offline/bodega-panel-offline'
 
 const fmt = (n: number | null | undefined) => (n == null ? '—' : Number(n).toLocaleString('es-CL', { maximumFractionDigits: 2 }))
 const pesos = (n: number | null | undefined) => (n == null ? '—' : '$' + Math.round(Number(n)).toLocaleString('es-CL'))
@@ -106,12 +112,29 @@ export default function EnviosFaenaPage() {
     if (sobre.length) { toast.error(`No alcanza el stock de ${sobre[0].nombre} en ${origen.nombre}.`); return }
     setEnviando(true)
     try {
-      const r = await crearEnvio({ origenId: origen.id, destinoId: destino.id, items: lineas.map((l) => ({ producto_id: l.producto_id, cantidad: l.cantidad })), guia, observacion: obs, clientUuid: uuid })
-      toast.success(`${r.folio} enviado (${r.items} productos, ${pesos(r.costo_total)}). Queda en camino hasta que la faena lo confirme.`)
+      // [Ola 2 offline] Con o sin señal: client_uuid por envío; sin señal queda
+      // en el teléfono y sube sola (el servidor vuelve a revisar el stock).
+      const r = await envioEncolable.mutateAsync({
+        origenId: origen.id, destinoId: destino.id, destinoNombre: destino.nombre,
+        items: lineas.map((l) => ({ producto_id: l.producto_id, cantidad: l.cantidad })), guia, observacion: obs,
+      })
+      if (r.estado === 'subido') {
+        toast.success(`${r.resultado.folio} enviado (${r.resultado.items} productos, ${pesos(r.resultado.costo_total)}). Queda en camino hasta que la faena lo confirme.`)
+      } else {
+        toast.success(`Sin señal: el envío a ${destino.nombre} quedó guardado en el teléfono y se sube solo.`)
+      }
       setLineas([]); setGuia(''); setObs(''); setUuid(nuevoUuid())
-      qc.invalidateQueries({ queryKey: ['bodega-envios'] })
     } catch (err) { toast.error(errorMessage(err)) } finally { setEnviando(false) }
   }
+
+  const envioEncolable = useMutacionEncolable<EnvioPanel, Awaited<ReturnType<typeof opEnvioFaena.ejecutar>>>({
+    tipo: TIPO_BODEGA_ENVIO,
+    ejecutar: opEnvioFaena.ejecutar,
+    resumen: (v) => `Envío a ${v.destinoNombre} · ${v.items.length} producto${v.items.length === 1 ? '' : 's'}`,
+    invalidar: [['bodega-envios']],
+  })
+  const enLinea = useEnLinea()
+  const sinDatosEnvios = useSinDatosSinSenal(!origen?.id || envios !== undefined)
 
   const enCamino = useMemo(() => (envios ?? []).filter((e) => e.estado === 'en_camino').length, [envios])
   if (loading) return null
@@ -191,7 +214,7 @@ export default function EnviosFaenaPage() {
             <input value={obs} onChange={(e) => setObs(e.target.value)} placeholder="Observación (camión, quién lo lleva…)" className="min-w-[240px] flex-1 rounded-lg border px-3 py-2 text-sm" />
             <button onClick={() => void enviar()} disabled={enviando || lineas.length === 0}
                     className="flex items-center gap-2 rounded-lg bg-gray-900 px-4 py-2 text-sm font-semibold text-white disabled:opacity-40">
-              <Send className="h-4 w-4" /> {enviando ? 'Enviando…' : `Enviar ${lineas.length || ''} producto${lineas.length === 1 ? '' : 's'}`}
+              {enLinea ? <Send className="h-4 w-4" /> : <WifiOff className="h-4 w-4" />} {enviando ? 'Enviando…' : `${enLinea ? 'Enviar' : 'Guardar envío de'} ${lineas.length || ''} producto${lineas.length === 1 ? '' : 's'}`}
             </button>
           </div>
         </CardContent>
@@ -202,6 +225,8 @@ export default function EnviosFaenaPage() {
           <CardTitle className="flex items-center gap-2 text-base"><Truck className="h-4 w-4" /> Envíos desde {origen?.nombre ?? '…'} <span className="text-sm font-normal text-gray-500">· {enCamino} en camino · últimos 90 días</span></CardTitle>
         </CardHeader>
         <CardContent className="space-y-2">
+          <DatosDeHace queryKey={['bodega-envios', origen?.id]} />
+          {sinDatosEnvios && <AbraConSenal compacto que="los envíos" />}
           {isLoading && <p className="text-sm text-gray-500">Cargando…</p>}
           {(envios ?? []).filter((e) => e.origen.id === origen?.id).map((e) => <FilaEnvio key={e.id} e={e} />)}
           {!isLoading && (envios ?? []).filter((e) => e.origen.id === origen?.id).length === 0 && <p className="text-sm text-gray-500">Sin envíos todavía.</p>}
@@ -213,6 +238,7 @@ export default function EnviosFaenaPage() {
 
 function FilaEnvio({ e }: { e: Envio }) {
   const qc = useQueryClient()
+  const enLineaFila = useEnLinea()
   const toast = useToast()
   const [abierto, setAbierto] = useState(false)
   const [motivo, setMotivo] = useState('')
@@ -259,7 +285,7 @@ function FilaEnvio({ e }: { e: Envio }) {
           {e.estado === 'en_camino' && (
             <div className="flex flex-wrap items-center gap-2 pt-1">
               <input value={motivo} onChange={(ev) => setMotivo(ev.target.value)} placeholder="Motivo para anular (ej. no salió el camión)" className="min-w-[260px] flex-1 rounded-lg border px-3 py-1.5 text-sm" />
-              <button onClick={() => void anular()} disabled={anulando} className="flex items-center gap-1 rounded-lg border border-red-300 px-3 py-1.5 text-sm font-medium text-red-700 hover:bg-red-50 disabled:opacity-50">
+              <button onClick={() => void anular()} disabled={anulando || !enLineaFila} title={enLineaFila ? undefined : 'Necesita señal'} className="flex items-center gap-1 rounded-lg border border-red-300 px-3 py-1.5 text-sm font-medium text-red-700 hover:bg-red-50 disabled:opacity-50">
                 <XCircle className="h-4 w-4" /> Anular y devolver a {e.origen.codigo}
               </button>
             </div>

@@ -35,12 +35,19 @@ import {
   useConteos,
   useConteoDetalle,
   useCrearConteo,
-  useRegistrarLineaConteo,
   useCompletarConteo,
   useProductos,
   useProductoByBarcode,
 } from '@/hooks/use-inventario'
 import { useScanner } from '@/hooks/use-scanner'
+import { useQueryClient } from '@tanstack/react-query'
+import { WifiOff } from 'lucide-react'
+import { useEnLinea } from '@/hooks/use-senal'
+import { useMutacionEncolable } from '@/hooks/use-mutacion-encolable'
+import { DatosDeHace } from '@/components/offline/datos-de-hace'
+import { AbraConSenal, useSinDatosSinSenal } from '@/components/offline/sin-datos-sin-senal'
+import { listarBandeja, sincronizarBandeja } from '@/lib/offline/bandeja'
+import { opLineaConteo, TIPO_CONTEO_LINEA, type LineaConteoPanel } from '@/lib/offline/bodega-panel-offline'
 import { useAuth } from '@/contexts/auth-context'
 import { useToast } from '@/contexts/toast-context'
 import {
@@ -155,8 +162,42 @@ export default function ConteoPage() {
   const { data: productoScanned } = useProductoByBarcode(scannedCode ?? undefined)
 
   const crearConteo = useCrearConteo()
-  const registrarLinea = useRegistrarLineaConteo()
   const completar = useCompletarConteo()
+  const qc = useQueryClient()
+  const enLinea = useEnLinea()
+  const sinDatosLista = useSinDatosSinSenal(conteos !== undefined)
+
+  // [Ola 2 offline] Contar sin señal: la cantidad queda en el teléfono y se
+  // sube sola (upsert por conteo+producto: repetirla deja la misma línea).
+  const registrarLinea = useMutacionEncolable<LineaConteoPanel, unknown>({
+    tipo: TIPO_CONTEO_LINEA,
+    ejecutar: opLineaConteo.ejecutar,
+    resumen: (v) => `Conteo · ${v.producto_nombre}: ${v.stock_fisico}`,
+    invalidar: [['conteo-detalle']],
+    optimista: (cliente, v) => {
+      cliente.setQueryData(['conteo-detalle', v.conteo_id], (prev: unknown) => {
+        const filas = ((prev as any[]) ?? []).filter((d) => d.producto_id !== v.producto_id)
+        const antes = ((prev as any[]) ?? []).find((d) => d.producto_id === v.producto_id)
+        return [...filas, {
+          ...(antes ?? {}), id: antes?.id ?? `local-${v.producto_id}`, conteo_id: v.conteo_id, producto_id: v.producto_id,
+          stock_fisico: v.stock_fisico, stock_sistema: antes?.stock_sistema ?? null, diferencia_valorizada: antes?.diferencia_valorizada ?? 0,
+          _pendiente: true, created_at: antes?.created_at ?? new Date().toISOString(),
+          producto: antes?.producto ?? { nombre: v.producto_nombre, codigo: selectedProducto?.codigo ?? null, unidad_medida: selectedProducto?.unidad_medida ?? null },
+        }]
+      })
+    },
+  })
+
+  // Sin señal la búsqueda se hace con los productos ya guardados en el equipo.
+  const productosLocales = useMemo(() => {
+    if (enLinea) return [] as any[]
+    const vistos = new Map<string, any>()
+    for (const [, data] of qc.getQueriesData<any[]>({ queryKey: ['productos'] })) for (const p of data ?? []) if (p?.id) vistos.set(p.id, p)
+    for (const [, data] of qc.getQueriesData<any[]>({ queryKey: ['productos-conteo'] })) for (const p of data ?? []) if (p?.id && !vistos.has(p.id)) vistos.set(p.id, p)
+    return Array.from(vistos.values())
+    // searchProducto/scannedCode: se vuelve a leer la caché al buscar (puede haber llegado la precarga).
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [enLinea, qc, searchProducto, scannedCode])
 
   // Scanner
   const handleScan = useCallback(
@@ -179,11 +220,27 @@ export default function ConteoPage() {
     }
   }, [productoScanned, scannedCode])
 
+  // [Ola 2 offline] Código escaneado sin señal: se busca en lo guardado.
+  useEffect(() => {
+    if (enLinea || !scannedCode) return
+    const c = scannedCode.trim().toLowerCase()
+    const p = productosLocales.find((x) => String(x.codigo_barras ?? '').toLowerCase() === c || String(x.codigo ?? '').toLowerCase() === c)
+    if (p) setSelectedProducto(p)
+    else toast.error('Sin señal: ese código no está guardado en este equipo. Búsquelo por nombre.')
+    setScannedCode(null)
+  }, [enLinea, scannedCode, productosLocales, toast])
+
   // Search results filtering
   const searchResults = useMemo(() => {
     if (!searchProducto || searchProducto.length < 2) return []
+    if (!enLinea && !productos) {
+      const t = searchProducto.toLowerCase()
+      return productosLocales
+        .filter((p) => String(p.nombre ?? '').toLowerCase().includes(t) || String(p.codigo ?? '').toLowerCase().includes(t))
+        .slice(0, 8)
+    }
     return (productos ?? []).slice(0, 8)
-  }, [productos, searchProducto])
+  }, [productos, searchProducto, enLinea, productosLocales])
 
   // Counting stats
   const countStats = useMemo(() => {
@@ -225,21 +282,32 @@ export default function ConteoPage() {
   const handleRegistrarLinea = async () => {
     if (!conteoActivo || !selectedProducto || !stockFisico) return
     try {
-      await registrarLinea.mutateAsync({
+      const r = await registrarLinea.mutateAsync({
         conteo_id: conteoActivo.id,
         producto_id: selectedProducto.id,
         stock_fisico: Number(stockFisico),
+        producto_nombre: selectedProducto.nombre ?? selectedProducto.codigo ?? 'producto',
       })
+      if (r.estado === 'en-cola') toast.success('Sin señal: la cantidad quedó guardada y se sube sola.')
       setSelectedProducto(null)
       setStockFisico('')
       setSearchProducto('')
-    } catch {
-      // error handled by mutation
+    } catch (err) {
+      toast.error((err as { message?: string })?.message || 'No se pudo registrar la cantidad.')
     }
   }
 
   const handleCompletarConteo = async () => {
     if (!conteoActivo) return
+    // [Ola 2 offline] Antes de terminar, que suba lo contado sin señal: si no,
+    // el conteo se cerraría sin esas cantidades.
+    await sincronizarBandeja(true)
+    const faltan = (await listarBandeja(TIPO_CONTEO_LINEA))
+      .filter((o) => (o.payload as LineaConteoPanel).conteo_id === conteoActivo.id).length
+    if (faltan > 0) {
+      toast.error(`Hay ${faltan} cantidad${faltan === 1 ? '' : 'es'} contada${faltan === 1 ? '' : 's'} sin subir. Revise «Pendientes» antes de terminar.`)
+      return
+    }
     try {
       await completar.mutateAsync(conteoActivo.id)
       // [MIG751] Antes acá terminaba todo y el stock nunca se corregía.
@@ -323,11 +391,14 @@ export default function ConteoPage() {
               y con un botón el stock queda igual a lo contado.
             </p>
           </div>
-          <Button variant="primary" size="lg" onClick={() => setStep('create')}>
-            <Plus className="h-5 w-5" />
-            Empezar un conteo
+          <Button variant="primary" size="lg" onClick={() => setStep('create')} disabled={!enLinea}
+            title={enLinea ? undefined : 'Necesita señal: esta acción no se puede dejar pendiente'}>
+            {enLinea ? <Plus className="h-5 w-5" /> : <WifiOff className="h-5 w-5" />}
+            {enLinea ? 'Empezar un conteo' : 'Empezar un conteo (necesita señal)'}
           </Button>
         </div>
+        <DatosDeHace queryKey={['conteos', undefined]} />
+        {sinDatosLista && <AbraConSenal que="los conteos" />}
 
         {porAprobar > 0 && (
           <div className="flex items-center gap-3 rounded-xl border-2 border-pillado-orange-200 bg-pillado-orange-50 p-4 text-base text-gray-800">
@@ -345,7 +416,7 @@ export default function ConteoPage() {
           </div>
         )}
 
-        {!loadingConteos && lista.length === 0 && (
+        {!loadingConteos && !sinDatosLista && lista.length === 0 && (
           <Card>
             <CardContent>
               <EmptyState
@@ -666,7 +737,8 @@ export default function ConteoPage() {
                 {(detalleItems as any[]).map((d) => {
                   const fisico = d.stock_fisico ?? d.cantidad_contada ?? 0
                   const sistema = d.stock_sistema ?? 0
-                  const diferencia = fisico - sistema
+                  // Por subir sin señal: el sistema todavía no dijo cuánto había.
+                  const diferencia = d._pendiente && d.stock_sistema == null ? 0 : fisico - sistema
                   return (
                     <div
                       key={d.id}
@@ -677,7 +749,9 @@ export default function ConteoPage() {
                           {d.producto?.nombre ?? '--'}
                         </p>
                         <p className="text-xs text-gray-400">
-                          Sistema: {sistema} | Fisico: {fisico}
+                          {d._pendiente && d.stock_sistema == null
+                            ? <>Físico: {fisico} · <span className="font-semibold text-amber-700">por subir (sin señal)</span></>
+                            : <>Sistema: {sistema} | Fisico: {fisico}{d._pendiente && <span className="font-semibold text-amber-700"> · por subir</span>}</>}
                         </p>
                       </div>
                       <div className="ml-3 text-right">
@@ -712,10 +786,11 @@ export default function ConteoPage() {
             className="w-full text-lg"
             onClick={handleCompletarConteo}
             loading={completar.isPending}
-            disabled={countStats.total === 0}
+            disabled={countStats.total === 0 || !enLinea}
+            title={enLinea ? undefined : 'Necesita señal: lo contado se guarda y se termina con señal'}
           >
-            <CheckCircle2 className="h-5 w-5" />
-            Terminé de contar: revisar diferencias
+            {enLinea ? <CheckCircle2 className="h-5 w-5" /> : <WifiOff className="h-5 w-5" />}
+            {enLinea ? 'Terminé de contar: revisar diferencias' : 'Terminar el conteo necesita señal (lo contado queda guardado)'}
           </Button>
         </div>
       </div>
