@@ -5,9 +5,11 @@ import { ultimaDescargaCalama } from '@/lib/offline/calama-sync'
 import { Download, RefreshCw, Trash2, CheckCircle2, AlertTriangle, Loader2, Eraser } from 'lucide-react'
 import { useDownloadJornadas, useSyncPending, useClearCalamaOfflineDB, useDiscardFailedItems, useNetworkStatus, useCalamaOfflineCounters } from '@/hooks/use-calama-offline'
 import { useToast } from '@/contexts/toast-context'
+import { useConfirm } from '@/contexts/confirm-context'
 
 export function OfflineActions() {
   const toast = useToast()
+  const confirmar = useConfirm()
   const online = useNetworkStatus()
   const { run: download, pending: dlPending, lastError: dlError } = useDownloadJornadas()
   const { run: sync, pending: syncPending, lastResult: syncResult } = useSyncPending()
@@ -48,7 +50,7 @@ export function OfflineActions() {
   }
 
   const handleClear = async () => {
-    if (!confirm('¿Borrar TODOS los datos offline de este telefono? Solo hazlo en dispositivos que ya no usaras.')) return
+    if (!(await confirmar({ titulo: '¿Borrar TODOS los datos offline de este teléfono?', mensaje: 'Solo hazlo en teléfonos que ya no usarás.', confirmar: 'Borrar datos', peligro: true }))) return
     await clear()
     toast.success('Datos offline borrados')
     void refresh()
@@ -57,10 +59,12 @@ export function OfflineActions() {
   const totalErrConf = (counters?.errores ?? 0) + (counters?.conflictos ?? 0)
   const handleDiscard = async () => {
     if (totalErrConf === 0) { toast.info('No hay eventos con error o conflicto para descartar'); return }
-    if (!confirm(
-      `Vas a descartar ${totalErrConf} item(s) que el server rechazo o que tienen error. ` +
-      'Sus fotos/firmas locales asociadas tambien se borran. Los eventos pendientes (no enviados) se conservan. Continuar?'
-    )) return
+    if (!(await confirmar({
+      titulo: `¿Descartar ${totalErrConf} registro(s) con error?`,
+      mensaje: 'Son los que el servidor rechazó o que tienen error. Sus fotos y firmas locales también se borran. ' +
+        'Los pendientes (no enviados) se conservan.',
+      confirmar: 'Descartar', peligro: true,
+    }))) return
     const r = await discard()
     toast.success(
       `Descartado: ${r.events} eventos, ${r.evidencias} fotos, ${r.firmas} firmas, ${r.blobs} archivos locales.`,

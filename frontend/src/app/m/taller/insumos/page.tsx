@@ -174,7 +174,7 @@ export default function InsumosTallerPage() {
                   </span>
                   <button type="button" aria-label="Quitar"
                           onClick={() => setLineas((ls) => ls.filter((x) => x.key !== l.key))}
-                          className="shrink-0 text-gray-400"><Trash2 className="h-3.5 w-3.5" /></button>
+                          className="shrink-0 text-gray-500"><Trash2 className="h-3.5 w-3.5" /></button>
                 </div>
               ))}
             </div>

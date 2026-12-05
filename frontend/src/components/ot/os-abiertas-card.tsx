@@ -73,7 +73,7 @@ export function OSAbiertasCard() {
 
         {abierta && !isLoading && (
           oss.length === 0 ? (
-            <p className="mt-3 text-sm text-gray-400">No hay órdenes de servicio pendientes.</p>
+            <p className="mt-3 text-sm text-gray-500">No hay órdenes de servicio pendientes.</p>
           ) : (
             <>
               <input value={buscar} onChange={(e) => setBuscar(e.target.value)}
@@ -96,12 +96,12 @@ export function OSAbiertasCard() {
                       <span className={`rounded px-1.5 py-0.5 text-[11px] font-medium ${ESTADO_CLS[os.estado] ?? 'bg-blue-100 text-blue-800'}`}>
                         {ESTADO_OS_LABEL[os.estado] ?? os.estado}
                       </span>
-                      <span className="text-xs text-gray-400">{os.ncs} NC</span>
+                      <span className="text-xs text-gray-500">{os.ncs} NC</span>
                     </Link>
                   )
                 })}
                 {filtradas.length === 0 && (
-                  <p className="px-3 py-4 text-center text-sm text-gray-400">Ninguna coincide con «{buscar}».</p>
+                  <p className="px-3 py-4 text-center text-sm text-gray-500">Ninguna coincide con «{buscar}».</p>
                 )}
               </div>
             </>

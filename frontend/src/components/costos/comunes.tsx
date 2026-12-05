@@ -8,6 +8,7 @@ import type { PasoPareto } from '@/components/costos/pareto-modal'
 import {
   HORAS_MINIMAS_CPH, fmtClp, fmtMM, fmtNum, fmtPct, variacionPct, vsMediana, type RangoPreset,
 } from '@/lib/costos-operacion'
+import { accionTeclado, FOCO_VISIBLE } from '@/lib/a11y'
 
 // ============================================================================
 // Piezas compartidas del panel de costos (Gerencia y Flota). MIG594-600.
@@ -155,8 +156,9 @@ export function Barras({ filas, formato, onClick }: {
     <div className="space-y-2">
       {filas.map((f) => (
         <div key={f.label} title={`${f.label}: ${formato(f.valor)}`}
-             className={`text-sm ${onClick ? 'cursor-pointer rounded hover:bg-gray-50' : ''}`}
-             onClick={onClick ? () => onClick(f) : undefined}>
+             className={`text-sm ${onClick ? `cursor-pointer rounded hover:bg-gray-50 ${FOCO_VISIBLE}` : ''}`}
+             onClick={onClick ? () => onClick(f) : undefined}
+             {...accionTeclado(onClick && (() => onClick(f)))}>
           <div className="flex justify-between gap-2">
             <span className="truncate">{f.label}</span>
             <span className="shrink-0 font-medium">{formato(f.valor)}</span>

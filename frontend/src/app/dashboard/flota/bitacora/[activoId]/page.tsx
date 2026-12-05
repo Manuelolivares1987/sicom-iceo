@@ -19,6 +19,7 @@ import { cn } from '@/lib/utils'
 import {
   ModalCorregirPapel, ModalAnularPapel,
 } from '@/components/documental/papel-modales'
+import { accionTeclado, FOCO_VISIBLE } from '@/lib/a11y'
 
 const TIPO_META: Record<string, { icon: any; label: string; color: string }> = {
   ot:                { icon: Wrench,        label: 'OT',              color: 'text-blue-600' },
@@ -145,8 +146,10 @@ function EventoFila({ e, patente, onCorregir, onAnular }: {
       </div>
       <Card>
         <CardContent className="p-3">
-          <div className={cn('flex items-start justify-between gap-3', expandible && 'cursor-pointer')}
-            onClick={() => expandible && setOpen((o) => !o)}>
+          <div className={cn('flex items-start justify-between gap-3', expandible && cn('cursor-pointer rounded', FOCO_VISIBLE))}
+            onClick={() => expandible && setOpen((o) => !o)}
+            {...accionTeclado(expandible && (() => setOpen((o) => !o)))}
+            aria-expanded={expandible ? open : undefined}>
             <div className="min-w-0">
               <div className="flex items-center gap-2 flex-wrap">
                 <Badge variant="default" className="text-[10px]">{m.label}</Badge>

@@ -16,6 +16,7 @@ import {
   puedeEditarPrograma, quitarOperacion, tocaEnServicio,
   type AccionOperacion, type Operacion, type Repuesto, type RepuestoInput, type ServicioProyectado,
 } from '@/lib/services/programa-servicio'
+import { useConfirm } from '@/contexts/confirm-context'
 
 // ============================================================================
 // Repuestos por servicio (MIG647) — pestañas de Horas por equipo
@@ -77,7 +78,7 @@ export function RepuestosServicio({ vista }: { vista: VistaRepuestos }) {
             Próximos
             {[30, 60, 90].map((d) => (
               <button key={d} type="button" onClick={() => setHorizonte(d)}
-                className={`rounded px-2 py-1 font-medium ${horizonte === d ? 'bg-pillado-green-500 text-white' : 'bg-gray-100 text-gray-700'}`}>
+                className={`rounded px-2 py-1 font-medium ${horizonte === d ? 'bg-pillado-green-solid text-white' : 'bg-gray-100 text-gray-700'}`}>
                 {d} días
               </button>
             ))}
@@ -107,7 +108,7 @@ function TabServicios({ servicios, ops, reps }: {
 }) {
   const [abierto, setAbierto] = useState<string | null>(null)
   if (servicios.length === 0) {
-    return <p className="py-10 text-center text-sm text-gray-400">No hay servicios en el período.</p>
+    return <p className="py-10 text-center text-sm text-gray-500">No hay servicios en el período.</p>
   }
   return (
     <Card>
@@ -192,7 +193,7 @@ function FilaServicio({ s, kit, sinRep, faltaStock, open, onToggle }: {
                   {kit.operaciones.map((o) => (
                     <li key={o.id} className="flex gap-2">
                       <span className="w-20 shrink-0 text-xs text-gray-500">{ACCION[o.accion]}</span>
-                      <span>{o.operacion}{o.cada_servicios > 1 && <span className="text-xs text-gray-400"> · cada {o.cada_servicios}</span>}</span>
+                      <span>{o.operacion}{o.cada_servicios > 1 && <span className="text-xs text-gray-500"> · cada {o.cada_servicios}</span>}</span>
                     </li>
                   ))}
                 </ul>
@@ -200,7 +201,7 @@ function FilaServicio({ s, kit, sinRep, faltaStock, open, onToggle }: {
               <div>
                 <p className="mb-1 text-xs font-semibold uppercase text-gray-500">Repuestos</p>
                 {kit.repuestos.length === 0 ? (
-                  <p className="text-sm italic text-gray-400">Aún no hay repuestos cargados para estas operaciones.</p>
+                  <p className="text-sm italic text-gray-500">Aún no hay repuestos cargados para estas operaciones.</p>
                 ) : (
                   <table className="w-full text-xs">
                     <tbody className="divide-y">
@@ -209,7 +210,7 @@ function FilaServicio({ s, kit, sinRep, faltaStock, open, onToggle }: {
                           <td className="py-1 pr-2 font-mono">{r.n_parte ?? '—'}</td>
                           <td className="py-1 pr-2">{r.descripcion}</td>
                           <td className="py-1 pr-2 text-right tabular-nums">{n1(r.cantidad)} {r.unidad}</td>
-                          <td className={`py-1 text-right ${r.producto_id == null ? 'text-gray-400'
+                          <td className={`py-1 text-right ${r.producto_id == null ? 'text-gray-500'
                             : (r.stock_total ?? 0) >= r.cantidad ? 'text-green-700' : 'font-semibold text-red-700'}`}>
                             {r.producto_id == null ? 'sin producto' : `stock ${n1(r.stock_total)}`}
                           </td>
@@ -340,7 +341,7 @@ function TabCompras({ servicios, ops, reps, horizonte }: {
       <Card>
         <CardContent className="p-0">
           {lineas.length === 0 ? (
-            <p className="py-10 text-center text-sm text-gray-400">
+            <p className="py-10 text-center text-sm text-gray-500">
               Todavía no hay repuestos cargados para los servicios del período.
             </p>
           ) : (
@@ -393,6 +394,7 @@ function TabPrograma({ ops, reps, programas, puedeEditar }: {
 }) {
   const qc = useQueryClient()
   const toast = useToast()
+  const confirmar = useConfirm()
   const modelos = useQuery({ queryKey: ['modelos-todos'], queryFn: getModelos, staleTime: 30 * 60_000 })
   const [modeloId, setModeloId] = useState<string>(programas[0]?.modelo_id ?? '')
   const [editOp, setEditOp] = useState<Operacion | 'nueva' | null>(null)
@@ -436,7 +438,7 @@ function TabPrograma({ ops, reps, programas, puedeEditar }: {
           )}
         </select>
         <span className="text-sm text-gray-600">
-          Servicio cada <b>{n1(intervalo)} h</b>{prog?.fuente && <span className="text-xs text-gray-400"> · {prog.fuente}</span>}
+          Servicio cada <b>{n1(intervalo)} h</b>{prog?.fuente && <span className="text-xs text-gray-500"> · {prog.fuente}</span>}
         </span>
         {puedeEditar && modeloId && (
           <>
@@ -459,7 +461,7 @@ function TabPrograma({ ops, reps, programas, puedeEditar }: {
       <Card>
         <CardContent className="p-0">
           {opsModelo.length === 0 ? (
-            <p className="py-10 text-center text-sm text-gray-400">Este modelo no tiene operaciones cargadas.</p>
+            <p className="py-10 text-center text-sm text-gray-500">Este modelo no tiene operaciones cargadas.</p>
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full text-sm">
@@ -484,7 +486,7 @@ function TabPrograma({ ops, reps, programas, puedeEditar }: {
                       <tr key={o.id} className="hover:bg-gray-50">
                         <td className="px-3 py-1.5">
                           <div>{o.operacion}</div>
-                          {o.nota && <div className="text-[11px] text-gray-400">{o.nota}</div>}
+                          {o.nota && <div className="text-[11px] text-gray-500">{o.nota}</div>}
                         </td>
                         <td className="px-2 py-1.5 text-center text-xs">{o.cada_servicios}</td>
                         {columnas.map((n) => (
@@ -495,7 +497,7 @@ function TabPrograma({ ops, reps, programas, puedeEditar }: {
                         <td className="px-3 py-1.5">
                           <button type="button" onClick={() => setEditRep(o)}
                             className={`text-xs font-medium hover:underline ${rs.length ? 'text-blue-600'
-                              : o.accion === 'sustituir' ? 'text-amber-700' : 'text-gray-400'}`}>
+                              : o.accion === 'sustituir' ? 'text-amber-700' : 'text-gray-500'}`}>
                             {rs.length ? `${rs.length} repuesto${rs.length > 1 ? 's' : ''}`
                               : puedeEditar ? 'Cargar' : 'sin lista'}
                           </button>
@@ -503,10 +505,10 @@ function TabPrograma({ ops, reps, programas, puedeEditar }: {
                         {puedeEditar && (
                           <td className="px-2 py-1.5 text-right">
                             <button type="button" title="Editar" onClick={() => setEditOp(o)}
-                                    className="p-1 text-gray-400 hover:text-gray-700"><Pencil className="h-3.5 w-3.5" /></button>
-                            <button type="button" title="Quitar" className="p-1 text-gray-400 hover:text-red-600"
+                                    className="p-1 text-gray-500 hover:text-gray-700"><Pencil className="h-3.5 w-3.5" /></button>
+                            <button type="button" title="Quitar" className="p-1 text-gray-500 hover:text-red-600"
                               onClick={async () => {
-                                if (!window.confirm(`¿Quitar «${o.operacion}» del programa?`)) return
+                                if (!(await confirmar({ titulo: `¿Quitar «${o.operacion}» del programa?`, confirmar: 'Quitar', peligro: true }))) return
                                 try { await quitarOperacion(o.id); refrescar() } catch (e) { toast.error((e as Error).message) }
                               }}><Trash2 className="h-3.5 w-3.5" /></button>
                           </td>
@@ -655,13 +657,13 @@ function ModalRepuestos({ op, actuales, puedeEditar, onClose, onListo }: {
                   </td>
                   <td>{puedeEditar && (
                     <button type="button" onClick={() => setFilas((fs) => fs.filter((_, j) => j !== i))}
-                            className="p-1 text-gray-400 hover:text-red-600"><Trash2 className="h-3.5 w-3.5" /></button>
+                            className="p-1 text-gray-500 hover:text-red-600"><Trash2 className="h-3.5 w-3.5" /></button>
                   )}</td>
                 </tr>
               )
             })}
             {filas.length === 0 && (
-              <tr><td colSpan={6} className="py-3 text-center text-xs italic text-gray-400">Sin repuestos.</td></tr>
+              <tr><td colSpan={6} className="py-3 text-center text-xs italic text-gray-500">Sin repuestos.</td></tr>
             )}
           </tbody>
         </table>

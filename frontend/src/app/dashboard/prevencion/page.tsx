@@ -28,6 +28,7 @@ import {
   useCertificacionesBloqueantes,
 } from '@/hooks/use-prevencion'
 import { PortalesExternosCard } from '@/components/prevencion/portales-externos-card'
+import { accionTeclado, FOCO_VISIBLE } from '@/lib/a11y'
 
 function StatCard({
   label,
@@ -63,10 +64,12 @@ function StatCard({
       className={cn(
         'rounded-lg border p-4 transition-all',
         colors[variant],
-        onClick && 'cursor-pointer hover:shadow-md hover:scale-[1.02]',
+        onClick && cn('cursor-pointer hover:shadow-md hover:scale-[1.02] motion-reduce:hover:scale-100', FOCO_VISIBLE),
         active && 'ring-2 ring-blue-500 ring-offset-1',
       )}
       onClick={onClick}
+      {...accionTeclado(onClick)}
+      aria-pressed={onClick ? !!active : undefined}
     >
       <div className="flex items-center justify-between">
         <span className="text-xs font-medium opacity-70">{label}</span>

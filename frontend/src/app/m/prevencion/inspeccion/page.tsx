@@ -146,8 +146,8 @@ export default function InspeccionAprHome() {
           </p>
         ) : (
           <button onClick={() => setNuevaOpen(true)}
-                  className="flex w-full items-center gap-3 rounded-xl border-2 border-pillado-green-500 bg-white p-4 active:scale-[0.99]">
-            <div className="grid h-12 w-12 shrink-0 place-items-center rounded-lg bg-pillado-green-500 text-white"><Plus className="h-6 w-6" /></div>
+                  className="flex w-full items-center gap-3 rounded-xl border-2 border-pillado-green-500 bg-white p-4 active:scale-[0.99] motion-reduce:transform-none">
+            <div className="grid h-12 w-12 shrink-0 place-items-center rounded-lg bg-pillado-green-solid text-white"><Plus className="h-6 w-6" /></div>
             <div className="min-w-0 flex-1 text-left">
               <p className="text-base font-bold text-gray-900">Nueva inspección</p>
               <p className="text-xs text-gray-500">Prepárela con señal; después funciona sin conexión</p>
@@ -211,7 +211,7 @@ export default function InspeccionAprHome() {
                     <span className={cn('shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold', RES_CLASE[i.resultado])}>
                       {RESULTADO_LABEL[i.resultado]}
                     </span>
-                    <button className="shrink-0 p-1 text-gray-400 hover:text-gray-800" title="Informe PDF"
+                    <button className="shrink-0 p-1 text-gray-500 hover:text-gray-800" title="Informe PDF"
                             disabled={pdfId === i.id}
                             onClick={async () => {
                               setPdfId(i.id)

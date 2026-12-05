@@ -136,9 +136,11 @@ export default function LoginPage() {
               <input
                 id="email"
                 type="email"
-                autoComplete="email"
+                autoComplete="username"
+                inputMode="email"
+                enterKeyHint="next"
                 placeholder="nombre@pillado.cl"
-                className="block w-full rounded-lg border border-gray-300 bg-white px-4 py-2.5 text-sm text-gray-900 placeholder-gray-400 transition-colors focus:border-pillado-green-500 focus:outline-none focus:ring-2 focus:ring-pillado-green-500/20"
+                className="block w-full rounded-lg border border-gray-300 bg-white px-4 py-2.5 text-sm text-gray-900 placeholder-gray-400 transition-colors focus:border-pillado-green-600 focus:outline-none focus:ring-2 focus:ring-pillado-green-600/40"
                 {...register('email', {
                   required: 'El correo es obligatorio',
                   pattern: {
@@ -167,8 +169,9 @@ export default function LoginPage() {
                   id="password"
                   type={showPassword ? 'text' : 'password'}
                   autoComplete="current-password"
+                  enterKeyHint="go"
                   placeholder="••••••••"
-                  className="block w-full rounded-lg border border-gray-300 bg-white px-4 py-2.5 pr-10 text-sm text-gray-900 placeholder-gray-400 transition-colors focus:border-pillado-green-500 focus:outline-none focus:ring-2 focus:ring-pillado-green-500/20"
+                  className="block w-full rounded-lg border border-gray-300 bg-white px-4 py-2.5 pr-10 text-sm text-gray-900 placeholder-gray-400 transition-colors focus:border-pillado-green-600 focus:outline-none focus:ring-2 focus:ring-pillado-green-600/40"
                   {...register('password', {
                     required: 'La contraseña es obligatoria',
                     minLength: {

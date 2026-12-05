@@ -44,7 +44,7 @@ export function ListaLineasVale({
                className={cn('flex items-center gap-2 rounded border px-2.5 py-1.5',
                              l.producto_id ? 'border-gray-200' : 'border-amber-300 bg-amber-50')}>
             <Package className={cn('h-3.5 w-3.5 shrink-0',
-                                   l.producto_id ? 'text-gray-400' : 'text-amber-600')} />
+                                   l.producto_id ? 'text-gray-500' : 'text-amber-600')} />
             <div className="min-w-0 flex-1">
               <p className="truncate text-sm text-gray-800">{l.nombreVisible}</p>
               {!l.producto_id && (
@@ -57,7 +57,7 @@ export function ListaLineasVale({
               {l.cantidad}{l.unidad ? ` ${l.unidad}` : ''}
             </span>
             <button type="button" onClick={() => onQuitar(l.key)}
-                    aria-label="Quitar" className="shrink-0 text-gray-400 hover:text-red-600">
+                    aria-label="Quitar" className="shrink-0 text-gray-500 hover:text-red-600">
               <Trash2 className="h-3.5 w-3.5" />
             </button>
           </div>
@@ -154,7 +154,7 @@ export function AgregarLineaVale({ onAdd }: { onAdd: (l: LineaVale) => void }) {
                     className="flex w-full items-center gap-2 rounded px-2 py-1 text-left text-xs hover:bg-gray-50">
               <span className="font-mono text-[10px] text-gray-500">{r.codigo}</span>
               <span className="min-w-0 flex-1 truncate">{r.nombre}</span>
-              {r.unidad_medida && <span className="shrink-0 text-[10px] text-gray-400">{r.unidad_medida}</span>}
+              {r.unidad_medida && <span className="shrink-0 text-[10px] text-gray-500">{r.unidad_medida}</span>}
             </button>
           ))}
         </div>

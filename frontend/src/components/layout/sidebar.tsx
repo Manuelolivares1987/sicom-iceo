@@ -902,7 +902,7 @@ function SidebarLink({
       className={cn(
         'flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors',
         active
-          ? 'bg-pillado-green-500 text-white'
+          ? 'bg-pillado-green-solid text-white'
           : item.badge === 'Legacy'
             ? 'text-gray-400 hover:bg-white/10 hover:text-white'
             : 'text-gray-300 hover:bg-white/10 hover:text-white',
@@ -914,7 +914,7 @@ function SidebarLink({
           <span className="truncate flex-1">{item.label}</span>
           {n > 0 && (
             <span title={`${n} esperando tu decisión`}
-                  className="rounded-full bg-pillado-orange-500 px-1.5 py-0.5 text-[10px] font-bold text-white">
+                  className="rounded-full bg-pillado-orange-solid px-1.5 py-0.5 text-[10px] font-bold text-white">
               {n}
             </span>
           )}

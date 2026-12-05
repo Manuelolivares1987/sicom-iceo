@@ -22,6 +22,30 @@ body {
   }
 }
 
+/* [05-12-2026] Foco visible por defecto (WCAG 2.4.7): verde «solid» #007d31
+   (5,28:1 sobre blanco). Los componentes con su propio anillo
+   (focus-visible:ring-…) lo reemplazan con sus utilidades. */
+@layer base {
+  :focus-visible {
+    outline: 2px solid #007d31;
+    outline-offset: 2px;
+  }
+}
+
+/* [05-12-2026] Movimiento reducido (WCAG 2.3.3): quien lo pide en su teléfono
+   no ve deslizamientos, escalados ni rebotes. Los spinners siguen girando
+   (indican que algo carga). */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+  *:not(.animate-spin), *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+  }
+}
+
 /* ─── Custom Scrollbar (green themed) ─────────────────────────── */
 ::-webkit-scrollbar {
   width: 6px;

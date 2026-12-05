@@ -13,6 +13,7 @@ import { Spinner } from '@/components/ui/spinner'
 import { useRequireAuth } from '@/hooks/use-require-auth'
 import { usePermissions } from '@/hooks/use-permissions'
 import { supabase } from '@/lib/supabase'
+import { useConfirm } from '@/contexts/confirm-context'
 
 type Proveedor = {
   id: string
@@ -35,6 +36,7 @@ type MapeoActivo = {
 }
 
 export default function GPSConfigPage() {
+  const confirmar = useConfirm()
   useRequireAuth()
   const { canEdit } = usePermissions()
   const puedeEditar = canEdit('admin')
@@ -133,7 +135,7 @@ export default function GPSConfigPage() {
   }
 
   const eliminarProveedor = async (id: string) => {
-    if (!confirm('Eliminar proveedor y todos sus mapeos?')) return
+    if (!(await confirmar({ titulo: '¿Eliminar el proveedor?', mensaje: 'Se borran también todos sus mapeos de equipos.', confirmar: 'Eliminar', peligro: true }))) return
     await supabase.from('gps_activo_mapeo').delete().eq('proveedor_id', id)
     await supabase.from('config_gps_proveedor').delete().eq('id', id)
     await cargar()
@@ -165,7 +167,7 @@ export default function GPSConfigPage() {
   }
 
   const eliminarMapeo = async (id: string) => {
-    if (!confirm('Eliminar mapeo?')) return
+    if (!(await confirmar({ titulo: '¿Eliminar este mapeo?', confirmar: 'Eliminar', peligro: true }))) return
     await supabase.from('gps_activo_mapeo').delete().eq('id', id)
     await cargar()
   }

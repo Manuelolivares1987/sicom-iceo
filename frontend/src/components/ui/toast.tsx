@@ -10,6 +10,7 @@ export interface ToastData {
   id: string
   message: string
   variant: ToastVariant
+  /** ms antes de cerrarse solo. Los errores no se cierran solos (WCAG 2.2.1). */
   duration?: number
 }
 
@@ -22,28 +23,28 @@ const variantConfig: Record<
     bg: 'bg-green-50',
     border: 'border-green-200',
     text: 'text-green-800',
-    progress: 'bg-green-500',
+    progress: 'bg-green-600',
   },
   error: {
     icon: AlertCircle,
     bg: 'bg-red-50',
     border: 'border-red-200',
     text: 'text-red-800',
-    progress: 'bg-red-500',
+    progress: 'bg-red-600',
   },
   warning: {
     icon: AlertTriangle,
     bg: 'bg-orange-50',
     border: 'border-orange-200',
-    text: 'text-orange-800',
-    progress: 'bg-orange-500',
+    text: 'text-orange-900',
+    progress: 'bg-orange-600',
   },
   info: {
     icon: Info,
     bg: 'bg-blue-50',
     border: 'border-blue-200',
     text: 'text-blue-800',
-    progress: 'bg-blue-500',
+    progress: 'bg-blue-600',
   },
 }
 
@@ -52,62 +53,90 @@ interface ToastProps {
   onDismiss: (id: string) => void
 }
 
+/** Duración por defecto: error = no se cierra solo; aviso = 8 s; resto = 5 s. */
+function duracionDe(t: ToastData): number | null {
+  if (t.duration != null) return t.duration
+  if (t.variant === 'error') return null
+  if (t.variant === 'warning') return 8000
+  return 5000
+}
+
 function Toast({ toast, onDismiss }: ToastProps) {
   const config = variantConfig[toast.variant]
   const Icon = config.icon
-  const duration = toast.duration ?? 5000
+  const duration = duracionDe(toast)
   const [exiting, setExiting] = React.useState(false)
+  // Pausa mientras el mouse está encima o el foco está dentro (WCAG 2.2.1).
+  const [pausado, setPausado] = React.useState(false)
+  const restanteRef = React.useRef(duration ?? 0)
+  const inicioRef = React.useRef(0)
+
+  const cerrar = React.useCallback(() => {
+    setExiting(true)
+    setTimeout(() => onDismiss(toast.id), 300)
+  }, [onDismiss, toast.id])
 
   React.useEffect(() => {
-    const timer = setTimeout(() => {
-      setExiting(true)
-      setTimeout(() => onDismiss(toast.id), 300)
-    }, duration)
+    if (duration == null || pausado || exiting) return
+    inicioRef.current = Date.now()
+    const timer = setTimeout(cerrar, restanteRef.current)
+    return () => {
+      clearTimeout(timer)
+      restanteRef.current = Math.max(0, restanteRef.current - (Date.now() - inicioRef.current))
+    }
+  }, [duration, pausado, exiting, cerrar])
 
-    return () => clearTimeout(timer)
-  }, [toast.id, duration, onDismiss])
+  const esError = toast.variant === 'error'
 
   return (
     <div
       className={cn(
-        'pointer-events-auto relative w-80 overflow-hidden rounded-lg border shadow-lg transition-all duration-300',
+        'pointer-events-auto relative w-80 max-w-[calc(100vw-2rem)] overflow-hidden rounded-lg border shadow-lg transition-all duration-300 motion-reduce:transition-none motion-reduce:animate-none',
         config.bg,
         config.border,
         exiting
-          ? 'translate-x-full opacity-0'
+          ? 'translate-x-full opacity-0 motion-reduce:translate-x-0'
           : 'translate-x-0 opacity-100 animate-in slide-in-from-right-full'
       )}
-      role="alert"
+      // Errores interrumpen (alert); éxito/info/aviso se anuncian sin cortar (status).
+      role={esError ? 'alert' : 'status'}
+      aria-live={esError ? 'assertive' : 'polite'}
+      aria-atomic="true"
+      onMouseEnter={() => setPausado(true)}
+      onMouseLeave={() => setPausado(false)}
+      onFocus={() => setPausado(true)}
+      onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setPausado(false) }}
     >
-      <div className="flex items-start gap-3 p-4">
-        <Icon className={cn('h-5 w-5 shrink-0 mt-0.5', config.text)} />
-        <p className={cn('flex-1 text-sm font-medium', config.text)}>
+      <div className="flex items-start gap-2 py-2 pl-4 pr-1">
+        <Icon className={cn('mt-2.5 h-5 w-5 shrink-0', config.text)} aria-hidden="true" />
+        <p className={cn('flex-1 py-2 text-sm font-medium', config.text)}>
           {toast.message}
         </p>
         <button
-          onClick={() => {
-            setExiting(true)
-            setTimeout(() => onDismiss(toast.id), 300)
-          }}
+          type="button"
+          onClick={cerrar}
           className={cn(
-            'shrink-0 rounded p-0.5 transition-colors hover:bg-black/5',
+            'flex h-11 w-11 shrink-0 items-center justify-center rounded-md transition-colors hover:bg-black/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-current motion-reduce:transition-none',
             config.text
           )}
-          aria-label="Cerrar"
+          aria-label="Cerrar aviso"
         >
-          <X className="h-4 w-4" />
+          <X className="h-5 w-5" aria-hidden="true" />
         </button>
       </div>
 
-      {/* Progress bar */}
-      <div className="h-1 w-full bg-black/5">
-        <div
-          className={cn('h-full', config.progress)}
-          style={{
-            animation: `toast-progress ${duration}ms linear forwards`,
-          }}
-        />
-      </div>
+      {/* Barra de tiempo (solo si se cierra solo) */}
+      {duration != null && (
+        <div className="h-1 w-full bg-black/5 motion-reduce:hidden" aria-hidden="true">
+          <div
+            className={cn('h-full', config.progress)}
+            style={{
+              animation: `toast-progress ${duration}ms linear forwards`,
+              animationPlayState: pausado ? 'paused' : 'running',
+            }}
+          />
+        </div>
+      )}
 
       <style jsx>{`
         @keyframes toast-progress {

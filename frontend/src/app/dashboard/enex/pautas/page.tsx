@@ -24,6 +24,7 @@ import {
   TIPO_CAMPO_LABEL, TIPO_INSTALACION_LABEL,
   type EnexPauta, type EnexPautaItem, type TipoCampo, type Periodicidad,
 } from '@/lib/services/enex'
+import { useConfirm } from '@/contexts/confirm-context'
 // [22-11-2026] Carga diferida: este módulo (PDF/Excel/Word) pesa cientos de kB y
 // solo se usa al apretar el botón; antes se bajaba al abrir la pantalla.
 const cargarPdfPautaEnex = () => import('@/components/enex/pdf-pauta-enex')
@@ -101,6 +102,7 @@ export default function EnexPautasPage() {
 }
 
 function PautaDetalle({ pauta }: { pauta: EnexPauta }) {
+  const confirmar = useConfirm()
   const qc = useQueryClient()
   const toast = useToast()
   const { data: items = [] } = useQuery({ queryKey: ['enex-pauta-items', pauta.id], queryFn: () => getPautaItems(pauta.id), staleTime: 15_000 })
@@ -182,7 +184,7 @@ function PautaDetalle({ pauta }: { pauta: EnexPauta }) {
                       </div>
                     </div>
                     <button onClick={() => setEditItem(it)} className="p-1 text-gray-400 hover:text-blue-600"><Pencil className="h-3.5 w-3.5" /></button>
-                    <button onClick={() => { if (confirm('¿Eliminar ítem?')) elim.mutate(it.id) }} className="p-1 text-gray-400 hover:text-red-600"><Trash2 className="h-3.5 w-3.5" /></button>
+                    <button type="button" aria-label="Eliminar ítem" onClick={async () => { if (await confirmar({ titulo: '¿Eliminar este ítem de la pauta?', confirmar: 'Eliminar', peligro: true })) elim.mutate(it.id) }} className="p-1 text-gray-500 hover:text-red-600"><Trash2 className="h-3.5 w-3.5" /></button>
                   </div>
                 ))}
               </div>

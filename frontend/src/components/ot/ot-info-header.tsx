@@ -94,7 +94,7 @@ export function OTInfoHeader({ ot }: OTInfoHeaderProps) {
             },
           ].map((item) => (
             <div key={item.label}>
-              <p className="text-xs font-medium text-gray-400">{item.label}</p>
+              <p className="text-xs font-medium text-gray-500">{item.label}</p>
               <p className="text-sm font-semibold text-gray-900">{item.value}</p>
             </div>
           ))}

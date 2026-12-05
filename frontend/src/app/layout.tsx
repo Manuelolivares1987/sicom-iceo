@@ -3,6 +3,7 @@ import './globals.css'
 import { QueryProvider } from '@/contexts/query-provider'
 import { AuthProvider } from '@/contexts/auth-context'
 import { ToastProvider } from '@/contexts/toast-context'
+import { ConfirmProvider } from '@/contexts/confirm-context'
 import { RecuperacionChunks } from '@/components/layout/recuperacion-chunks'
 import { ConectividadInit } from '@/components/layout/conectividad-init'
 import { PrecargaTerreno } from '@/components/layout/precarga-terreno'
@@ -44,7 +45,7 @@ export const metadata: Metadata = {
 }
 
 export const viewport: Viewport = {
-  themeColor: '#16a34a',
+  themeColor: '#00953A', // verde corporativo Pillado (manual de normas gráficas)
   width: 'device-width',
   initialScale: 1,
   // [22-11-2026] Se permite el zoom (WCAG 1.4.4): bloquearlo impedía agrandar
@@ -75,7 +76,7 @@ export default function RootLayout({
           <AuthProvider>
             <PrecargaTerreno />
             <TerrenoGlobal />
-            <ToastProvider>{children}</ToastProvider>
+            <ToastProvider><ConfirmProvider>{children}</ConfirmProvider></ToastProvider>
           </AuthProvider>
         </QueryProvider>
         </GuardaAlmacenamiento>

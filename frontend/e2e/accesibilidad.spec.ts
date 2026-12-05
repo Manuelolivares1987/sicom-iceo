@@ -56,3 +56,25 @@ for (const p of PANTALLAS) {
     expect(graves.map((x) => `${x.id}: ${x.help} (${x.nodes.length})`)).toEqual([])
   })
 }
+
+// [05-12-2026] Pulido WCAG 2.2: color de marca en la barra del teléfono,
+// autocompletar correcto y foco visible al navegar con teclado.
+test('a11y login: theme-color corporativo y foco visible con Tab', async ({ page }) => {
+  await page.goto('/login/')
+  await expect(page.locator('meta[name="theme-color"]')).toHaveAttribute('content', /#00953A/i)
+  await expect(page.locator('#email')).toHaveAttribute('autocomplete', 'username')
+  await expect(page.locator('#password')).toHaveAttribute('autocomplete', 'current-password')
+  await page.locator('#email').focus()
+  for (let i = 0; i < 3; i++) {
+    const visible = await page.evaluate(() => {
+      const el = document.activeElement as HTMLElement | null
+      if (!el || el === document.body) return true
+      const cs = getComputedStyle(el)
+      const contorno = cs.outlineStyle !== 'none' && parseFloat(cs.outlineWidth) > 0 && cs.outlineColor !== 'rgba(0, 0, 0, 0)'
+      const anillo = cs.boxShadow !== 'none'
+      return contorno || anillo
+    })
+    expect(visible, `foco visible en el paso ${i + 1}`).toBe(true)
+    await page.keyboard.press('Tab')
+  }
+})

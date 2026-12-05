@@ -47,6 +47,7 @@ import {
 import {
   HistorialConversaciones, ListaRetomar, TarjetaSeguimiento, TarjetaPropuesta, TarjetaCaso, MotivosNoUtil, ESTADO_CONV,
 } from '@/components/copiloto/conversaciones'
+import { useToast } from '@/contexts/toast-context'
 
 type Adjunto = {
   id: string
@@ -134,6 +135,7 @@ function urlConversacion(c: { id: string; activo_id: string | null; ot_id: strin
 }
 
 function CopilotoInner() {
+  const toast = useToast()
   const params = useSearchParams()
   const router = useRouter()
   const otId = params.get('ot')
@@ -551,7 +553,7 @@ function CopilotoInner() {
       await enviar(`Diagnóstico iniciado. Síntoma: ${fSintoma.trim()}. ¿Por dónde parto?`)
       setFSintoma('')
     } catch (e) {
-      alert(e instanceof Error ? e.message : 'No se pudo iniciar el diagnóstico')
+      toast.error(e instanceof Error ? e.message : 'No se pudo iniciar el diagnóstico')
     } finally { setGuardando(false) }
   }
 
@@ -568,7 +570,7 @@ function CopilotoInner() {
       setFDesc(''); setFValor('')
       await enviar(resumen)
     } catch (e) {
-      alert(e instanceof Error ? e.message : 'No se pudo registrar')
+      toast.error(e instanceof Error ? e.message : 'No se pudo registrar')
     } finally { setGuardando(false) }
   }
 
@@ -608,7 +610,7 @@ function CopilotoInner() {
       setMensajes((p) => [...p.map((m): Mensaje => ({ ...m, propuesta: null })), cierre])
       setFCausa(''); setFReparacion('')
     } catch (e) {
-      alert(e instanceof Error ? e.message : 'No se pudo guardar la solución')
+      toast.error(e instanceof Error ? e.message : 'No se pudo guardar la solución')
     } finally { setGuardando(false) }
   }
 
@@ -626,7 +628,7 @@ function CopilotoInner() {
       // El caso real (con la reparación fallida en la bitácora) llega al recargar
       try { const r = await cargarConversacion(conv.id); setDx(r.diagnostico) } catch { /* opcional */ }
     } catch (e) {
-      alert(e instanceof Error ? e.message : 'No se pudo reabrir')
+      toast.error(e instanceof Error ? e.message : 'No se pudo reabrir')
     } finally { setGuardando(false) }
   }
 
@@ -794,11 +796,11 @@ function CopilotoInner() {
                     <div className="flex items-center gap-2">
                       <span className="text-[10px] text-gray-500">¿Te sirvió?</span>
                       <button onClick={() => marcarFeedback(i, 'util')}
-                              className={`rounded p-1 ${m.feedback === 'util' ? 'bg-green-100 text-green-600' : 'text-gray-400'}`}>
+                              className={`rounded p-1 ${m.feedback === 'util' ? 'bg-green-100 text-green-600' : 'text-gray-500'}`}>
                         <ThumbsUp className="h-3.5 w-3.5" />
                       </button>
                       <button onClick={() => marcarFeedback(i, 'no_util')}
-                              className={`rounded p-1 ${m.feedback === 'no_util' ? 'bg-red-100 text-red-600' : 'text-gray-400'}`}>
+                              className={`rounded p-1 ${m.feedback === 'no_util' ? 'bg-red-100 text-red-600' : 'text-gray-500'}`}>
                         <ThumbsDown className="h-3.5 w-3.5" />
                       </button>
                       {m.fecha && <span className="ml-auto text-[10px] text-gray-300">{m.fecha.slice(5, 16).replace('T', ' ')}</span>}

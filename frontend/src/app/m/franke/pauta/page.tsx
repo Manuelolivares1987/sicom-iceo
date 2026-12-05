@@ -397,7 +397,7 @@ function Tarjeta({ a, turno }: { a: PautaAgenda; turno: string }) {
     <Link
       href={`/m/franke/pauta/revisar/?p=${a.pauta_id}&a=${a.activo_id}&turno=${encodeURIComponent(turno)}`}
       className={cn(
-        'flex items-center gap-3 rounded-xl border-2 bg-white p-4 transition active:scale-[0.99]',
+        'flex items-center gap-3 rounded-xl border-2 bg-white p-4 transition active:scale-[0.99] motion-reduce:transform-none',
         hecha ? 'border-emerald-300' : noAplica ? 'border-gray-300' : 'border-gray-200',
       )}
     >

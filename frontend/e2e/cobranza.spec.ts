@@ -68,6 +68,19 @@ test('cobranza: tarjetas, antigüedad, clientes, facturas y ficha del cliente', 
   await expect(page.getByText('pagos@ejemplo.cl', { exact: false })).toBeVisible()
   await expect(page.getByRole('dialog').getByText('AAAA-11')).toBeVisible()
   await page.screenshot({ path: 'test-results/cobranza-ficha.png' })
+
+  // Modal accesible (WCAG 2.1.2/2.4.3): el foco entra al diálogo, Tab no se
+  // escapa al fondo, Escape lo cierra y el foco vuelve al botón que lo abrió.
+  const dialogo = page.getByRole('dialog')
+  await expect.poll(() => dialogo.evaluate((d) => d.contains(document.activeElement))).toBe(true)
+  for (let i = 0; i < 12; i++) await page.keyboard.press('Tab')
+  expect(await dialogo.evaluate((d) => d.contains(document.activeElement))).toBe(true)
+  await page.keyboard.press('Shift+Tab')
+  expect(await dialogo.evaluate((d) => d.contains(document.activeElement))).toBe(true)
+  await page.keyboard.press('Escape')
+  await expect(dialogo).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'MINERA EJEMPLO NORTE SPA' }).first()).toBeFocused()
+
   await sinPantallaDeError(page)
   expect(erroresJs).toEqual([])
 })

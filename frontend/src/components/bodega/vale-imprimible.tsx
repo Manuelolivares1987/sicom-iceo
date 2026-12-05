@@ -83,7 +83,7 @@ export function ValeImprimible({ ticket, items }: { ticket: ValePapel; items: Va
           <QRCodeCanvas value={`${typeof window !== 'undefined' ? window.location.origin : ''}/dashboard/bodega/tickets?folio=${ticket.folio}`}
                         size={110} className="print:h-[84px] print:w-[84px]" />
           <p className="mt-1 font-mono text-[10px] text-gray-500">{ticket.folio}</p>
-          <p className="text-[9px] text-gray-400">Escanear = abre el despacho en bodega</p>
+          <p className="text-[9px] text-gray-500">Escanear = abre el despacho en bodega</p>
         </div>
       </div>
 
@@ -147,13 +147,13 @@ export function ValeImprimible({ ticket, items }: { ticket: ValePapel; items: Va
               <td className="p-2 pl-4 text-gray-500 print:py-1 print:pl-2">{i + 1}</td>
               <td className="p-2 print:py-1">
                 <span className="font-medium">{it.producto_nombre ?? it.descripcion}</span>
-                {it.producto_codigo && <span className="ml-1 font-mono text-[10px] text-gray-400">{it.producto_codigo}</span>}
+                {it.producto_codigo && <span className="ml-1 font-mono text-[10px] text-gray-500">{it.producto_codigo}</span>}
                 {it.comentario && <div className="text-[10px] italic text-gray-500">{it.comentario}</div>}
               </td>
               <td className="whitespace-nowrap p-2 text-right font-semibold print:py-1">
                 {it.cantidad_solicitada} {it.unidad ?? it.unidad_medida ?? 'un'}
               </td>
-              <td className="p-2 pr-4 text-right text-gray-400 print:py-1 print:pr-2">
+              <td className="p-2 pr-4 text-right text-gray-500 print:py-1 print:pr-2">
                 {Number(it.cantidad_entregada ?? 0) > 0 ? it.cantidad_entregada : '____'}
               </td>
             </tr>

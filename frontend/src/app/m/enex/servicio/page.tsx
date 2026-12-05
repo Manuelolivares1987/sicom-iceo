@@ -13,13 +13,13 @@ import { EjecutarServicio } from '@/components/enex/ejecutar-servicio'
 
 function Servicio() {
   const id = useSearchParams()?.get('id') ?? ''
-  if (!id) return <div className="p-6 text-center text-sm text-gray-400">Falta el servicio a abrir.</div>
+  if (!id) return <div className="p-6 text-center text-sm text-gray-500">Falta el servicio a abrir.</div>
   return <EjecutarServicio key={id} progId={id} />
 }
 
 export default function EnexServicioPage() {
   return (
-    <Suspense fallback={<div className="p-6 text-center text-sm text-gray-400">Cargando…</div>}>
+    <Suspense fallback={<div className="p-6 text-center text-sm text-gray-500">Cargando…</div>}>
       <Servicio />
     </Suspense>
   )

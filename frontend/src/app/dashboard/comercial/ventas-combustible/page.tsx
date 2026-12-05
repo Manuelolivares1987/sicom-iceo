@@ -438,7 +438,7 @@ function Kpi({ icon, label, valor, highlight }: {
   return (
     <div className={`rounded-xl border-2 p-4 shadow-sm ${
       highlight
-        ? 'border-pillado-green-600 bg-pillado-green-500 text-white'
+        ? 'border-pillado-green-600 bg-pillado-green-solid text-white'
         : 'border-gray-200 bg-white'
     }`}>
       <div className="flex items-center justify-between">

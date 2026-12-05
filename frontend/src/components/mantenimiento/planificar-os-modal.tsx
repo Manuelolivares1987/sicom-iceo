@@ -144,7 +144,7 @@ export function PlanificarOsModal({ patente, ncs, preSeleccion, onClose, onDone 
               )
             })}
             {elegibles.length === 0 && (
-              <p className="rounded border border-dashed border-gray-300 p-3 text-center text-xs text-gray-400">
+              <p className="rounded border border-dashed border-gray-300 p-3 text-center text-xs text-gray-500">
                 Este equipo no tiene NC pendientes de trabajar.
               </p>
             )}
@@ -186,7 +186,7 @@ export function PlanificarOsModal({ patente, ncs, preSeleccion, onClose, onDone 
                             className={`rounded border px-2 py-1 text-[11px] ${
                               on ? 'border-blue-500 bg-blue-500 text-white' : 'border-gray-200 bg-white text-gray-600'}`}>
                       {t.nombre}
-                      {t.especialidad && <span className={`ml-1 text-[9px] ${on ? 'text-blue-100' : 'text-gray-400'}`}>{t.especialidad}</span>}
+                      {t.especialidad && <span className={`ml-1 text-[9px] ${on ? 'text-blue-100' : 'text-gray-500'}`}>{t.especialidad}</span>}
                     </button>
                   )
                 })}
@@ -213,7 +213,7 @@ export function PlanificarOsModal({ patente, ncs, preSeleccion, onClose, onDone 
               <span><b>En la misma OT abierta</b> (recomendado) — la OS se suma al trabajo del equipo.</span>
             </label>
             <label className={`mt-1 flex items-start gap-2 text-xs ${
-              puedeSeparar ? 'cursor-pointer text-gray-700' : 'cursor-not-allowed text-gray-400'}`}>
+              puedeSeparar ? 'cursor-pointer text-gray-700' : 'cursor-not-allowed text-gray-500'}`}>
               <input type="radio" name="ot-destino" checked={otSeparada} disabled={!puedeSeparar}
                      onChange={() => setOtSeparada(true)} className="mt-0.5" />
               <span><b>Es un trabajo aparte: abrir OTRA OT</b> — ej: un preventivo y una correctiva

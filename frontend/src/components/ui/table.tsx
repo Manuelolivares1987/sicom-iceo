@@ -13,7 +13,8 @@ const Table = React.forwardRef<HTMLTableElement, TableProps>(
       <table
         ref={ref}
         className={cn(
-          'w-full caption-bottom text-sm',
+          // tabular-nums: montos y horómetros alineados por columna.
+          'w-full caption-bottom text-sm tabular-nums',
           striped && '[&_tbody_tr:nth-child(even)]:bg-gray-50',
           className
         )}

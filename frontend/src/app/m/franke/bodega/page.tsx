@@ -275,14 +275,14 @@ export default function BodegaFrankePage() {
                   <p className="truncate text-sm font-semibold text-gray-900">{l.nombre}</p>
                   <p className="text-xs text-gray-500">{l.codigo} · hay {fmt(stockDe(l))} {l.unidad}{l.exige_equipo ? ' · repuesto' : ''}</p>
                 </div>
-                <button onClick={() => setLineas((ls) => ls.filter((x) => x.producto_id !== l.producto_id))} className="text-gray-400" aria-label="Quitar">
+                <button onClick={() => setLineas((ls) => ls.filter((x) => x.producto_id !== l.producto_id))} className="text-gray-500" aria-label="Quitar">
                   <Trash2 className="h-4 w-4" />
                 </button>
               </div>
               <div className="mt-2 flex items-center gap-2">
                 <button onClick={() => setLineas((ls) => ls.map((x) => x.producto_id === l.producto_id ? { ...x, cantidad: Math.max(0, x.cantidad - 1) } : x))}
                         className="grid h-10 w-10 place-items-center rounded-lg border" aria-label="Menos"><Minus className="h-4 w-4" /></button>
-                <input type="number" inputMode="decimal" min={0} step="any" value={l.cantidad}
+                <input type="number" inputMode="decimal" enterKeyHint="done" min={0} step="any" value={l.cantidad}
                        onChange={(e) => setLineas((ls) => ls.map((x) => x.producto_id === l.producto_id ? { ...x, cantidad: Number(e.target.value) } : x))}
                        className="h-10 w-24 rounded-lg border text-center text-base font-semibold" />
                 <button onClick={() => setLineas((ls) => ls.map((x) => x.producto_id === l.producto_id ? { ...x, cantidad: x.cantidad + 1 } : x))}

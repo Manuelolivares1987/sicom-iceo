@@ -121,7 +121,7 @@ export function BarraArchivar({
               <Input value={motivo} onChange={(e) => setMotivo(e.target.value)}
                      placeholder="Prueba de agosto 2026" className="mt-1" />
             </label>
-            <p className="text-[11px] text-gray-400">
+            <p className="text-[11px] text-gray-500">
               Dentro de seis meses, «por qué desapareció esto de la lista» tiene que tener respuesta.
             </p>
           </div>
@@ -147,7 +147,7 @@ export function BarraArchivar({
                     <button type="button" disabled={busy} onClick={() => deshacer(l.id)}
                             className="text-xs font-semibold text-blue-600 underline disabled:opacity-50">Deshacer</button>
                   ) : (
-                    <span className="text-[11px] text-gray-400">devuelto</span>
+                    <span className="text-[11px] text-gray-500">devuelto</span>
                   )}
                 </div>
                 <div className="text-[11px] text-gray-500">
@@ -157,7 +157,7 @@ export function BarraArchivar({
               </div>
             ))}
             {lotes.length === 0 && (
-              <p className="py-6 text-center text-sm text-gray-400">Todavía no se ha guardado nada en el historial.</p>
+              <p className="py-6 text-center text-sm text-gray-500">Todavía no se ha guardado nada en el historial.</p>
             )}
           </div>
           <ModalFooter>

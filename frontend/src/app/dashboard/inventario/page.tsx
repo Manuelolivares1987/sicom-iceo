@@ -240,7 +240,7 @@ const GRUPOS: Grupo[] = [
 
 const TONO: Record<Grupo['tono'], { head: string; icon: string; hover: string }> = {
   green:  { head: 'bg-pillado-green-600 text-white', icon: 'text-pillado-green-700 bg-pillado-green-50', hover: 'hover:bg-pillado-green-50' },
-  orange: { head: 'bg-pillado-orange-500 text-white', icon: 'text-pillado-orange-700 bg-pillado-orange-50', hover: 'hover:bg-pillado-orange-50' },
+  orange: { head: 'bg-pillado-orange-solid text-white', icon: 'text-pillado-orange-700 bg-pillado-orange-50', hover: 'hover:bg-pillado-orange-50' },
   amber:  { head: 'bg-amber-500 text-white', icon: 'text-amber-700 bg-amber-50', hover: 'hover:bg-amber-50' },
   dark:   { head: 'bg-[#232121] text-white', icon: 'text-gray-800 bg-gray-100', hover: 'hover:bg-gray-50' },
 }
@@ -471,7 +471,7 @@ export default function InventarioPage() {
               <TabIcon className="h-4 w-4" />
               {tab.label}
               {tab.id === 'alertas' && alertasList.length > 0 && (
-                <span className="rounded-full bg-pillado-orange-500 px-1.5 text-xs font-bold text-white">
+                <span className="rounded-full bg-pillado-orange-solid px-1.5 text-xs font-bold text-white">
                   {alertasList.length}
                 </span>
               )}

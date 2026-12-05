@@ -8,6 +8,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { QRCodeCanvas } from 'qrcode.react'
 import { Copy, Download, Printer, Check, AlertTriangle, Link2 } from 'lucide-react'
+import { useToast } from '@/contexts/toast-context'
 
 interface Props {
   activoId: string
@@ -34,6 +35,7 @@ function escapeHtml(s: string): string {
 }
 
 export function EquipoQrCard({ activoId, codigo, nombre, qrPublicoHabilitado, onToggleHabilitado, toggleLoading }: Props) {
+  const toast = useToast()
   const wrapperRef = useRef<HTMLDivElement>(null)
   const [origin, setOrigin] = useState('')
   const [copiado, setCopiado] = useState(false)
@@ -93,7 +95,7 @@ export function EquipoQrCard({ activoId, codigo, nombre, qrPublicoHabilitado, on
     const dataUrl = canvas.toDataURL('image/png')
     const win = window.open('', '_blank', 'width=420,height=600')
     if (!win) {
-      alert('Habilite las ventanas emergentes para imprimir la etiqueta.')
+      toast.warning('Habilite las ventanas emergentes para imprimir la etiqueta.')
       return
     }
     const codigoSafe = escapeHtml(codigo)

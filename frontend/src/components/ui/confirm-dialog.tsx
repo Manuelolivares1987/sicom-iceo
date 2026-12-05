@@ -32,16 +32,17 @@ function ConfirmDialog({
   return (
     <Modal open={open} onClose={onCancel} title={title} className="sm:max-w-md">
       <div className="space-y-4">
-        <p className="text-sm text-gray-600">{message}</p>
+        {message && <p className="whitespace-pre-line text-base text-gray-700">{message}</p>}
         {children}
       </div>
 
       <ModalFooter className="-mx-6 -mb-6 mt-6">
-        <Button variant="ghost" onClick={onCancel} disabled={loading}>
+        <Button variant="ghost" size="lg" onClick={onCancel} disabled={loading} data-autofocus="">
           {cancelLabel}
         </Button>
         <Button
           variant={variant === 'danger' ? 'danger' : 'primary'}
+          size="lg"
           onClick={onConfirm}
           loading={loading}
         >

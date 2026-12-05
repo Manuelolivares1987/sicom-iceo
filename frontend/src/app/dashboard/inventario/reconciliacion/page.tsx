@@ -143,7 +143,7 @@ function KpiStock({
   const desviaciones = (s?.desviacion_cantidad ?? 0) + (s?.desviacion_valor ?? 0)
   return (
     <button onClick={onClick} className={cn(
-      'text-left rounded-lg border p-4 transition active:scale-[0.99]',
+      'text-left rounded-lg border p-4 transition active:scale-[0.99] motion-reduce:transform-none',
       active ? 'border-amber-500 bg-amber-50' : 'border-gray-200 bg-white hover:border-amber-300',
     )}>
       <div className="flex items-center justify-between">
@@ -184,7 +184,7 @@ function KpiCombustible({
   const alertas = (c?.varillaje_atrasado ?? 0) + (c?.desviacion_fisica ?? 0) + (c?.kardex_divergente ?? 0) + (c?.sin_varillaje ?? 0)
   return (
     <button onClick={onClick} className={cn(
-      'text-left rounded-lg border p-4 transition active:scale-[0.99]',
+      'text-left rounded-lg border p-4 transition active:scale-[0.99] motion-reduce:transform-none',
       active ? 'border-amber-500 bg-amber-50' : 'border-gray-200 bg-white hover:border-amber-300',
     )}>
       <div className="flex items-center justify-between">
@@ -215,7 +215,7 @@ function KpiMovimientos({
 }) {
   return (
     <button onClick={onClick} className={cn(
-      'text-left rounded-lg border p-4 transition active:scale-[0.99]',
+      'text-left rounded-lg border p-4 transition active:scale-[0.99] motion-reduce:transform-none',
       active ? 'border-amber-500 bg-amber-50' : 'border-gray-200 bg-white hover:border-amber-300',
     )}>
       <div className="flex items-center justify-between">
