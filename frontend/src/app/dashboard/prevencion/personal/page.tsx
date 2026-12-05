@@ -791,6 +791,11 @@ export default function ControlDocumentalPersonalPage() {
   const faenaSolo = faenaExclusiva()
   const [faena, setFaena] = useState<string | null>(null)
   const [q, setQ] = useState('')
+  // Desde el buscador global (Ctrl+K): ?q=<rut o apellido> abre filtrado.
+  useEffect(() => {
+    const v = new URLSearchParams(window.location.search).get('q')
+    if (v) setQ(v)
+  }, [])
   const [soloProblemas, setSoloProblemas] = useState(false)
   const [enviando, setEnviando] = useState(false)
   const [creando, setCreando] = useState(false)

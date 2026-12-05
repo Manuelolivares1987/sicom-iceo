@@ -14,7 +14,7 @@
 //   · «Historial de un producto» con buscador de verdad.
 // ============================================================================
 
-import { useState, useMemo } from 'react'
+import { useState, useMemo, useEffect } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import Link from 'next/link'
 import { getCategoriasProducto } from '@/lib/services/producto-categorias'
@@ -306,6 +306,11 @@ const selectClass =
 export default function InventarioPage() {
   const [activeTab, setActiveTab] = useState('stock')
   const [search, setSearch] = useState('')
+  // Desde el buscador global (Ctrl+K): /dashboard/inventario?q=<código> abre filtrado.
+  useEffect(() => {
+    const q = new URLSearchParams(window.location.search).get('q')
+    if (q) setSearch(q)
+  }, [])
   const [categoriaFilter, setCategoriaFilter] = useState('Todas')
   const { data: catalogoCategorias = [] } = useQuery({ queryKey: ['producto-categorias-activas'], queryFn: () => getCategoriasProducto(true), staleTime: 300_000 })
   const [bodegaFilter, setBodegaFilter] = useState('')
