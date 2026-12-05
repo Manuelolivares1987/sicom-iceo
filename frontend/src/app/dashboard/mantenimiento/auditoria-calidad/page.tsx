@@ -137,10 +137,10 @@ function AuditoriaCalidadPageInner() {
       </div>
 
       {/* Tabs: Auditorías | Plan semanal */}
-      <div className="flex gap-2 border-b">
+      <div className="-mx-1 flex gap-1 overflow-x-auto border-b px-1">
         {([['auditorias', 'Auditorías', ShieldCheck], ['plan', 'Plan semanal', Layers], ['retencion', 'Puntos de retención', Hand], ['nc', 'No conformidades', FileWarning], ['salidas', 'Salidas a arriendo', Truck]] as const).map(([id, label, Icon]) => (
           <button key={id} onClick={() => setTab(id)}
-                  className={cn('flex items-center gap-1 px-3 py-2 text-sm font-medium border-b-2 transition-colors',
+                  className={cn('flex shrink-0 items-center gap-1 whitespace-nowrap px-3 py-2 text-sm font-medium border-b-2 transition-colors',
                     tab === id ? 'border-emerald-600 text-emerald-700' : 'border-transparent text-gray-500 hover:text-gray-700')}>
             <Icon className="h-4 w-4" /> {label}
           </button>

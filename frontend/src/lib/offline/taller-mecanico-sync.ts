@@ -68,7 +68,46 @@ export async function fetchAndCacheOTs(): Promise<MecanicoOT[]> {
   if (error) throw error
   const list = (data ?? []) as MecanicoOT[]
   await tallerDB().cache.put({ key: 'ots', value: list, updated_at: new Date().toISOString() })
+  // [MIG745] Los puntos de retención quedan en el teléfono: sin señal el
+  // mecánico igual sabe que la OT espera la firma de Calidad.
+  void cachePuntosRetencion(list.map((o) => o.ot_id)).catch(() => undefined)
   return list
+}
+
+// ── Puntos de retención de Calidad (MIG745) ──────────────────────────────────
+export interface PuntoRetencionCache { id: string; ot_id: string; estado: string; [k: string]: unknown }
+
+export async function cachePuntosRetencion(otIds: string[]): Promise<void> {
+  if (!otIds.length) return
+  const { data, error } = await supabase.from('v_calidad_puntos_retencion').select('*').in('ot_id', otIds)
+  if (error) throw error
+  const ahora = new Date().toISOString()
+  for (const id of otIds) {
+    const filas = ((data ?? []) as PuntoRetencionCache[]).filter((p) => p.ot_id === id)
+    await tallerDB().cache.put({ key: `puntos:${id}`, value: filas, updated_at: ahora })
+  }
+}
+
+/** Con señal trae y guarda; sin señal (o si falla) devuelve lo guardado. */
+export async function getPuntosRetencionOT(otId: string): Promise<{ filas: PuntoRetencionCache[]; guardado_at: string | null }> {
+  if (isOnline()) {
+    try {
+      const { data, error } = await supabase.from('v_calidad_puntos_retencion').select('*').eq('ot_id', otId)
+      if (error) throw error
+      const filas = (data ?? []) as PuntoRetencionCache[]
+      await tallerDB().cache.put({ key: `puntos:${otId}`, value: filas, updated_at: new Date().toISOString() })
+      return { filas, guardado_at: null }
+    } catch { /* cae a lo guardado */ }
+  }
+  const row = await tallerDB().cache.get(`puntos:${otId}`)
+  return { filas: (row?.value as PuntoRetencionCache[]) ?? [], guardado_at: row?.updated_at ?? null }
+}
+
+const PR_ABIERTO = ['pendiente', 'solicitado', 'rechazado']
+/** Puntos sin firmar de la OT según lo guardado en el teléfono. */
+export async function puntosAbiertosGuardados(otId: string): Promise<PuntoRetencionCache[]> {
+  const row = await tallerDB().cache.get(`puntos:${otId}`)
+  return ((row?.value as PuntoRetencionCache[]) ?? []).filter((p) => PR_ABIERTO.includes(p.estado))
 }
 
 export async function getCachedOTs(): Promise<MecanicoOT[]> {
@@ -451,6 +490,12 @@ export async function queueTiming(
   },
 ): Promise<void> {
   const db = tallerDB()
+  if (accion === 'finalizar') {
+    const abiertos = await puntosAbiertosGuardados(otId)
+    if (abiertos.length) {
+      throw new Error(`PUNTO DE RETENCIÓN: falta la firma de Calidad en ${abiertos.map((p) => String(p.nombre ?? p.plantilla_codigo)).join(', ')}. Pide la inspección y espera la firma.`)
+    }
+  }
   let firmaBlobId: string | null = null
   if (opts?.firma) {
     firmaBlobId = newId()
@@ -487,6 +532,11 @@ export async function queueTiming(
     // avisar al mecánico en vez de fallar en silencio. La acción queda en
     // cola y se reintenta en el próximo sync.
     const after = await db.pending.get(row.local_id)
+    const aviso = await db.cache.get(`aviso:${otId}`)
+    if (!after && aviso && accion === 'finalizar') {
+      await db.cache.delete(`aviso:${otId}`)
+      throw new Error(String(aviso.value))
+    }
     if (after?.sync_status === 'error') {
       await fetchAndCacheOTs().catch(() => undefined) // deshacer el optimismo local
       throw new Error(after.last_error ?? 'El servidor rechazó la acción')
@@ -702,6 +752,18 @@ async function syncTallerPendingUnaVuelta(): Promise<{ ok: number; failed: numbe
       // el servidor (p.ej. quedó "pausar" en cola y la OT ya está finalizada):
       // descartarla — reintentarla jamás va a funcionar y su error se le
       // mostraba al mecánico en cada acción nueva.
+      // [MIG745] Finalizar rechazado por un punto de retención sin firmar: se
+      // descarta (si quedara en cola, cerraría la OT sola con la firma vieja
+      // apenas Calidad firme, y trabaría las fotos y tareas del retrabajo). La
+      // OT vuelve a su lista y el aviso se le muestra al mecánico.
+      if (p.kind === 'timing' && p.accion === 'finalizar' && /PUNTO DE RETENCI/i.test(msg)) {
+        if (p.firma_blob_id) await db.blobs.delete(p.firma_blob_id)
+        await db.pending.delete(p.local_id)
+        await db.cache.put({ key: `aviso:${p.ot_id}`, value: msg, updated_at: new Date().toISOString() })
+        await fetchAndCacheOTs().catch(() => undefined)
+        failed++
+        continue
+      }
       if (p.kind === 'timing' && /transici[oó]n inv[aá]lida/i.test(msg)) {
         if (p.firma_blob_id) await db.blobs.delete(p.firma_blob_id)
         await db.pending.delete(p.local_id)
