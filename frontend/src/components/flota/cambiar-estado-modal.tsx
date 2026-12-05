@@ -28,6 +28,7 @@ import { supabase } from '@/lib/supabase'
 import { cambiarContratoActivo } from '@/lib/services/contrato-activo'
 import { cargarContratosActivos, crearContratoRapido, type ContratoOption } from '@/lib/services/geocercas'
 import { Building2, Plus, MapPin } from 'lucide-react'
+import { LiberacionCalidadAviso } from '@/components/calidad/liberacion-calidad'
 
 type EstadoCodigo = 'A' | 'C' | 'D' | 'H' | 'R' | 'M' | 'T' | 'F' | 'V' | 'U' | 'L' | 'S'
 
@@ -529,6 +530,11 @@ export function CambiarEstadoModal({ open, onClose, activo, estadoInicial, fecha
             ))}
           </optgroup>
         </Select>
+
+        {/* [MIG743] Salir a arriendo exige la liberación de Calidad vigente. */}
+        {(nuevoEstado === 'A' || nuevoEstado === 'C') && activo.estado_comercial !== 'arrendado' && (
+          <LiberacionCalidadAviso activoId={activo.id} />
+        )}
 
         {/* ── Motivo ── */}
         <div>

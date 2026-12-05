@@ -12,6 +12,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Camera, CheckCircle2, FileText, KeyRound, Loader2, Search, Truck } from 'lucide-react'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { SignaturePad } from '@/components/ui/signature-pad'
+import { LiberacionCalidadAviso } from '@/components/calidad/liberacion-calidad'
 import { useRequireAuth } from '@/hooks/use-require-auth'
 import { useToast } from '@/contexts/toast-context'
 import { cn, errorMessage } from '@/lib/utils'
@@ -174,6 +175,8 @@ export default function EntregaUnidadesPage() {
               </CardTitle>
             </CardHeader>
             <CardContent className="space-y-3">
+              {/* [MIG743] El acta no se firma sin la liberación de Calidad. */}
+              <LiberacionCalidadAviso activoId={c.id} />
               <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
                 {FOTOS_ENTREGA.map((t) => {
                   const url = d.fotos[t.tipo]

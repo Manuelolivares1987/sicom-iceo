@@ -29,6 +29,7 @@ const accionDe: Record<string, string> = {
   bloqueante:          'Resolver',
   doc_sin_fecha:       'Poner la fecha',
   preventiva_horas:    'Programar',
+  calidad_salida:      'Revisar salida',
 }
 
 // Adónde lleva una alerta.
@@ -48,6 +49,8 @@ function rutaAlerta(entidadTipo: string | null, tipo?: string | null, entidadId?
     case 'doc_vencidos_equipo': return '/dashboard/flota/control-documental'
     // Preventivo por horas (MIG597): se ve y se programa desde la tabla de horas.
     case 'preventiva_horas':    return '/dashboard/mantenimiento/horas-equipos'
+    // [MIG743] Salió a arriendo sin liberación: Calidad la revisa en su página.
+    case 'calidad_salida':      return '/dashboard/mantenimiento/auditoria-calidad?tab=salidas'
   }
   switch (entidadTipo) {
     case 'no_conformidad': return '/dashboard/mantenimiento/no-conformidades'
