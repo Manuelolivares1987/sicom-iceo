@@ -60,3 +60,32 @@ test('Jefe de taller: su inicio (/dashboard) es «Hoy en el taller»', async ({ 
   await page.goto('/dashboard/')
   await expect(page.getByText(/Todo al día/)).toBeVisible({ timeout: 30_000 })
 })
+
+// [MIG758] Manuel: al planificador «le debería saltar» lo preventivo. Su tarjeta va
+// primera y la lista dice qué OT preventivas creó el sistema y faltan en el plan.
+test('Planificador: las preventivas por planificar le saltan primero', async ({ page, conSesion, fake, erroresJs }) => {
+  fake.comoPerfil({ rol: 'planificador', nombre_completo: 'Catalina Rojas' }, null)
+  fake.rpcs.rpc_taller_hoy = () => ({
+    repuestos_por_aprobar: 0, repuestos_mas_viejo_dias: null, nc_sin_planificar: 0, nc_mas_vieja_dias: null,
+    preventivas_por_planificar: 2, preventivas_vencidas_sin_ot: 1,
+    preventivas_por_planificar_lista: [
+      { id: 'p1', folio: 'OT-202612-00009', patente: 'WBGD-20', pauta: 'Renault C440 - Servicio lubricacion SL (300h)', fecha: '2026-12-05' },
+      { id: 'p2', folio: 'OT-202612-00014', patente: 'TRST-58', pauta: 'P450B - Servicio S (400h)', fecha: '2026-12-05' },
+    ],
+    atrasadas: 0, atrasadas_lista: [], calidad_abiertos: 0, calidad_por_firmar: 0, calidad_rechazados: 0,
+    por_cerrar: 0, por_cerrar_lista: [], salida_disponibles: 0, salida_sin_liberar: 0, salida_sin_liberar_lista: [],
+    equipo_ahora: [], calculado_at: new Date().toISOString(),
+  })
+  await conSesion()
+  await page.goto('/dashboard/')
+  const primera = page.getByRole('link', { name: /Preventivas por planificar/ }).first()
+  await expect(primera).toBeVisible({ timeout: 30_000 })
+  await expect(primera).toContainText('2')
+  await expect(page.getByText(/Además 1 vencida sin OT/)).toBeVisible()
+  await expect(page.getByText(/Hoy hay 2 cosas esperando/)).toBeVisible()
+  await expect(page.getByText('WBGD-20 · OT-202612-00009')).toBeVisible()
+  await expect(page.getByText('P450B - Servicio S (400h)')).toBeVisible()
+  await foto(page, '40-planificador-preventivas')
+  await sinPantallaDeError(page)
+  expect(erroresJs).toEqual([])
+})
