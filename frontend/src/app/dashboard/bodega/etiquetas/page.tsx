@@ -86,7 +86,7 @@ function EtiquetasInner() {
               {(panel?.stock ?? []).map((p) => (
                 <tr key={p.producto_id}>
                   <td className="w-8 px-3 py-1.5"><input type="checkbox" checked={!!sel[p.producto_id]} onChange={() => alternar(p)} /></td>
-                  <td className="px-3 py-1.5">{p.nombre}<span className="ml-2 text-xs text-gray-400">{p.codigo}</span></td>
+                  <td className="px-3 py-1.5">{p.nombre}<span className="ml-2 text-xs text-gray-500">{p.codigo}</span></td>
                   <td className="px-3 py-1.5 text-right">
                     {sel[p.producto_id] && (
                       <input type="number" min={1} max={50} value={sel[p.producto_id].copias}

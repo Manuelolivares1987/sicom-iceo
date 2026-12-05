@@ -23,11 +23,16 @@ import { cn } from '@/lib/utils'
 
 export type Tono = 'rojo' | 'ambar' | 'verde' | 'gris' | 'naranjo'
 
+// Contraste (WCAG 1.4.3/1.4.11, fórmula de luminancia relativa):
+//  - fondos sólidos con blanco usan los tonos «solid»: verde #007d31 = 5,28:1,
+//    naranjo #b84b00 = 5,19:1 (el #00953A daba 3,92:1 y el #FF6A00 2,87:1).
+//  - el verde #00953A y el naranjo #FF6A00 del manual siguen en franjas,
+//    bordes y fondos claros, donde no llevan texto encima.
 const TONO: Record<Tono, { borde: string; fondo: string; numero: string; icono: string; chip: string }> = {
   rojo:    { borde: 'border-red-200',    fondo: 'bg-red-50',            numero: 'text-red-700',            icono: 'bg-red-600 text-white',             chip: 'bg-red-100 text-red-800' },
-  ambar:   { borde: 'border-amber-200',  fondo: 'bg-amber-50',          numero: 'text-amber-700',          icono: 'bg-amber-500 text-white',           chip: 'bg-amber-100 text-amber-900' },
-  verde:   { borde: 'border-pillado-green-200', fondo: 'bg-pillado-green-50', numero: 'text-pillado-green-700', icono: 'bg-pillado-green-500 text-white', chip: 'bg-pillado-green-100 text-pillado-green-800' },
-  naranjo: { borde: 'border-pillado-orange-200', fondo: 'bg-pillado-orange-50', numero: 'text-pillado-orange-700', icono: 'bg-pillado-orange-500 text-white', chip: 'bg-pillado-orange-100 text-pillado-orange-800' },
+  ambar:   { borde: 'border-amber-200',  fondo: 'bg-amber-50',          numero: 'text-amber-700',          icono: 'bg-amber-600 text-white',           chip: 'bg-amber-100 text-amber-900' },
+  verde:   { borde: 'border-pillado-green-200', fondo: 'bg-pillado-green-50', numero: 'text-pillado-green-700', icono: 'bg-pillado-green-solid text-white', chip: 'bg-pillado-green-100 text-pillado-green-800' },
+  naranjo: { borde: 'border-pillado-orange-200', fondo: 'bg-pillado-orange-50', numero: 'text-pillado-orange-700', icono: 'bg-pillado-orange-solid text-white', chip: 'bg-pillado-orange-100 text-pillado-orange-800' },
   gris:    { borde: 'border-gray-200',   fondo: 'bg-white',             numero: 'text-gray-700',           icono: 'bg-gray-200 text-gray-600',         chip: 'bg-gray-100 text-gray-700' },
 }
 
@@ -77,19 +82,20 @@ export function TarjetaAccion({ titulo, numero, detalle, accion, href, onClick, 
     <div className={cn('group flex h-full flex-col rounded-2xl border-2 p-4 shadow-sm transition hover:shadow-md', t.borde, t.fondo)}>
       <div className="flex items-start justify-between gap-3">
         <div className="text-base font-semibold leading-snug text-pillado-ink">{titulo}</div>
-        {Icono && <span className={cn('flex h-10 w-10 shrink-0 items-center justify-center rounded-xl', t.icono)}><Icono className="h-5 w-5" /></span>}
+        {Icono && <span className={cn('flex h-10 w-10 shrink-0 items-center justify-center rounded-xl', t.icono)} aria-hidden="true"><Icono className="h-5 w-5" /></span>}
       </div>
       <div className={cn('mt-2 text-5xl font-bold tabular-nums leading-none', t.numero)}>
         {cargando ? <span className="inline-block h-10 w-14 animate-pulse rounded bg-gray-200" /> : (numero ?? '—')}
       </div>
       {detalle && <div className="mt-2 text-sm text-gray-700">{detalle}</div>}
       <div className="mt-auto flex items-center gap-1 pt-3 text-sm font-semibold text-pillado-green-700 group-hover:underline">
-        {accion} <ChevronRight className="h-4 w-4" />
+        {accion} <ChevronRight className="h-4 w-4" aria-hidden="true" />
       </div>
     </div>
   )
-  if (href) return <Link href={href} className="block h-full">{cuerpo}</Link>
-  return <button type="button" onClick={onClick} className="block h-full w-full text-left">{cuerpo}</button>
+  const foco = 'rounded-2xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-pillado-green-600 focus-visible:ring-offset-2'
+  if (href) return <Link href={href} className={cn('block h-full', foco)}>{cuerpo}</Link>
+  return <button type="button" onClick={onClick} className={cn('block h-full w-full text-left', foco)}>{cuerpo}</button>
 }
 
 /** Botón grande para el teléfono (56 px, texto 17 px). */
@@ -98,9 +104,11 @@ export function BotonGrande({ children, onClick, href, tono = 'verde', disabled,
   disabled?: boolean; className?: string; type?: 'button' | 'submit'
 }) {
   const estilo = cn(
-    'flex min-h-[56px] w-full items-center justify-center gap-2 rounded-2xl px-5 text-[17px] font-semibold shadow-sm transition active:scale-[0.99] disabled:opacity-50',
-    tono === 'verde' && 'bg-pillado-green-500 text-white hover:bg-pillado-green-600',
-    tono === 'naranjo' && 'bg-pillado-orange-500 text-white hover:bg-pillado-orange-600',
+    'flex min-h-[56px] w-full items-center justify-center gap-2 rounded-2xl px-5 text-[17px] font-semibold shadow-sm transition active:scale-[0.99] motion-reduce:transform-none disabled:opacity-50 motion-reduce:transition-none',
+    'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-pillado-green-600 focus-visible:ring-offset-2',
+    // Verde 5,28:1 y naranjo 5,19:1 con letra blanca (antes 3,92:1 y 2,87:1).
+    tono === 'verde' && 'bg-pillado-green-solid text-white hover:bg-pillado-green-solid-hover',
+    tono === 'naranjo' && 'bg-pillado-orange-solid text-white hover:bg-pillado-orange-solid-hover',
     tono === 'rojo' && 'bg-red-600 text-white hover:bg-red-700',
     tono === 'blanco' && 'border-2 border-gray-300 bg-white text-pillado-ink hover:bg-gray-50',
     className,
@@ -118,13 +126,22 @@ export function ChipEstado({ tono, children, className }: { tono: Tono; children
   )
 }
 
-/** Estado del repuesto (v_ot_recursos_estado, MIG749) en palabras de taller. */
+/**
+ * Estado del repuesto (v_ot_recursos_estado, MIG749) en palabras de taller.
+ * El emoji es decorativo (el texto ya dice el estado): al pintarlo, envolverlo
+ * con <Emoji> o aria-hidden para que el lector no lea «círculo amarillo».
+ */
 export const ESTADO_REPUESTO: Record<string, { texto: string; tono: Tono; emoji: string }> = {
   esperando_jefe:      { texto: 'Esperando al jefe',              tono: 'ambar',   emoji: '🟡' },
   bodega_consiguiendo: { texto: 'Bodega lo está consiguiendo',    tono: 'naranjo', emoji: '🟠' },
   listo_retirar:       { texto: 'Listo: retíralo en bodega',      tono: 'verde',   emoji: '🟢' },
   entregado:           { texto: 'Entregado',                      tono: 'gris',    emoji: '✅' },
   rechazado:           { texto: 'No aprobado',                    tono: 'rojo',    emoji: '❌' },
+}
+
+/** Emoji decorativo: el lector de pantalla lo omite. */
+export function Emoji({ children, className }: { children: ReactNode; className?: string }) {
+  return <span aria-hidden="true" className={className}>{children}</span>
 }
 
 /** Sección con título claro y, opcional, una acción a la derecha. */

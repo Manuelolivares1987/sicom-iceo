@@ -17,8 +17,10 @@ import {
   useCancelarMaterialOT,
 } from '@/hooks/use-ot-materiales'
 import { cn } from '@/lib/utils'
+import { useConfirm } from '@/contexts/confirm-context'
 
 export default function DespachosPage() {
+  const confirmar = useConfirm()
   useRequireAuth()
 
   const { data: pendientes = [], isLoading } = useMaterialesPendientesDespacho()
@@ -59,7 +61,7 @@ export default function DespachosPage() {
   }
 
   const handleCancelar = async (materialId: string, otId: string) => {
-    if (!confirm('¿Cancelar este requerimiento de material?')) return
+    if (!(await confirmar({ titulo: '¿Cancelar este requerimiento de material?', confirmar: 'Sí, cancelar', peligro: true }))) return
     setErrorMsg(null)
     try {
       await canMut.mutateAsync({ materialId, otId })

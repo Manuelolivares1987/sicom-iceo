@@ -152,7 +152,7 @@ export function PanelMateriales({ otId, otFolio, otCerrada, puedeDespachar }: Pr
                         </Button>
                       )}
                       <button
-                        className="text-xs text-gray-400 hover:text-red-600"
+                        className="text-xs text-gray-500 hover:text-red-600"
                         onClick={() => handleCancelar(m.id)}
                         title="Cancelar"
                       >
@@ -167,7 +167,7 @@ export function PanelMateriales({ otId, otFolio, otCerrada, puedeDespachar }: Pr
         )}
 
         {!isLoading && materiales.length === 0 && (
-          <p className="text-sm text-gray-400 text-center py-2">Sin materiales planificados aún.</p>
+          <p className="text-sm text-gray-500 text-center py-2">Sin materiales planificados aún.</p>
         )}
 
         {/* Form de agregar material */}
@@ -240,7 +240,7 @@ export function PanelMateriales({ otId, otFolio, otCerrada, puedeDespachar }: Pr
               <Plus className="h-3 w-3" />
               Agregar a la OT
             </Button>
-            <p className="text-[10px] text-gray-400">
+            <p className="text-[10px] text-gray-500">
               Al agregar, el sistema verifica stock y avisa a bodega automáticamente.
             </p>
           </div>

@@ -21,8 +21,10 @@ import {
 } from '@/hooks/use-calama-avance'
 import { excelCodigoFromFolio, zonaCodeFromFolio } from '@/lib/services/calama'
 import { EstadoBadge } from '@/components/calama/gantt-table'
+import { useConfirm } from '@/contexts/confirm-context'
 
 export default function MiOTDetallePage() {
+  const confirmar = useConfirm()
   useRequireAuth()
   const { id } = useParams<{ id: string }>()
   const otId = id as string | undefined
@@ -106,7 +108,7 @@ export default function MiOTDetallePage() {
   }
   const handleMarcarCompletada = async () => {
     setErrorMsg(null); setOkMsg(null)
-    if (!confirm('Esto marcará la OT como completada al 100%. ¿Confirmar?')) return
+    if (!(await confirmar({ titulo: '¿Marcar la OT como completada?', mensaje: 'Quedará al 100%.', confirmar: 'Sí, completada' }))) return
     try {
       await marcarCompletada.mutateAsync({
         ot_id: ot.id,
@@ -246,7 +248,7 @@ export default function MiOTDetallePage() {
                   </div>
                   <Button
                     variant="primary"
-                    onClick={() => { if (confirm('¿Finalizar la ejecucion?')) handleFinalizar() }}
+                    onClick={async () => { if (await confirmar({ titulo: '¿Finalizar la ejecución?', confirmar: 'Sí, finalizar' })) handleFinalizar() }}
                     loading={finalizar.isPending}
                     className="w-full"
                   >

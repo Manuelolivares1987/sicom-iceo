@@ -59,8 +59,8 @@ export default function EppMovilPage() {
           </div>
         ) : (
           <button onClick={() => setNueva(true)}
-                  className="flex w-full items-center gap-3 rounded-xl border-2 border-pillado-orange-500 bg-white p-4 active:scale-[0.99]">
-            <div className="grid h-14 w-14 shrink-0 place-items-center rounded-xl bg-pillado-orange-500 text-white"><Plus className="h-7 w-7" /></div>
+                  className="flex w-full items-center gap-3 rounded-xl border-2 border-pillado-orange-500 bg-white p-4 active:scale-[0.99] motion-reduce:transform-none">
+            <div className="grid h-14 w-14 shrink-0 place-items-center rounded-xl bg-pillado-orange-solid text-white"><Plus className="h-7 w-7" /></div>
             <div className="min-w-0 flex-1 text-left">
               <p className="text-lg font-bold text-gray-900">Nueva entrega</p>
               <p className="text-sm text-gray-500">Trabajador, elementos, talla y firma</p>

@@ -18,6 +18,8 @@ import {
   TIPO_LABELS, TIPO_COLORS_DEFAULT,
   type Geocerca, type TipoGeocerca, type ContratoOption,
 } from '@/lib/services/geocercas'
+import { useConfirm } from '@/contexts/confirm-context'
+import { accionTeclado, FOCO_VISIBLE } from '@/lib/a11y'
 
 const MapaGeocercas = dynamic(
   () => import('@/components/admin/mapa-geocercas').then((m) => m.MapaGeocercas),
@@ -45,6 +47,7 @@ const FORM_INICIAL: FormState = {
 }
 
 export default function GeocercasPage() {
+  const confirmar = useConfirm()
   useRequireAuth()
   const [geocercas, setGeocercas]     = useState<Geocerca[]>([])
   const [contratos, setContratos]     = useState<ContratoOption[]>([])
@@ -164,7 +167,7 @@ export default function GeocercasPage() {
   }
 
   const handleEliminar = async (g: Geocerca) => {
-    if (!confirm(`Eliminar geocerca "${g.nombre}"? Esto borra también su histórico de entradas/salidas.`)) return
+    if (!(await confirmar({ titulo: `¿Eliminar la geocerca «${g.nombre}»?`, mensaje: 'Esto borra también su histórico de entradas y salidas.', confirmar: 'Eliminar', peligro: true }))) return
     try {
       await eliminarGeocerca(g.id)
       await cargar()
@@ -263,8 +266,9 @@ export default function GeocercasPage() {
                   <div key={g.id}
                        className={`p-2 text-sm cursor-pointer transition-colors ${
                          resaltadaId === g.id ? 'bg-blue-50' : 'hover:bg-gray-50'
-                       } ${!g.activo ? 'opacity-50' : ''}`}
-                       onClick={() => setResaltadaId(g.id)}>
+                       } ${!g.activo ? 'opacity-50' : ''} ${FOCO_VISIBLE}`}
+                       aria-pressed={resaltadaId === g.id}
+                       onClick={() => setResaltadaId(g.id)} {...accionTeclado(() => setResaltadaId(g.id))}>
                     <div className="flex items-start gap-2">
                       <div className="mt-1 h-3 w-3 shrink-0 rounded-full border"
                            style={{ background: g.color || TIPO_COLORS_DEFAULT[g.tipo] }} />

@@ -134,7 +134,7 @@ function EquiposEsperando({ filas, seleccionado, onSel }: {
                   {e.enCompra > 0 && <> · {e.enCompra} con OC</>}
                   {e.etaAtrasada && <span className="ml-1 font-semibold text-red-600">· OC atrasada</span>}
                 </div>
-                <div className="mt-0.5 font-mono text-[10px] text-gray-400">{e.ots.join(' · ')}</div>
+                <div className="mt-0.5 font-mono text-[10px] text-gray-500">{e.ots.join(' · ')}</div>
               </button>
             )
           })}
@@ -216,7 +216,7 @@ function VincularProducto({ recurso, onDone }: { recurso: OTRecursoSeguimiento; 
               <button key={p.id} disabled={busy} onClick={() => vincular(p.id)}
                       className="flex w-full items-center gap-2 border-b border-gray-100 bg-white px-3 py-2 text-left text-sm last:border-0 hover:bg-gray-50 disabled:opacity-50">
                 <span className="flex-1">{p.nombre}</span>
-                {p.codigo && <span className="font-mono text-[10px] text-gray-400">{p.codigo}</span>}
+                {p.codigo && <span className="font-mono text-[10px] text-gray-500">{p.codigo}</span>}
               </button>
             ))}
           </div>
@@ -378,7 +378,7 @@ export default function SeguimientoRepuestosPage() {
           {isLoading ? (
             <div className="p-6 text-center"><Spinner /></div>
           ) : lista.length === 0 ? (
-            <p className="p-8 text-center text-sm text-gray-400">
+            <p className="p-8 text-center text-sm text-gray-500">
               {filtro === 'por_comprar'
                 ? 'Nada por comprar: no hay repuestos aprobados sin stock.'
                 : filtro === 'pedidos'
@@ -413,7 +413,7 @@ export default function SeguimientoRepuestosPage() {
                       <td className="p-2">
                         <div className="font-medium text-gray-800">
                           {f.producto_nombre ?? f.descripcion}
-                          {f.producto_codigo && <span className="ml-1 font-mono text-[10px] text-gray-400">{f.producto_codigo}</span>}
+                          {f.producto_codigo && <span className="ml-1 font-mono text-[10px] text-gray-500">{f.producto_codigo}</span>}
                         </div>
                         <div className="text-[11px] text-gray-500">
                           {f.solicitado_nombre ?? (f.agregado_por_jefe ? 'jefatura' : '—')}
@@ -480,7 +480,7 @@ export default function SeguimientoRepuestosPage() {
                                 className="text-blue-600 hover:underline flex items-center gap-1 text-xs">
                             {f.oc_numero_externo ?? `${f.oc_numero} (solicitud)`} <ExternalLink className="h-3 w-3" />
                           </Link>
-                        ) : <span className="text-[11px] text-gray-400">—</span>}
+                        ) : <span className="text-[11px] text-gray-500">—</span>}
                         {f.oc_numero && (
                           <div className="text-[11px] text-gray-500">
                             {f.oc_proveedor}
@@ -586,7 +586,7 @@ export default function SeguimientoRepuestosPage() {
               código y los datos del camión — todo lo necesario para cotizar. La respuesta te
               llega directo a ti.
             </p>
-            <p className="text-[11px] text-gray-400">Nada sale automático: parte solo si tú lo autorizas aquí.</p>
+            <p className="text-[11px] text-gray-500">Nada sale automático: parte solo si tú lo autorizas aquí.</p>
           </div>
           <ModalFooter>
             <Button variant="outline" onClick={() => setCotizar(null)} disabled={cotizarBusy}>

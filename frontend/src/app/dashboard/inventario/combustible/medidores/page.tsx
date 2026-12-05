@@ -31,8 +31,10 @@ import {
   uploadEvidenciaCombustible,
   type TipoMedidor,
 } from '@/lib/services/combustible'
+import { useConfirm } from '@/contexts/confirm-context'
 
 export default function AdminMedidoresPage() {
+  const confirmar = useConfirm()
   const { data: estanques } = useEstanques()
   const { data: medidores, isLoading } = useMedidores()
   const crear = useCrearMedidor()
@@ -128,7 +130,7 @@ export default function AdminMedidoresPage() {
 
   async function eliminar(id: string) {
     setError(null)
-    if (!confirm('¿Eliminar este medidor? Solo se puede si no tiene movimientos.')) return
+    if (!(await confirmar({ titulo: '¿Eliminar este medidor?', mensaje: 'Solo se puede si no tiene movimientos.', confirmar: 'Eliminar', peligro: true }))) return
     try {
       await del.mutateAsync(id)
     } catch (err: any) {

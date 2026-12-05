@@ -159,7 +159,7 @@ function ActividadCard({ a, otId, onCambio }: {
                      placeholder="¿Qué repuesto necesitas?"
                      className="w-full rounded-lg border border-gray-200 px-2.5 py-2 text-sm" />
               <div className="flex items-center gap-2">
-                <input type="number" inputMode="decimal" min="0" value={repCant}
+                <input type="number" inputMode="decimal" enterKeyHint="done" min="0" value={repCant}
                        onChange={(e) => setRepCant(e.target.value)} placeholder="Cant."
                        className="w-20 rounded-lg border border-gray-200 px-2.5 py-2 text-sm" />
                 <button type="button" onClick={() => repFotoRef.current?.click()}

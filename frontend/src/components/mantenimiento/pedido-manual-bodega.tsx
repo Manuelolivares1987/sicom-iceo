@@ -126,9 +126,9 @@ export function PedidoManualBodega({ onEmitido }: { onEmitido?: () => void }) {
                      className="w-full rounded border py-1.5 pl-8 pr-2 text-sm" />
             </div>
             <div className="mt-1 max-h-44 space-y-1 overflow-y-auto">
-              {cargandoEquipos && <p className="py-2 text-center text-xs text-gray-400">Cargando equipos…</p>}
+              {cargandoEquipos && <p className="py-2 text-center text-xs text-gray-500">Cargando equipos…</p>}
               {!cargandoEquipos && equiposFiltrados.length === 0 && (
-                <p className="py-2 text-center text-xs text-gray-400">Ningún equipo con ese nombre.</p>
+                <p className="py-2 text-center text-xs text-gray-500">Ningún equipo con ese nombre.</p>
               )}
               {equiposFiltrados.map((e) => (
                 <button key={e.id} type="button" onClick={() => { setEquipo(e); setBuscarEquipo('') }}

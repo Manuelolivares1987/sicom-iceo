@@ -6,7 +6,7 @@ import { cn } from '@/lib/utils'
 import { Spinner } from './spinner'
 
 const buttonVariants = cva(
-  'inline-flex items-center justify-center gap-2 rounded-lg font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-pillado-green-500 focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50',
+  'inline-flex items-center justify-center gap-2 rounded-lg font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-pillado-green-600 focus-visible:ring-offset-2 motion-reduce:transition-none disabled:pointer-events-none disabled:opacity-50',
   {
     variants: {
       variant: {
@@ -14,7 +14,8 @@ const buttonVariants = cva(
           // [22-11-2026] 600 de base: el 500 con letra blanca da 4,3:1 y WCAG AA pide 4,5:1.
           'bg-pillado-green-600 text-white hover:bg-pillado-green-700 active:bg-pillado-green-800',
         secondary:
-          'bg-pillado-orange-500 text-white hover:bg-pillado-orange-600 active:bg-pillado-orange-700',
+          // [05-12-2026] naranjo «solid» (#b84b00): 5,19:1 con blanco; el #FF6A00 daba 2,87:1.
+          'bg-pillado-orange-solid text-white hover:bg-pillado-orange-solid-hover active:bg-pillado-orange-900',
         outline:
           'border-2 border-pillado-green-600 text-pillado-green-700 bg-transparent hover:bg-pillado-green-50 active:bg-pillado-green-100',
         danger:

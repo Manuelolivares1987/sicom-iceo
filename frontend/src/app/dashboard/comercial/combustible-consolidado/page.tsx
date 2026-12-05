@@ -409,7 +409,7 @@ function TabBtn({ label, active, onClick }: { label: string; active: boolean; on
     <button onClick={onClick}
             className={`rounded-md border px-3 py-1.5 text-sm font-medium transition-colors ${
               active
-                ? 'border-pillado-green-500 bg-pillado-green-500 text-white shadow-md'
+                ? 'border-pillado-green-500 bg-pillado-green-solid text-white shadow-md'
                 : 'border-gray-200 bg-white text-gray-700 hover:bg-pillado-green-50 hover:text-pillado-green-700'
             }`}>
       {label}
@@ -423,7 +423,7 @@ function Kpi({ icon, label, valor, accent, highlight }: {
   return (
     <div className={`rounded-xl border-2 p-4 shadow-sm transition-shadow hover:shadow-md ${
       highlight
-        ? 'border-pillado-green-600 bg-pillado-green-500 text-white'
+        ? 'border-pillado-green-600 bg-pillado-green-solid text-white'
         : 'border-gray-200 bg-white'
     }`}>
       <div className="flex items-center justify-between">

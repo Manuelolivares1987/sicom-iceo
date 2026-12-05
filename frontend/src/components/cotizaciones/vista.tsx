@@ -14,6 +14,7 @@ import { Modal } from '@/components/ui/modal'
 import { CATEGORIAS, SIN_CATEGORIA, estaVencida, normalizar } from '@/lib/cotizaciones/clasificar'
 import { Comparador } from './comparador'
 import { fmtBytes, fmtFecha, fmtMonto, type CotizArchivo, type CotizOferta } from './tipos'
+import { avisoGlobal } from '@/contexts/toast-context'
 
 export type Firmar = (a: CotizArchivo, descargar: boolean) => Promise<string>
 const FirmarCtx = createContext<Firmar>(async () => { throw new Error('Sin acceso a documentos') })
@@ -23,7 +24,7 @@ const ordenCategoria = (c: string | null) => {
   return i < 0 ? 99 : i
 }
 const MAX_COMPARAR = 6
-const alertar = (e: unknown) => { console.error(e); window.alert(e instanceof Error ? e.message : String(e)) }
+const alertar = (e: unknown) => { console.error(e); avisoGlobal.error(e instanceof Error ? e.message : String(e)) }
 
 async function descargarZip(lista: CotizArchivo[], firmar: Firmar, carpeta: (a: CotizArchivo) => string, nombreZip: string,
                             onProgreso: (h: number, t: number) => void) {

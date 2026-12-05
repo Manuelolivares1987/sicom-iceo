@@ -21,8 +21,10 @@ import { PrecheckPanel } from '@/components/calama/precheck-panel'
 import { EstadoBadge, BarraAvanceDual } from '@/components/calama/gantt-table'
 import { zonaCodeFromFolio, excelCodigoFromFolio, desviacionPp } from '@/lib/services/calama'
 import { useEventosAvanceOT } from '@/hooks/use-calama-avance'
+import { useToast } from '@/contexts/toast-context'
 
 export default function OTDetallePage() {
+  const toast = useToast()
   useRequireAuth()
   const params = useParams<{ id: string }>()
   const id = params?.id as string | undefined
@@ -147,7 +149,7 @@ export default function OTDetallePage() {
                 try {
                   await iniciar.mutateAsync(ot.id)
                 } catch (e) {
-                  alert(e instanceof Error ? e.message : 'Error al iniciar')
+                  toast.error(e instanceof Error ? e.message : 'Error al iniciar')
                 }
               }}
             >

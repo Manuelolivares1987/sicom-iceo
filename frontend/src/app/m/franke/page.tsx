@@ -132,7 +132,7 @@ export default function FrankeMobileHome() {
         </Link>
         {mios.map((a) => (
           <Link key={a.href} href={a.href}
-                className="flex items-center gap-3 rounded-xl border-2 border-gray-200 bg-white p-4 active:scale-[0.99]">
+                className="flex items-center gap-3 rounded-xl border-2 border-gray-200 bg-white p-4 active:scale-[0.99] motion-reduce:transform-none">
             <div className="grid h-12 w-12 shrink-0 place-items-center rounded-lg bg-gray-900 text-white">
               <a.icono className="h-6 w-6" />
             </div>

@@ -14,6 +14,18 @@ const ToastContext = React.createContext<ToastContextValue | null>(null)
 
 let toastCounter = 0
 
+/**
+ * Puente para código fuera de componentes (funciones de módulo que antes
+ * usaban window.alert). Si no hay proveedor montado, cae a window.alert.
+ */
+let puenteGlobal: ToastContextValue | null = null
+export const avisoGlobal: ToastContextValue = {
+  success: (m) => (puenteGlobal ? puenteGlobal.success(m) : window.alert(m)),
+  error: (m) => (puenteGlobal ? puenteGlobal.error(m) : window.alert(m)),
+  warning: (m) => (puenteGlobal ? puenteGlobal.warning(m) : window.alert(m)),
+  info: (m) => (puenteGlobal ? puenteGlobal.info(m) : window.alert(m)),
+}
+
 function generateId(): string {
   toastCounter += 1
   return `toast-${toastCounter}-${Date.now()}`
@@ -40,6 +52,11 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
     }),
     [addToast]
   )
+
+  React.useEffect(() => {
+    puenteGlobal = value
+    return () => { if (puenteGlobal === value) puenteGlobal = null }
+  }, [value])
 
   return (
     <ToastContext.Provider value={value}>

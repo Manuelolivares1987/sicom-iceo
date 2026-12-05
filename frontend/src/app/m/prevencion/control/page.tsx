@@ -120,7 +120,7 @@ export default function PrevencionControlPage() {
     <div className="min-h-screen bg-gray-50 pb-24">
       <header className="border-b border-gray-200 bg-white px-4 pb-4 pt-[max(1.25rem,env(safe-area-inset-top))]">
         <div className="flex items-center gap-2">
-          <Link aria-label="Volver" href="/m/prevencion" className="text-gray-400"><ArrowLeft className="h-5 w-5" /></Link>
+          <Link aria-label="Volver" href="/m/prevencion" className="text-gray-500"><ArrowLeft className="h-5 w-5" /></Link>
           <div>
             <p className="flex items-center gap-2 text-lg font-bold leading-tight text-gray-900">
               <ShieldCheck className="h-5 w-5 text-pillado-green-500" />

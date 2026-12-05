@@ -19,10 +19,12 @@ import {
 } from '@/lib/services/combustible-franke'
 import { uploadEvidenciaCombustible, uploadBlobEvidenciaCombustible } from '@/lib/services/combustible'
 import { cn } from '@/lib/utils'
+import { useConfirm } from '@/contexts/confirm-context'
 
 const nf = (n: any) => Number(n ?? 0).toLocaleString('es-CL')
 
 export default function CombustibleFrankePage() {
+  const confirmar = useConfirm()
   useRequireAuth()
   const [tab, setTab] = useState<'camiones' | 'cuadre' | 'compras' | 'ventas' | 'historico'>('camiones')
   const [cargaOpen, setCargaOpen] = useState(false)
@@ -33,7 +35,7 @@ export default function CombustibleFrankePage() {
   const { data: historico = [] } = useQuery({ queryKey: ['franke-historico'], queryFn: async () => (await getHistoricoAbastecimientoCliente()).data })
 
   const borrarDemos = async () => {
-    if (!confirm('¿Borrar TODOS los datos demo (cargas, trasvasijes, despachos, ventas en camiones DEMO)? Los camiones DEMO se resetean a 20.000 L.')) return
+    if (!(await confirmar({ titulo: '¿Borrar TODOS los datos demo?', mensaje: 'Cargas, trasvasijes, despachos y ventas en camiones DEMO. Los camiones DEMO se resetean a 20.000 L.', confirmar: 'Borrar datos demo', peligro: true }))) return
     setLimpiando(true); setDemoMsg(null)
     try {
       const { data, error } = await limpiarDemosFranke()

@@ -496,7 +496,7 @@ export default function IngresoBodegaPage() {
                         </div>
                       </div>
                       <button type="button" onClick={() => setLineas((ls) => ls.filter((x) => x.key !== l.key))}
-                              className="text-gray-400 hover:text-red-600 md:order-last" aria-label="Quitar">
+                              className="text-gray-500 hover:text-red-600 md:order-last" aria-label="Quitar">
                         <X className="h-4 w-4" />
                       </button>
                       <Input value={l.cantidad} onChange={(e) => setLinea(l.key, { cantidad: e.target.value.replace(/[^\d.,]/g, '') })}

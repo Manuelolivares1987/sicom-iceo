@@ -68,7 +68,7 @@ function PedidoPorAprobar({ r, onListo, puede }: { r: OTRecursoSeguimiento; onLi
         <div className="min-w-0 flex-1">
           <p className="text-sm font-semibold text-gray-900">
             {r.producto_nombre ?? r.descripcion ?? 'Sin descripción'}
-            {r.producto_codigo && <span className="ml-1 font-mono text-[10px] font-normal text-gray-400">{r.producto_codigo}</span>}
+            {r.producto_codigo && <span className="ml-1 font-mono text-[10px] font-normal text-gray-500">{r.producto_codigo}</span>}
           </p>
           <p className="text-[11px] text-gray-600">
             <b className="font-mono text-gray-800">{r.activo_patente ?? r.activo_codigo ?? '—'}</b>

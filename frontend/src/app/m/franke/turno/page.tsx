@@ -210,7 +210,7 @@ function FilaDia({ d }: { d: DiaCiclo }) {
       <span className={cn('flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-sm font-black',
         d.es_hoy ? 'bg-gray-900 text-white'
         : d.entrega_status ? 'bg-orange-500 text-white'
-        : d.pasado ? 'bg-gray-200 text-gray-600' : 'bg-gray-100 text-gray-400')}>
+        : d.pasado ? 'bg-gray-200 text-gray-600' : 'bg-gray-100 text-gray-500')}>
         {d.dia}
       </span>
       <div className="min-w-0 flex-1">

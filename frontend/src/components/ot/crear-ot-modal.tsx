@@ -321,7 +321,7 @@ export function CrearOTModal({
               ))}
             </select>
             {tecnicos.length === 0 && (
-              <p className="mt-1 text-xs text-gray-400">No hay técnicos activos cargados en el taller.</p>
+              <p className="mt-1 text-xs text-gray-500">No hay técnicos activos cargados en el taller.</p>
             )}
           </div>
 

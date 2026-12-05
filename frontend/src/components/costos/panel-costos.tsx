@@ -29,6 +29,7 @@ import {
   HORAS_MINIMAS_CPH, fmtClp, fmtMM, fmtNum, fmtPct, nivelAsignacion, pct, rangoPreset,
   etiquetaRango, variacionPct, vsMediana, type RangoPreset,
 } from '@/lib/costos-operacion'
+import { accionTeclado, FOCO_VISIBLE } from '@/lib/a11y'
 
 // ============================================================================
 // Panel de costos de operación (MIG594-603) — compartido Gerencia / Flota
@@ -648,8 +649,8 @@ function Tarjeta({ icon: Icon, titulo, valor, delta, nota, alerta, calculo }: {
 
 function Excepcion({ children, onClick }: { children: React.ReactNode; onClick?: () => void }) {
   return (
-    <div className={`flex items-start gap-2 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 ${onClick ? 'cursor-pointer hover:bg-amber-100' : ''}`}
-         onClick={onClick}>
+    <div className={`flex items-start gap-2 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 ${onClick ? `cursor-pointer hover:bg-amber-100 ${FOCO_VISIBLE}` : ''}`}
+         onClick={onClick} {...accionTeclado(onClick)}>
       <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
       <div>{children}</div>
     </div>

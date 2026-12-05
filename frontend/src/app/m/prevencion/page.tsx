@@ -177,7 +177,7 @@ export default function PrevencionMobileHome() {
 
         {!!perfil?.rol && ROLES_CONTROL.includes(perfil.rol) && (
           <Link href="/m/prevencion/control"
-                className="flex w-full items-center gap-3 rounded-xl border-2 border-gray-900 bg-gray-900 p-4 text-white active:scale-[0.99]">
+                className="flex w-full items-center gap-3 rounded-xl border-2 border-gray-900 bg-gray-900 p-4 text-white active:scale-[0.99] motion-reduce:transform-none">
             <ShieldCheck className="h-6 w-6 shrink-0" />
             <div className="min-w-0 flex-1 text-left">
               <p className="text-base font-bold">Control del mes</p>
@@ -190,7 +190,7 @@ export default function PrevencionMobileHome() {
         {/* [MIG685] Inspección de terreno APR: la registra prevención. */}
         {!!perfil?.rol && ROLES_CONTROL.includes(perfil.rol) && (
           <Link href="/m/prevencion/inspeccion"
-                className="flex w-full items-center gap-3 rounded-xl border-2 border-pillado-green-700 bg-pillado-green-600 p-4 text-white active:scale-[0.99]">
+                className="flex w-full items-center gap-3 rounded-xl border-2 border-pillado-green-700 bg-pillado-green-600 p-4 text-white active:scale-[0.99] motion-reduce:transform-none">
             <ClipboardCheck className="h-6 w-6 shrink-0" />
             <div className="min-w-0 flex-1 text-left">
               <p className="text-base font-bold">Inspección de terreno APR</p>
@@ -203,9 +203,9 @@ export default function PrevencionMobileHome() {
         {puedeCrear && (
           <button
             onClick={() => setNuevoOpen(true)}
-            className="flex w-full items-center gap-3 rounded-xl border-2 border-pillado-green-500 bg-white p-4 active:scale-[0.99]"
+            className="flex w-full items-center gap-3 rounded-xl border-2 border-pillado-green-500 bg-white p-4 active:scale-[0.99] motion-reduce:transform-none"
           >
-            <div className="grid h-12 w-12 shrink-0 place-items-center rounded-lg bg-pillado-green-500 text-white">
+            <div className="grid h-12 w-12 shrink-0 place-items-center rounded-lg bg-pillado-green-solid text-white">
               <Plus className="h-6 w-6" />
             </div>
             <div className="min-w-0 flex-1 text-left">
@@ -219,7 +219,7 @@ export default function PrevencionMobileHome() {
 
         {/* [MIG735] Bandeja del Inicio Seguro ENEX (bloqueos con foto + visto bueno). */}
         <Link href="/m/inicio-seguro/"
-              className="flex w-full items-center gap-3 rounded-xl border-2 border-blue-600 bg-white p-4 active:scale-[0.99]">
+              className="flex w-full items-center gap-3 rounded-xl border-2 border-blue-600 bg-white p-4 active:scale-[0.99] motion-reduce:transform-none">
           <div className="grid h-12 w-12 shrink-0 place-items-center rounded-lg bg-blue-600 text-white">
             <ShieldCheck className="h-6 w-6" aria-hidden="true" />
           </div>
@@ -232,7 +232,7 @@ export default function PrevencionMobileHome() {
 
         {/* [MIG734] Copiloto IA de prevención para Centinela. */}
         <Link href="/m/copiloto-sso/"
-              className="flex w-full items-center gap-3 rounded-xl border-2 border-emerald-600 bg-white p-4 active:scale-[0.99]">
+              className="flex w-full items-center gap-3 rounded-xl border-2 border-emerald-600 bg-white p-4 active:scale-[0.99] motion-reduce:transform-none">
           <div className="grid h-12 w-12 shrink-0 place-items-center rounded-lg bg-emerald-600 text-white">
             <ShieldCheck className="h-6 w-6" aria-hidden="true" />
           </div>
@@ -246,7 +246,7 @@ export default function PrevencionMobileHome() {
         {/* [MIG687] Entrega de EPP con firma del trabajador. */}
         {puedeCrear && (
           <Link href="/m/prevencion/epp"
-                className="flex w-full items-center gap-3 rounded-xl border-2 border-orange-500 bg-white p-4 active:scale-[0.99]">
+                className="flex w-full items-center gap-3 rounded-xl border-2 border-orange-500 bg-white p-4 active:scale-[0.99] motion-reduce:transform-none">
             <div className="grid h-12 w-12 shrink-0 place-items-center rounded-lg bg-orange-500 text-white">
               <HardHat className="h-6 w-6" />
             </div>
@@ -261,7 +261,7 @@ export default function PrevencionMobileHome() {
         {puedeCrear && (
           <button
             onClick={() => setSubidaOpen(true)}
-            className="flex w-full items-center gap-3 rounded-xl border-2 border-blue-500 bg-white p-4 active:scale-[0.99]"
+            className="flex w-full items-center gap-3 rounded-xl border-2 border-blue-500 bg-white p-4 active:scale-[0.99] motion-reduce:transform-none"
           >
             <div className="grid h-12 w-12 shrink-0 place-items-center rounded-lg bg-blue-500 text-white">
               <Users className="h-6 w-6" />
@@ -278,7 +278,7 @@ export default function PrevencionMobileHome() {
         {puedeCrear && (ambConceptos?.length ?? 0) > 0 && (
           <button
             onClick={() => setAmbientalOpen(true)}
-            className="flex w-full items-center gap-3 rounded-xl border-2 border-emerald-500 bg-white p-4 active:scale-[0.99]"
+            className="flex w-full items-center gap-3 rounded-xl border-2 border-emerald-500 bg-white p-4 active:scale-[0.99] motion-reduce:transform-none"
           >
             <div className="grid h-12 w-12 shrink-0 place-items-center rounded-lg bg-emerald-500 text-white">
               <Leaf className="h-6 w-6" />
@@ -402,7 +402,7 @@ export default function PrevencionMobileHome() {
                       {r.estado}
                     </span>
                     {puedeCorregir(r) && (
-                      <button className="shrink-0 p-1 text-gray-400 hover:text-gray-700"
+                      <button className="shrink-0 p-1 text-gray-500 hover:text-gray-700"
                               title="Corregir este registro"
                               onClick={() => setEditando(r)}>
                         <Pencil className="h-4 w-4" />
@@ -496,9 +496,9 @@ export default function PrevencionMobileHome() {
           <Input label="Fecha de la subida" type="date" value={subFecha}
                  onChange={(e) => setSubFecha(e.target.value)} />
           <div className="grid grid-cols-2 gap-3">
-            <Input label="Hombres (usted incluido)" type="number" min={0} inputMode="numeric"
+            <Input label="Hombres (usted incluido)" type="number" min={0} inputMode="numeric" enterKeyHint="next"
                    value={subHombres} onChange={(e) => setSubHombres(e.target.value)} />
-            <Input label="Mujeres" type="number" min={0} inputMode="numeric"
+            <Input label="Mujeres" type="number" min={0} inputMode="numeric" enterKeyHint="done"
                    value={subMujeres} onChange={(e) => setSubMujeres(e.target.value)} />
           </div>
           <div className={cn(

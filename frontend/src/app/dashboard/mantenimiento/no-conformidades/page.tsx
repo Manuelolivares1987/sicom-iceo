@@ -56,6 +56,8 @@ import { DatosDeHace } from '@/components/offline/datos-de-hace'
 import { estaEnLinea } from '@/lib/conectividad'
 import { TEXTO_NECESITA_SENAL } from '@/hooks/use-senal'
 import { AbraConSenal, useSinDatosSinSenal } from '@/components/offline/sin-datos-sin-senal'
+import { useConfirm } from '@/contexts/confirm-context'
+import { EmptyState } from '@/components/ui/empty-state'
 
 // [MIG402] Los nombres del grupo de trabajo, sin repetidos. El modal del
 // conjunto lee `equipo.grupos` —que es la suma de TODAS las NC del equipo— y al
@@ -388,7 +390,7 @@ export default function NoConformidadesPage() {
               </div>
               <p className="mt-1 text-[11px] font-medium leading-tight text-gray-700">{p.label}</p>
               {/* Estos recuadros siempre filtraron, pero no lo parecían. */}
-              <p className="mt-0.5 text-[10px] text-gray-400">{activo ? 'filtrando ↓' : 'ver estos'}</p>
+              <p className="mt-0.5 text-[10px] text-gray-500">{activo ? 'filtrando ↓' : 'ver estos'}</p>
             </button>
           )
         })}
@@ -497,9 +499,9 @@ export default function NoConformidadesPage() {
           )
         })}
         {!isLoading && visibles.length === 0 && (
-          <p className="rounded-lg border bg-white p-6 text-center text-sm text-muted-foreground">
-            {paso ? `Ningún equipo está en «${PASOS.find((p) => p.k === paso)?.label}».` : 'Sin No Conformidades.'}
-          </p>
+          <EmptyState icon={CheckCircle2} className="rounded-lg border bg-white py-8"
+            title={paso ? `Ningún equipo está en «${PASOS.find((p) => p.k === paso)?.label}».` : 'Sin No Conformidades'}
+            description={paso ? undefined : 'Nacen de un checklist de recepción o se registran a mano.'} />
         )}
       </div>
 
@@ -701,10 +703,10 @@ export default function NoConformidadesPage() {
                 )
               })}
               {!isLoading && visibles.length === 0 && (
-                <tr><td colSpan={7} className="p-6 text-center text-muted-foreground">
-                  {paso
-                    ? `Ningún equipo está en «${PASOS.find((p) => p.k === paso)?.label}».`
-                    : 'Sin No Conformidades. Genera desde un checklist de recepción o registra una ad-hoc.'}
+                <tr><td colSpan={7} className="p-0">
+                  <EmptyState icon={CheckCircle2}
+                    title={paso ? `Ningún equipo está en «${PASOS.find((p) => p.k === paso)?.label}».` : 'Sin No Conformidades'}
+                    description={paso ? undefined : 'Genera desde un checklist de recepción o registra una ad-hoc.'} />
                 </td></tr>
               )}
             </tbody>
@@ -778,7 +780,7 @@ const RECOBRO_OPCIONES: Array<{ v: RecobroValor; ayuda: string }> = [
 function RecobroChip({ valor, fuente }: { valor: RecobroValor | null; fuente?: NcRecepcion['recobro_fuente'] }) {
   if (!valor) {
     return (
-      <span className="inline-flex items-center rounded-full border border-dashed border-gray-300 px-2 py-0.5 text-[10px] font-semibold text-gray-400">
+      <span className="inline-flex items-center rounded-full border border-dashed border-gray-300 px-2 py-0.5 text-[10px] font-semibold text-gray-500">
         definir
       </span>
     )
@@ -827,7 +829,7 @@ function RecobroMenu({ ncIds, actual, titulo, bulk, onDone, children }: {
         <>
           <div className="fixed inset-0 z-40" onClick={() => setOpen(false)} />
           <div className="absolute right-0 z-50 mt-1 w-60 rounded-lg border border-gray-200 bg-white p-1 text-left shadow-lg">
-            <p className="px-2 py-1 text-[10px] font-semibold uppercase tracking-wide text-gray-400">
+            <p className="px-2 py-1 text-[10px] font-semibold uppercase tracking-wide text-gray-500">
               {bulk && bulk > 1 ? `Recobro de las ${bulk} NC del equipo` : '¿Quién paga esta NC?'}
             </p>
             {RECOBRO_OPCIONES.map((o) => (
@@ -1037,6 +1039,7 @@ function InsumosNC({ ncId, puedeGestionar, otId }: {
   ncId: string; puedeGestionar: boolean; otId: string | null
 }) {
   const toast = useToast()
+  const confirmar = useConfirm()
   const qc = useQueryClient()
   const { data: insumos = [], isLoading } = useQuery({
     queryKey: ['nc-insumos', ncId], queryFn: () => getInsumosNc(ncId), staleTime: 10_000,
@@ -1105,7 +1108,7 @@ function InsumosNC({ ncId, puedeGestionar, otId }: {
   }
 
   const quitar = async (i: (typeof insumos)[number]) => {
-    if (!window.confirm(`¿Quitar «${i.descripcion}» de esta NC?`)) return
+    if (!(await confirmar({ titulo: `¿Quitar «${i.descripcion}» de esta NC?`, confirmar: 'Quitar', peligro: true }))) return
     setBusy(true)
     try { await quitarInsumoNc(i.id, i.fuente); refrescar() }
     catch (e) { toast.error(e instanceof Error ? e.message : 'Error') } finally { setBusy(false) }
@@ -1392,7 +1395,7 @@ function NotasOperadorEquipo({ otIds, onNcCreada }: { otIds: string[]; onNcCread
   })
   if (isLoading) return <Spinner className="h-4 w-4" />
   if (notas.length === 0) {
-    return <p className="text-[11px] text-gray-400">Sin notas del operador en las OT de este equipo.</p>
+    return <p className="text-[11px] text-gray-500">Sin notas del operador en las OT de este equipo.</p>
   }
   return (
     <div className="rounded-lg border border-sky-200 bg-sky-50/60 p-2">
@@ -1615,6 +1618,7 @@ const TICKET_ESTADO_CHIP: Record<string, string> = {
 
 function ValesDelEquipo({ otIds }: { otIds: string[] }) {
   const toast = useToast()
+  const confirmar = useConfirm()
   const qc = useQueryClient()
   const { data: vales = [] } = useQuery({
     queryKey: ['vales-equipo', ...otIds],
@@ -1624,7 +1628,7 @@ function ValesDelEquipo({ otIds }: { otIds: string[] }) {
   const [busy, setBusy] = useState<string | null>(null)
 
   const anular = async (id: string, folio: string) => {
-    if (!window.confirm(`¿Anular el vale ${folio}? Sus insumos vuelven a "aprobado" para re-emitirlos junto a lo nuevo.`)) return
+    if (!(await confirmar({ titulo: `¿Anular el vale ${folio}?`, mensaje: 'Sus insumos vuelven a «aprobado» para re-emitirlos junto a lo nuevo.', confirmar: 'Anular vale', peligro: true }))) return
     setBusy(id)
     try {
       await anularTicket(id, 'Re-emisión desde bandeja NC')
@@ -1798,7 +1802,7 @@ function InsumosOperadorNC({ nc, todaOT, otIds }: { nc: NcRecepcion; todaOT?: bo
       </div>
 
       {lista.length === 0 ? (
-        <p className="text-[11px] text-gray-400">
+        <p className="text-[11px] text-gray-500">
           {recursos.length === 0 ? 'Sin insumos pedidos para esta OT todavía.' : 'Este hallazgo no tiene insumos pedidos.'}
         </p>
       ) : (
@@ -1884,7 +1888,7 @@ function InsumosOperadorNC({ nc, todaOT, otIds }: { nc: NcRecepcion; todaOT?: bo
                     <button key={p.id} type="button" onClick={() => { setProd(p); setResultados([]) }}
                             className="flex w-full items-center gap-2 border-b border-gray-100 px-2 py-1.5 text-left text-xs last:border-0 hover:bg-gray-50">
                       <span className="flex-1">{p.nombre}</span>
-                      {p.codigo && <span className="font-mono text-[10px] text-gray-400">{p.codigo}</span>}
+                      {p.codigo && <span className="font-mono text-[10px] text-gray-500">{p.codigo}</span>}
                     </button>
                   ))}
                 </div>
@@ -2073,7 +2077,7 @@ function RecursosEquipoModal({ equipo, onClose, onDone }: { equipo: EquipoNC; on
                 <button key={t.nombre} type="button" onClick={() => toggleMec(t.nombre)} title={t.especialidad || undefined}
                   className={`rounded border px-2 py-1 text-[11px] ${on ? 'border-blue-500 bg-blue-500 text-white' : 'border-gray-200 bg-white text-gray-600'}`}>
                   {t.nombre}
-                  {t.especialidad && <span className={`ml-1 text-[9px] ${on ? 'text-blue-100' : 'text-gray-400'}`}>{t.especialidad}</span>}
+                  {t.especialidad && <span className={`ml-1 text-[9px] ${on ? 'text-blue-100' : 'text-gray-500'}`}>{t.especialidad}</span>}
                 </button>
               )
             })}
@@ -2132,7 +2136,7 @@ function RecursosEquipoModal({ equipo, onClose, onDone }: { equipo: EquipoNC; on
             ))}
           </div>
           <button type="button" onClick={() => setMats((s) => [...(s ?? []), { producto_id: '', descripcion: '', cantidad: 1 }])} className="text-xs text-blue-600 mt-1">+ Agregar material</button>
-          <p className="text-[10px] text-gray-400 mt-1">La lista es del conjunto del equipo. Si un material no está en bodega, pulsa «no hay» → se envía una solicitud a bodega asociada a la patente, con la foto que adjuntes (si no adjuntas, va la foto de la NC).</p>
+          <p className="text-[10px] text-gray-500 mt-1">La lista es del conjunto del equipo. Si un material no está en bodega, pulsa «no hay» → se envía una solicitud a bodega asociada a la patente, con la foto que adjuntes (si no adjuntas, va la foto de la NC).</p>
         </div>
       </div>
       <ModalFooter>
