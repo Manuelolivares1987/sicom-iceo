@@ -30,6 +30,7 @@ const accionDe: Record<string, string> = {
   doc_sin_fecha:       'Poner la fecha',
   preventiva_horas:    'Programar',
   calidad_salida:      'Revisar salida',
+  calidad_retencion:   'Firmar punto',
 }
 
 // Adónde lleva una alerta.
@@ -51,6 +52,8 @@ function rutaAlerta(entidadTipo: string | null, tipo?: string | null, entidadId?
     case 'preventiva_horas':    return '/dashboard/mantenimiento/horas-equipos'
     // [MIG743] Salió a arriendo sin liberación: Calidad la revisa en su página.
     case 'calidad_salida':      return '/dashboard/mantenimiento/auditoria-calidad?tab=salidas'
+    // [MIG745] El mecánico pidió inspección de un punto de retención.
+    case 'calidad_retencion':   return '/dashboard/mantenimiento/auditoria-calidad?tab=retencion'
   }
   switch (entidadTipo) {
     case 'no_conformidad': return '/dashboard/mantenimiento/no-conformidades'

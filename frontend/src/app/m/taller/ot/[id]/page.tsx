@@ -25,6 +25,7 @@ import {
 import { RECURSO_ESTADO_LABEL } from '@/lib/services/ot-recursos'
 import { buscarProductos } from '@/lib/services/ot-materiales'
 import { LiberacionCalidadAviso } from '@/components/calidad/liberacion-calidad'
+import { PuntosRetencionOT } from '@/components/calidad/puntos-retencion'
 import {
   useMecanicoOTs, useMecanicoChecklist, useMarcarItem, useQuitarFotoItem, useTimingMecanico,
   useAutoSyncTaller, useNetworkStatus, useRecursosOT, useSolicitarRecurso,
@@ -1369,6 +1370,9 @@ export default function MecanicoOTPage() {
           El checklist completo ya se hizo en una OT anterior: aquí van las {total} tareas que salieron NO OK.
         </p>
       )}
+
+      {/* [MIG745] Puntos de retención: trabajo crítico que firma Calidad antes de finalizar */}
+      {online && <PuntosRetencionOT otId={otId} />}
 
       {/* [MIG743] La OT de entrega no se finaliza sin la liberación de Calidad */}
       {esEntrega && online && ot?.activo_id && <LiberacionCalidadAviso activoId={ot.activo_id} />}
