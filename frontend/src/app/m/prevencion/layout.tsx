@@ -1,6 +1,7 @@
 import SugerenciaWidget from '@/components/sugerencias/sugerencia-widget'
 import { SalidaTerrenoPrevencion } from '@/components/prevencion/salida-terreno'
 import { EnvioAutomaticoInspecciones } from '@/components/prevencion/envio-automatico-inspecciones'
+import { EnvioAutomaticoEpp } from '@/components/prevencion/envio-automatico-epp'
 
 export default function PrevencionMobileLayout({ children }: { children: React.ReactNode }) {
   return (
@@ -13,6 +14,8 @@ export default function PrevencionMobileLayout({ children }: { children: React.R
       <SalidaTerrenoPrevencion />
       {/* [21-11-2026] Las inspecciones APR se envían solas al haber señal. */}
       <EnvioAutomaticoInspecciones />
+      {/* [MIG750] Las entregas de EPP guardadas sin señal también. */}
+      <EnvioAutomaticoEpp />
     </div>
   )
 }
