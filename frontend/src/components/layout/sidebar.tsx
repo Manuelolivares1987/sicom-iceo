@@ -62,6 +62,8 @@ import {
   PackagePlus,
   KeyRound,
   LineChart,
+  PieChart,
+  BookCheck,
 } from 'lucide-react'
 import { useNcPorDecidir } from '@/hooks/use-nc-por-decidir'
 import { cn } from '@/lib/utils'
@@ -158,6 +160,13 @@ const navGroups: NavGroup[] = [
             roles: ['administrador', 'gerencia', 'subgerente_operaciones', 'jefe_operaciones', 'jefe_mantenimiento'],
             tooltip: 'Salidas de bodega Softland por equipo, faena y familia',
           },
+          // [MIG769] La base filtra (fn_resultado_puede_ver: finanzas o gerencia).
+          {
+            label: 'Resultado por equipo', href: '/dashboard/gerencia/resultado', icon: PieChart,
+            badge: 'Nuevo',
+            roles: ['administrador', 'gerencia', 'subgerente_operaciones'],
+            tooltip: 'Ingreso Softland menos costo directo por equipo, contrato, cliente y faena; cuadra con el total del mes',
+          },
         ],
       },
       {
@@ -196,6 +205,13 @@ const navGroups: NavGroup[] = [
             badge: 'Nuevo',
             roles: ['administrador', 'gerencia', 'subgerente_operaciones'],
             tooltip: 'Facturas recibidas en el SII: aceptar o reclamar dentro de los 8 días, cruzadas con OC y recepción',
+          },
+          // [MIG769] Mismo permiso que el resultado; firmar/aprobar = finanzas/editar.
+          {
+            label: 'Cierre del mes', href: '/dashboard/finanzas/cierre', icon: BookCheck,
+            badge: 'Nuevo',
+            roles: ['administrador', 'gerencia', 'subgerente_operaciones'],
+            tooltip: 'Lista del cierre con firmas: quien prepara no aprueba; al cerrar se congela el resultado',
           },
         ],
       },
