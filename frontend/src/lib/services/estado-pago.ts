@@ -1,4 +1,6 @@
 import { supabase } from '@/lib/supabase'
+import type { ReglaReferencia, Referencia, ReglaUf, TipoReferencia } from '@/lib/finanzas/referencias-cliente'
+import type { TipoFuga } from '@/lib/finanzas/fuga-ingresos'
 
 // ============================================================================
 // Tarifas y estados de pago (MIG764)
@@ -41,6 +43,7 @@ export type CondicionContrato = {
   contacto_nombre: string | null
   contacto_email: string | null
   notas: string | null
+  regla_uf?: ReglaUf
   actualizado_at?: string
 }
 
@@ -98,6 +101,8 @@ export type EstadoPagoResumen = {
   respondido_at: string | null; respuesta_nombre: string | null
   exportado_at: string | null; folios_softland: number[] | null; facturado_monto: number | null
   version: number; generado_at: string
+  valor_uf?: number | null; valor_uf_fuente?: 'oficial' | 'manual' | null
+  referencias_faltan?: string[]
 }
 
 export type ListaEstadosPago = {
@@ -106,6 +111,7 @@ export type ListaEstadosPago = {
   estados: EstadoPagoResumen[]
   sin_generar: { contrato_id: string; contrato: string; cliente: string | null }[]
   hay_tarifas_uf: boolean
+  uf_fin_mes?: { fecha: string; valor: number | null }
 }
 
 export type LineaEP = {
@@ -129,6 +135,9 @@ export type DetalleEP = {
   aprobado_por_nombre: string | null; aprobado_at: string | null; exportado_at: string | null
   folios_softland: number[] | null; facturado_monto: number | null; anulado_motivo: string | null
   link_activo: boolean; contacto_nombre: string | null; contacto_email: string | null; puede_gestionar: boolean
+  valor_uf_fecha: string | null; valor_uf_fuente: 'oficial' | 'manual' | null; valor_uf_motivo: string | null
+  regla_uf: ReglaUf; uf_oficial: { fecha: string; valor: number | null } | null
+  regla_referencia: ReglaReferencia; referencias: Referencia[]; referencias_faltan: string[]
   lineas: LineaEP[]
   eventos: { evento: string; detalle: string | null; actor: string | null; at: string }[]
 }
@@ -136,6 +145,20 @@ export type DetalleEP = {
 export type FilaExportada = {
   estado_pago_id: string; cod_aux: string; rut: string | null; cliente: string | null; fecha: string; periodo: string
   contrato: string; patente: string | null; ceco: string | null; glosa: string; neto: number; iva: number; total: number
+  factura?: number; n_facturas?: number
+  referencias?: { tipo: TipoReferencia; codigo: string; numero: string; fecha: string | null; posicion: string | null }[]
+}
+
+export type AlertaFuga = {
+  estado_pago_id: string; contrato: string; estado: EstadoEP; patente: string | null; codigo: string | null
+  tipo: TipoFuga; sentido: 'no_cobrado' | 'cobrado_de_mas'; horas: number | null; dias: number | null
+  monto_estimado: number | null; detalle: string
+}
+
+export type ReglaClienteFila = {
+  cod_aux: string; cliente: string | null; exige_oc: boolean; tipo_oc: string; exige_hes: boolean; tipo_hes: string
+  exige_contrato: boolean; tipo_contrato: string; exige_posicion: boolean; factura_por_hes: boolean; notas: string | null
+  actualizado_at: string; actualizado_por_nombre: string | null
 }
 
 export type Conciliacion = {
@@ -162,12 +185,28 @@ export const exportarEP = (ids: string[], fecha?: string) =>
   rpc<{ filas: FilaExportada[] }>('rpc_estado_pago_exportar', { p_ids: ids, p_fecha: fecha ?? null })
 export const conciliarEP = (periodo: string, marcar: boolean) =>
   rpc<Conciliacion>('rpc_estado_pago_conciliar', { p_periodo: periodo, p_marcar: marcar })
+export const cambiarUfEP = (id: string, valor: number | null, motivo: string) =>
+  rpc<{ ok: boolean; valor_uf: number }>('rpc_estado_pago_uf_cambiar', { p_id: id, p_valor: valor, p_motivo: motivo })
+export const guardarReferenciaEP = (id: string, r: Referencia) =>
+  rpc<{ ok: boolean; id: string; faltan: string[] }>('rpc_estado_pago_referencia_guardar', {
+    p_id: id, p: { tipo: r.tipo, numero: r.numero, fecha: r.fecha, posicion: r.posicion ?? null, patentes: r.patentes ?? [] } })
+export const quitarReferenciaEP = (refId: string) => rpc<{ ok: boolean }>('rpc_estado_pago_referencia_quitar', { p_ref_id: refId })
+export const getFugaEP = (periodo: string) =>
+  rpc<{ periodo: string; tolerancia_horas: number; alertas: AlertaFuga[] } | null>('rpc_estado_pago_fuga', { p_periodo: periodo })
+export const getReglasReferencia = () => rpc<{ puede_editar: boolean; reglas: ReglaClienteFila[] }>('rpc_reglas_referencia_lista')
+export const guardarReglaReferencia = (codAux: string, r: Partial<ReglaClienteFila>) =>
+  rpc<{ ok: boolean }>('rpc_cliente_regla_referencia_guardar', { p_cod_aux: codAux, p: r })
+
+/** Mensaje de la base cuando no hay UF oficial cargada (se ofrece ingresarla a mano). */
+export const esSinUfOficial = (msg: string) => /^Sin UF oficial/.test(msg)
 
 // ─── Link público (sin sesión) ──────────────────────────────────────────────
 export type EPPublico = {
   ok: boolean; motivo?: 'no_existe' | 'revocado' | 'vencido'
   estado?: EstadoEP; periodo?: string; cliente?: string | null; contrato?: string; contrato_nombre?: string
-  valor_uf?: number | null; neto?: number; iva?: number; total?: number; vence?: string | null
+  valor_uf?: number | null; valor_uf_fecha?: string | null; neto?: number; iva?: number; total?: number; vence?: string | null
+  pide?: Pick<ReglaReferencia, 'oc' | 'hes' | 'contrato' | 'posicion' | 'factura_por_hes'>
+  referencias?: Referencia[]
   respuesta?: { estado: EstadoEP; nombre: string | null; comentario: string | null; at: string } | null
   lineas?: { patente: string | null; concepto: string; glosa: string; cantidad: number; unidad: string; precio_unitario: number
              monto: number; motivo: string | null; desde: string | null; hasta: string | null
@@ -180,12 +219,15 @@ export async function getEPPublico(token: string): Promise<EPPublico> {
   return data as EPPublico
 }
 
-export async function responderEP(token: string, accion: 'aprobar' | 'observar', nombre: string, comentario: string | null) {
+export async function responderEP(token: string, accion: 'aprobar' | 'observar', nombre: string, comentario: string | null,
+                                  referencias: Referencia[] = []) {
   const { data, error } = await supabase.rpc('rpc_estado_pago_responder', {
     p_token: token, p_accion: accion, p_nombre: nombre, p_comentario: comentario,
+    p_referencias: referencias.filter((r) => r.numero.trim() !== '').map((r) => ({
+      tipo: r.tipo, numero: r.numero.trim(), fecha: r.fecha, posicion: r.posicion?.trim() || null, patentes: r.patentes ?? [] })),
   })
   if (error) throw new Error(error.message)
-  return data as { ok: boolean; estado: EstadoEP }
+  return data as { ok: boolean; estado: EstadoEP; referencias?: number }
 }
 
 // ─── Formato ────────────────────────────────────────────────────────────────

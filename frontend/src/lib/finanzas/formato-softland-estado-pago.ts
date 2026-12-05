@@ -6,6 +6,11 @@
 // factura. Una fila por patente (CECO = activos.codigo, que es el centro de
 // costo en Softland).
 //
+// MIG768: columna «Factura» (1 de n: si el cliente pide una factura por HES,
+// el estado de pago sale dividido) y hasta 4 referencias (código de tipo
+// según la regla del cliente, folio, fecha y posición), que es lo que la
+// minera valida contra su OC/HES. Formato de referencias también provisional.
+//
 // ⚠ El formato EXACTO de carga de Softland está PENDIENTE con el consultor
 // (igual que el de la conciliación bancaria). Cuando llegue, se cambia SOLO
 // este archivo: columnas (COLUMNAS), separador y nombre del archivo.
@@ -28,6 +33,14 @@ export const COLUMNAS: Columna[] = [
   { titulo: 'Neto', valor: (f) => Math.round(f.neto) },
   { titulo: 'IVA 19%', valor: (f) => Math.round(f.iva) },
   { titulo: 'Total', valor: (f) => Math.round(f.total) },
+  { titulo: 'Factura', valor: (f) => `${f.factura ?? 1} de ${f.n_facturas ?? 1}` },
+  ...[0, 1, 2, 3].flatMap<Columna>((i) => [
+    { titulo: `Ref${i + 1} tipo`, valor: (f) => f.referencias?.[i]?.codigo ?? '' },
+    { titulo: `Ref${i + 1} folio`, valor: (f) => f.referencias?.[i]?.numero ?? '' },
+    { titulo: `Ref${i + 1} fecha`, valor: (f) => (f.referencias?.[i]?.fecha ? fechaDMA(f.referencias[i].fecha!) : '') },
+    { titulo: `Ref${i + 1} posición`, valor: (f) => f.referencias?.[i]?.posicion ?? '' },
+  ]),
+  { titulo: 'Más referencias', valor: (f) => (f.referencias ?? []).slice(4).map((r) => `${r.codigo} ${r.numero} ${r.fecha ? fechaDMA(r.fecha) : ''}`.trim()).join(' | ') },
 ]
 
 export const SEPARADOR = ';'   // Excel en español (Chile) abre ; directo

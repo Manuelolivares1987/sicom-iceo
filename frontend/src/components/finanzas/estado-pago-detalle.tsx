@@ -4,6 +4,8 @@
 // contados, avisos, ajustes con motivo, enviar el link al cliente (copiar o
 // abrir el correo ya escrito — SICOM no envía correos de cobro), retirar,
 // anular y el historial. Todo lo que toca dinero exige señal.
+// [MIG768] Referencias del cliente (HES/OC: sin ellas no sale el archivo) y la
+// UF usada (oficial automática o a mano con motivo).
 
 import { useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
@@ -18,6 +20,7 @@ import { useConfirm } from '@/contexts/confirm-context'
 import { useToast } from '@/contexts/toast-context'
 import { cn } from '@/lib/utils'
 import { EstadoEPBadge, LineasPorPatente, Totales, type LineaVista } from './estado-pago-lineas'
+import { ReferenciasEP, UfEP } from './estado-pago-referencias'
 import {
   agregarAjusteEP, anularEP, enviarEP, fmtPesos, generarEP, getDetalleEP, linkEstadoPago, mailtoEstadoPago,
   nombreMes, quitarAjusteEP, retirarEP, type DetalleEP,
@@ -27,6 +30,7 @@ const EVENTO: Record<string, string> = {
   generado: 'Generado', regenerado: 'Regenerado', ajuste: 'Ajuste', ajuste_quitado: 'Ajuste quitado', enviado: 'Enviado al cliente',
   visto: 'El cliente lo abrió', aprobado: 'Aprobado por el cliente', observado: 'Observado por el cliente', retirado: 'Retirado',
   anulado: 'Anulado', exportado: 'Archivo para Softland', facturado: 'Facturado en Softland',
+  uf_cambiada: 'UF cambiada', referencia: 'Referencia agregada', referencia_quitada: 'Referencia quitada',
 }
 
 export function EstadoPagoDetalle({ id, onClose }: { id: string; onClose: () => void }) {
@@ -90,7 +94,8 @@ export function EstadoPagoDetalle({ id, onClose }: { id: string; onClose: () => 
           {d.estado === 'aprobado' && (
             <p role="status" className="rounded-lg border border-green-300 bg-green-50 p-3 text-sm text-green-900">
               Aprobado por <b>{d.aprobado_por_nombre}</b> el {d.aprobado_at ? new Date(d.aprobado_at).toLocaleString('es-CL', { dateStyle: 'short', timeStyle: 'short' }) : ''}.
-              {d.exportado_at ? ' Ya salió en el archivo para Softland.' : ' Falta exportarlo al archivo para Softland.'}
+              {(d.referencias_faltan ?? []).length > 0 ? ' Falta la referencia del cliente (abajo): sin ella no sale en el archivo para Softland.'
+                : d.exportado_at ? ' Ya salió en el archivo para Softland.' : ' Falta exportarlo al archivo para Softland.'}
             </p>
           )}
           {d.estado === 'facturado' && (
@@ -127,7 +132,9 @@ export function EstadoPagoDetalle({ id, onClose }: { id: string; onClose: () => 
           />
           {d.lineas.length === 0 && <p className="text-sm text-gray-600">Sin líneas.</p>}
 
-          <Totales neto={d.neto} iva={d.iva} total={d.total} valorUf={d.valor_uf} />
+          <Totales neto={d.neto} iva={d.iva} total={d.total} />
+          <UfEP d={d} onCambio={refrescar} />
+          <ReferenciasEP d={d} onCambio={refrescar} />
 
           {ajuste && <FormAjuste d={d} onListo={async () => { setAjuste(false); await refrescar() }} onCancelar={() => setAjuste(false)} />}
 
@@ -188,7 +195,7 @@ export function EstadoPagoDetalle({ id, onClose }: { id: string; onClose: () => 
               <BotonNecesitaSenal className={buttonVariants({ size: 'md', variant: 'ghost' })} disabled={ocupado}
                 onClick={async () => {
                   if (await confirmar({ titulo: '¿Recalcular con los datos de hoy?', mensaje: 'Se rehacen las líneas automáticas; los ajustes manuales se conservan.', confirmar: 'Sí, recalcular' })) {
-                    void correr(() => generarEP(d.contrato_id, d.periodo, d.valor_uf), 'Recalculado')
+                    void correr(() => generarEP(d.contrato_id, d.periodo, null), 'Recalculado')
                   }
                 }}>
                 <RefreshCw className="h-4 w-4" aria-hidden="true" /> Recalcular

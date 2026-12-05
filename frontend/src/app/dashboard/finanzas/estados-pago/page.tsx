@@ -12,11 +12,14 @@
 //   4. Cuando Softland factura, «Cruzar con Softland» marca facturado y
 //      muestra diferencias.
 // Dinero: todo botón exige señal.
+// [MIG768] La UF se toma sola (oficial, carga diaria); solo si falta se pide a
+// mano. Lo aprobado sin la HES/OC que exige el cliente NO sale en el archivo.
+// Abajo, «Posible ingreso no cobrado»: horas GPS vs lo cobrado por patente.
 // ============================================================================
 
 import { useMemo, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { FileDown, FileSpreadsheet, GitCompareArrows, Link2, Play, Receipt } from 'lucide-react'
+import { AlertTriangle, FileDown, FileSpreadsheet, GitCompareArrows, Link2, Play, Receipt, TrendingDown } from 'lucide-react'
 import { useRequireAuth } from '@/hooks/use-require-auth'
 import { Card, CardContent } from '@/components/ui/card'
 import { Spinner } from '@/components/ui/spinner'
@@ -30,9 +33,10 @@ import { useToast } from '@/contexts/toast-context'
 import { EstadoEPBadge, ESTADO_EP } from '@/components/finanzas/estado-pago-lineas'
 import { EstadoPagoDetalle } from '@/components/finanzas/estado-pago-detalle'
 import {
-  conciliarEP, exportarEP, fmtPesos, generarEP, generarMesEP, getEstadosPago, nombreMes, SinPermisoEstadoPago,
-  type Conciliacion, type EstadoEP,
+  conciliarEP, esSinUfOficial, exportarEP, fmtPesos, generarEP, generarMesEP, getEstadosPago, getFugaEP, nombreMes,
+  SinPermisoEstadoPago, type AlertaFuga, type Conciliacion, type EstadoEP,
 } from '@/lib/services/estado-pago'
+import { ETIQUETA_FUGA } from '@/lib/finanzas/fuga-ingresos'
 import { armarArchivoEstadoPago, descargarCsv, NOMBRE_FORMATO, nombreArchivoEstadoPago } from '@/lib/finanzas/formato-softland-estado-pago'
 
 function mesAnterior(): string {
@@ -55,6 +59,7 @@ export default function EstadosPagoPage() {
   const [ocupado, setOcupado] = useState(false)
   const [cruce, setCruce] = useState<Conciliacion | null>(null)
   const { data, isLoading, error } = useQuery({ queryKey: ['estados-pago', periodo], queryFn: () => getEstadosPago(periodo) })
+  const fuga = useQuery({ queryKey: ['estados-pago', 'fuga', periodo], queryFn: () => getFugaEP(periodo), enabled: !!data })
 
   const porEstado = useMemo(() => {
     const m: Partial<Record<EstadoEP, { n: number; total: number }>> = {}
@@ -64,38 +69,49 @@ export default function EstadosPagoPage() {
     return m
   }, [data])
   const aprobados = (data?.estados ?? []).filter((e) => e.estado === 'aprobado')
+  const listos = aprobados.filter((e) => !(e.referencias_faltan ?? []).length)
+  const esperanRef = aprobados.length - listos.length
 
   async function refrescar() { await qc.invalidateQueries({ queryKey: ['estados-pago'] }) }
 
+  // La UF la pone la base (oficial del día que fija el contrato). Solo si aún no está cargada se pide a mano.
   async function generar(contratoId: string | null, valorUf: number | null) {
     setOcupado(true)
+    let faltaUf = false
     try {
       if (contratoId) {
         const r = await generarEP(contratoId, periodo, valorUf)
         toast.success('Estado de pago generado'); setAbierto(r.id)
       } else {
         const r = await generarMesEP(periodo, valorUf)
-        toast.success(`${r.generados} estado(s) de pago generados${r.saltados.length ? `; ${r.saltados.length} sin tocar (ya enviados o aprobados)` : ''}`)
+        toast.success(`${r.generados} estado(s) de pago generados${r.saltados.length ? `; ${r.saltados.length} sin tocar` : ''}`)
         for (const s of r.saltados) toast.info(`${s.contrato}: ${s.motivo}`)
+        faltaUf = valorUf == null && r.saltados.some((s) => esSinUfOficial(s.motivo))
       }
       await refrescar()
-    } catch (e) { toast.error((e as Error).message) } finally { setOcupado(false); setPedirUf(null) }
+    } catch (e) {
+      const msg = (e as Error).message
+      faltaUf = valorUf == null && esSinUfOficial(msg)
+      if (!faltaUf) toast.error(msg)
+    } finally {
+      setOcupado(false)
+      setPedirUf(faltaUf ? { contratoId } : null)
+    }
   }
 
   function pedirGenerar(contratoId: string | null) {
-    if (data?.hay_tarifas_uf) { setPedirUf({ contratoId }); return }
     void generar(contratoId, null)
   }
 
   async function exportar() {
     if (!(await confirmar({
-      titulo: `¿Descargar el archivo para Softland (${aprobados.length})?`,
+      titulo: `¿Descargar el archivo para Softland (${listos.length})?`,
       mensaje: `Solo los aprobados por el cliente. Columnas en ${NOMBRE_FORMATO}: se cargan en Softland para emitir la factura.`,
       confirmar: 'Sí, descargar',
     }))) return
     setOcupado(true)
     try {
-      const r = await exportarEP(aprobados.map((e) => e.id))
+      const r = await exportarEP(listos.map((e) => e.id))
       descargarCsv(nombreArchivoEstadoPago(periodo), armarArchivoEstadoPago(r.filas))
       toast.success(`Archivo con ${r.filas.length} fila(s) descargado`)
       await refrescar()
@@ -137,13 +153,27 @@ export default function EstadosPagoPage() {
           <BotonNecesitaSenal className={buttonVariants({ size: 'md' })} disabled={ocupado} onClick={() => pedirGenerar(null)}>
             <Play className="h-4 w-4" aria-hidden="true" /> Generar {nombreMes(periodo)}
           </BotonNecesitaSenal>
-          <BotonNecesitaSenal className={buttonVariants({ size: 'md', variant: 'outline' })} disabled={ocupado || aprobados.length === 0} onClick={() => void exportar()}>
-            <FileDown className="h-4 w-4" aria-hidden="true" /> Archivo para Softland ({aprobados.length})
+          <BotonNecesitaSenal className={buttonVariants({ size: 'md', variant: 'outline' })} disabled={ocupado || listos.length === 0} onClick={() => void exportar()}>
+            <FileDown className="h-4 w-4" aria-hidden="true" /> Archivo para Softland ({listos.length})
           </BotonNecesitaSenal>
           <BotonNecesitaSenal className={buttonVariants({ size: 'md', variant: 'ghost' })} disabled={ocupado} onClick={() => void cruzar()}>
             <GitCompareArrows className="h-4 w-4" aria-hidden="true" /> Cruzar con Softland
           </BotonNecesitaSenal>
         </div>
+      )}
+
+      {esperanRef > 0 && (
+        <p role="status" className="flex items-center gap-1.5 rounded-lg border border-red-300 bg-red-50 p-3 text-sm text-red-900">
+          <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
+          {esperanRef} aprobado(s) esperan la HES/OC del cliente: no salen en el archivo para Softland hasta agregarla.
+        </p>
+      )}
+      {data.hay_tarifas_uf && data.uf_fin_mes && (
+        <p className="text-xs text-gray-600">
+          UF del {data.uf_fin_mes.fecha.split('-').reverse().join('-')}: {data.uf_fin_mes.valor != null
+            ? <><b>${Number(data.uf_fin_mes.valor).toLocaleString('es-CL', { minimumFractionDigits: 2 })}</b> (oficial, se carga sola cada día)</>
+            : 'aún no publicada; se cargará sola'}.
+        </p>
       )}
 
       <ul className="grid grid-cols-2 gap-2 sm:grid-cols-5" aria-label="Resumen por estado">
@@ -184,6 +214,11 @@ export default function EstadosPagoPage() {
                       <p className="font-medium text-gray-900">{e.contrato}</p>
                       <p className="text-xs text-gray-600">{e.cliente}</p>
                       {e.n_avisos > 0 && <p className="text-xs font-medium text-amber-800">{e.n_avisos} aviso(s) por revisar</p>}
+                      {(e.referencias_faltan ?? []).length > 0 && (
+                        <p className="text-xs font-semibold text-red-800" title={(e.referencias_faltan ?? []).join('; ')}>
+                          {(e.referencias_faltan ?? []).some((f) => /HES/.test(f)) ? 'Falta HES' : 'Falta referencia'} del cliente
+                        </p>
+                      )}
                     </td>
                     <td className="hidden px-3 py-2 tabular-nums text-gray-700 sm:table-cell">{e.n_patentes}</td>
                     <td className="px-3 py-2 text-right font-semibold tabular-nums text-gray-900">{fmtPesos(e.total)}</td>
@@ -224,6 +259,8 @@ export default function EstadosPagoPage() {
         </Card>
       )}
 
+      <FugaIngresos alertas={fuga.data?.alertas ?? []} cargando={fuga.isLoading} onAbrir={setAbierto} />
+
       <p className="flex items-center gap-1.5 text-xs text-gray-600">
         <Link2 className="h-3.5 w-3.5" aria-hidden="true" /> {ESTADO_EP.enviado.ayuda}. <FileSpreadsheet className="ml-2 h-3.5 w-3.5" aria-hidden="true" /> SICOM no emite facturas: el archivo se carga en Softland.
       </p>
@@ -231,9 +268,10 @@ export default function EstadosPagoPage() {
       {abierto && <EstadoPagoDetalle id={abierto} onClose={() => setAbierto(null)} />}
 
       {pedirUf && (
-        <Modal open onClose={() => setPedirUf(null)} title="Valor de la UF" description="Hay tarifas en UF este mes: se convierten a pesos con este valor.">
+        <Modal open onClose={() => setPedirUf(null)} title="Falta la UF oficial"
+               description="Todavía no está cargada la UF del día que fija el contrato (se carga sola cada mañana). Puede esperar o escribirla a mano.">
           <Input label="Valor UF ($)" inputMode="decimal" value={uf} onChange={(e) => setUf(e.target.value)} placeholder="39876,54"
-                 helperText="Use el valor del día que acuerda el contrato (normalmente el último día del mes)." />
+                 helperText="Queda marcada «a mano» en el estado de pago; luego puede volver a la oficial." />
           <ModalFooter className="-mx-6 -mb-6 mt-4">
             <Button variant="ghost" onClick={() => setPedirUf(null)}>Volver</Button>
             <BotonNecesitaSenal className={buttonVariants({ size: 'md' })} disabled={ocupado}
@@ -285,5 +323,41 @@ export default function EstadosPagoPage() {
         </Modal>
       )}
     </div>
+  )
+}
+
+function FugaIngresos({ alertas, cargando, onAbrir }: { alertas: AlertaFuga[]; cargando: boolean; onAbrir: (id: string) => void }) {
+  const noCobrado = alertas.filter((a) => a.sentido === 'no_cobrado').reduce((t, a) => t + Number(a.monto_estimado ?? 0), 0)
+  return (
+    <Card>
+      <CardContent>
+        <h2 className="flex items-center gap-1.5 text-sm font-semibold text-gray-900">
+          <TrendingDown className="h-4 w-4" aria-hidden="true" /> Posible ingreso no cobrado
+        </h2>
+        <p className="text-xs text-gray-600">Horas del GPS contra lo cobrado, por patente. Revise cada caso: puede corresponder un ajuste o regenerar.</p>
+        {cargando && <div className="py-3"><Spinner /></div>}
+        {!cargando && alertas.length === 0 && <p className="mt-2 text-sm text-green-800">Sin diferencias entre el GPS y lo cobrado este mes.</p>}
+        {alertas.length > 0 && (
+          <>
+            {noCobrado > 0 && <p className="mt-2 text-sm text-gray-900">Estimado sin cobrar: <b className="tabular-nums">{fmtPesos(noCobrado)}</b> neto.</p>}
+            <ul className="mt-2 divide-y divide-gray-100" aria-label="Diferencias GPS vs cobrado">
+              {alertas.map((a, i) => (
+                <li key={`${a.estado_pago_id}-${a.patente}-${a.tipo}-${i}`} className="flex flex-wrap items-start justify-between gap-2 py-2 text-sm">
+                  <div>
+                    <p className="text-gray-900"><span className="font-mono font-semibold">{a.patente ?? a.codigo}</span> · {a.contrato} ·{' '}
+                      <span className={a.sentido === 'cobrado_de_mas' ? 'font-semibold text-amber-900' : 'font-semibold text-red-800'}>{ETIQUETA_FUGA[a.tipo] ?? a.tipo}</span></p>
+                    <p className="text-xs text-gray-600">{a.detalle}</p>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    {a.monto_estimado != null && <span className="tabular-nums text-gray-900">{a.monto_estimado > 0 ? '+' : ''}{fmtPesos(a.monto_estimado)}</span>}
+                    <Button size="sm" variant="outline" onClick={() => onAbrir(a.estado_pago_id)} aria-label={`Revisar ${a.patente ?? a.codigo} en ${a.contrato}`}>Revisar</Button>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
+      </CardContent>
+    </Card>
   )
 }
