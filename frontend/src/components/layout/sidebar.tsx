@@ -57,6 +57,7 @@ import {
   FileWarning,
   PackagePlus,
   KeyRound,
+  LineChart,
 } from 'lucide-react'
 import { useNcPorDecidir } from '@/hooks/use-nc-por-decidir'
 import { cn } from '@/lib/utils'
@@ -165,6 +166,12 @@ const navGroups: NavGroup[] = [
             badge: 'Nuevo',
             roles: ['administrador', 'gerencia', 'subgerente_operaciones'],
             tooltip: 'Cartera de clientes desde Softland: vencido, por vencer y quién paga cómo',
+          },
+          {
+            label: 'Flujo de caja', href: '/dashboard/finanzas/flujo-caja', icon: LineChart,
+            badge: 'Nuevo',
+            roles: ['administrador', 'gerencia', 'subgerente_operaciones'],
+            tooltip: 'Cobros esperados semana a semana según cómo paga cada cliente, y lo que está en riesgo',
           },
         ],
       },
