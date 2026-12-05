@@ -1,5 +1,6 @@
 'use client'
 
+import { PatenteExternaRapida } from '@/components/combustible/patente-externa-rapida'
 import { useEffect, useMemo, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import {
@@ -417,6 +418,7 @@ export function SalidaCombustibleForm() {
                     <option key={v.id} value={v.id}>{v.patente} · {v.empresa}</option>
                   ))}
                 </select>
+                <PatenteExternaRapida externos={externos} onCreada={(todos, nueva) => { setExternos(todos); setVehiculoExternoId(nueva.id) }} />
               </div>
               <div>
                 <label className="block text-xs font-medium text-gray-700 mb-1">Kilometraje del vehículo * (km)</label>
