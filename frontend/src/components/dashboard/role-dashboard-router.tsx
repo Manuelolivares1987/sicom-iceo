@@ -1,5 +1,6 @@
 'use client'
 
+import { Suspense } from 'react'
 /**
  * RoleDashboardRouter — entrega el dashboard correspondiente al rol del
  * usuario autenticado. Si no hay rol o el rol no tiene dashboard especifico
@@ -30,7 +31,7 @@ import { AdminDashboard } from './roles/admin-dashboard'
 // [05-12-2026] El jefe de taller abre en «Hoy en el taller»: 6 tarjetas con una acción cada una.
 import { HoyEnElTaller } from '@/components/operaciones/hoy-en-el-taller'
 import { TecnicoDashboard } from './roles/tecnico-dashboard'
-import { BodegueroDashboard } from './roles/bodeguero-dashboard'
+import { MiBodega } from '@/components/bodega/mi-bodega'
 import { AbastecimientoDashboard } from './roles/abastecimiento-dashboard'
 import { PrevencionDashboard } from './roles/prevencion-dashboard'
 
@@ -65,7 +66,8 @@ export function RoleDashboardRouter({ fallback }: RoleDashboardRouterProps) {
       return <TecnicoDashboard />
 
     case 'bodeguero':
-      return <BodegueroDashboard />
+      // [05-12-2026] Mi bodega: los 4 mundos (taller, combustible, lubricantes, bodegas).
+      return <Suspense fallback={null}><MiBodega /></Suspense>
 
     case 'operador_abastecimiento':
       return <AbastecimientoDashboard />
