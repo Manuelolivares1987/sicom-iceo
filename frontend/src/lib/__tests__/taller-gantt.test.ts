@@ -1,5 +1,19 @@
 import { describe, expect, it } from 'vitest'
-import { carrilesDe, colocarBarras, diasVisibles, etiquetaEstadoBarra, lunesDe, papelCorto, textoPapel } from '@/lib/taller-gantt'
+import { carrilesDe, colocarBarras, diasVisibles, etiquetaEstadoBarra, lunesDe, papelCorto, textoPapel, ultimaVista } from '@/lib/taller-gantt'
+
+describe('ultimaVista (MIG773)', () => {
+  const ahora = new Date('2026-12-06T12:00:00Z')
+  const hace = (min: number) => new Date(ahora.getTime() - min * 60_000).toISOString()
+  it('verde antes de 10 min, ámbar hasta 1 h, rojo después o nunca', () => {
+    expect(ultimaVista(hace(0.5), ahora)).toEqual({ texto: 'Última vez vista: hace menos de 1 min', color: 'verde' })
+    expect(ultimaVista(hace(9), ahora)).toEqual({ texto: 'Última vez vista: hace 9 min', color: 'verde' })
+    expect(ultimaVista(hace(10), ahora).color).toBe('ambar')
+    expect(ultimaVista(hace(60), ahora).color).toBe('ambar')
+    expect(ultimaVista(hace(61), ahora)).toEqual({ texto: 'Última vez vista: hace 1 h', color: 'rojo' })
+    expect(ultimaVista(hace(3 * 24 * 60), ahora).texto).toBe('Última vez vista: hace 3 días')
+    expect(ultimaVista(null, ahora)).toEqual({ texto: 'Nunca vista', color: 'rojo' })
+  })
+})
 
 // 02-11-2026 es lunes.
 const dias = diasVisibles('2026-11-02', '2026-11-14')

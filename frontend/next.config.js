@@ -202,6 +202,21 @@ const withPWA = require('@ducanh2912/next-pwa').default({
           }],
         },
       },
+      // [MIG773] El televisor del taller (/pantalla-taller/<token>): un PC que
+      // se reinicia sin red no debe caer en /offline. Se guarda la página (los
+      // JS quedan en next-static-js-assets) y la propia página muestra los
+      // últimos datos guardados con «SIN CONEXIÓN — datos de las HH:MM». Los
+      // datos NO pasan por esta caché: Supabase sigue NetworkOnly.
+      {
+        urlPattern: ({ request, url, sameOrigin }) =>
+          sameOrigin && url.pathname.startsWith('/pantalla-taller/') && request.mode === 'navigate',
+        handler: 'NetworkFirst',
+        options: {
+          cacheName: 'pantalla-taller-paginas',
+          networkTimeoutSeconds: 10,
+          expiration: { maxEntries: 4, maxAgeSeconds: 365 * 24 * 60 * 60 },
+        },
+      },
       // [19-11-2026] Las reglas por defecto «pages» y «pages-rsc» esperan a la
       // red SIN límite: con señal a medias, cambiar de pantalla (o el guard que
       // manda a cada uno a su faena) quedaba colgado para siempre. Mismo
