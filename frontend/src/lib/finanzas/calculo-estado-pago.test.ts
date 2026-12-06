@@ -1,6 +1,8 @@
 // Reglas del estado de pago (espejo de fn_ep_calcular, MIG764). Montos de juguete.
 import { describe, expect, it } from 'vitest'
-import { calcularLineas, diasDescontados, redondear, textoDias, totales, type EntradaCalculo } from './calculo-estado-pago'
+import {
+  avisoSaltoHorometro, calcularLineas, diasDescontados, horasDelMes, redondear, textoDias, totales, type EntradaCalculo,
+} from './calculo-estado-pago'
 import { fechaIso, filasDesdeTabla, numeroChile } from './importar-tarifas'
 import { armarArchivoEstadoPago } from './formato-softland-estado-pago'
 
@@ -90,6 +92,42 @@ describe('UF, horas extra y tope', () => {
   it('el tope corta el total de la patente', () => {
     expect(montos({ ...base, horas: 300, horasIncluidasMes: 180, valorHoraExtra: 15_000, tope: 4_000_000 }))
       .toEqual([['arriendo', 1, 3_000_000], ['horas_extra', 120, 1_800_000], ['tope', 1, -800_000]])
+  })
+})
+
+describe('tarifa que cambia a mitad de mes (MIG772, caso 4.06)', () => {
+  // Contrato «no prorratea»; noviembre (30 días): 3.100.000 hasta el 15 y 3.410.000 desde el 16, tope 3.000.000.
+  const tramo = (valor: number): EntradaCalculo => ({ ...base, valor, prorratea: false, diasFacturables: 15, tope: 3_000_000, variasTarifas: true })
+  it('cada tramo se prorratea por sus días aunque el contrato no prorratee', () => {
+    expect(montos(tramo(3_100_000))).toEqual([['arriendo', 15, 1_550_000], ['tope', 1, -50_000]])
+    expect(montos(tramo(3_410_000))).toEqual([['arriendo', 15, 1_705_000], ['tope', 1, -205_000]])
+    // Total del mes = el tope completo una sola vez (antes: 6.000.000, dos meses y dos topes).
+    const neto = totales([...calcularLineas(tramo(3_100_000)), ...calcularLineas(tramo(3_410_000))].map((l) => l.monto)).neto
+    expect(neto).toBe(3_000_000)
+  })
+  it('el mínimo de horas también se prorratea por tramo', () => {
+    const hor: EntradaCalculo = { ...base, modalidad: 'horaria', valor: 10_000, prorratea: false, diasFacturables: 15, horas: 50, minimoHorasMes: 200 }
+    expect(montos({ ...hor, variasTarifas: true })).toEqual([['arriendo', 50, 500_000], ['minimo_horas', 50, 500_000]])
+    // Una sola tarifa en un mes parcial con «no prorratea»: sigue cobrando el mínimo completo (regla del contrato).
+    expect(montos(hor)).toEqual([['arriendo', 50, 500_000], ['minimo_horas', 150, 1_500_000]])
+  })
+  it('con una sola tarifa el tope no se prorratea (igual que antes)', () => {
+    expect(montos({ ...base, prorratea: true, diasFacturables: 15, tope: 1_000_000 })).toEqual([['arriendo', 15, 1_500_000], ['tope', 1, -500_000]])
+  })
+})
+
+describe('horómetro con salto (MIG772, caso 4.15)', () => {
+  it('cada día cuenta 24 h como máximo y se informa el salto', () => {
+    const r = horasDelMes([{ fecha: '2026-11-09', horas: 10 }, { fecha: '2026-11-10', horas: 5000 }, { fecha: '2026-11-11', horas: -3 }])
+    expect(r.horas).toBe(34)
+    expect(r.saltos).toEqual([{ fecha: '2026-11-10', horas: 5000 }])
+    expect(avisoSaltoHorometro('PRUEBA-772', r.saltos[0]))
+      .toBe('PRUEBA-772: Horómetro con salto: 5000 h en un día (10-11). Se cobraron 24 h; si corresponde cobrar más, agregue un ajuste manual con motivo.')
+  })
+  it('por hora: se cobra lo topado, no el salto', () => {
+    const { horas } = horasDelMes([...Array.from({ length: 29 }, (_, i) => ({ fecha: `2026-11-${String(i + 1).padStart(2, '0')}`, horas: 10 })),
+                                   { fecha: '2026-11-30', horas: 5000 }])
+    expect(montos({ ...base, modalidad: 'horaria', valor: 10_000, horas })).toEqual([['arriendo', 314, 3_140_000]])
   })
 })
 

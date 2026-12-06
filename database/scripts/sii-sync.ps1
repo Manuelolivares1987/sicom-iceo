@@ -41,7 +41,7 @@ param(
     [switch]$SinRcvAutomatico
 )
 $ErrorActionPreference = 'Stop'
-$VERSION   = '1.0'
+$VERSION   = '1.1'
 $scriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $repoDir   = (Resolve-Path (Join-Path $scriptDir '..\..')).Path
 $dataDir   = Join-Path $env:LOCALAPPDATA 'SICOM\sii-sync'
@@ -221,7 +221,7 @@ if ($ProbarToken) {
 # Corrida
 # ----------------------------------------------------------------------------
 $cfg = Leer-Config
-$stats = [ordered]@{ csv = 0; xml = 0; rcv_auto = 0; subidos = 0; consultados = 0; cola = 0; enviados = 0; simulados = 0; errores = 0 }
+$stats = [ordered]@{ csv = 0; xml = 0; rcv_auto = 0; subidos = 0; consultados = 0; cola = 0; enviados = 0; simulados = 0; por_confirmar = 0; xml_descartados = 0; errores = 0 }
 $ultimoError = $null
 
 function Rpc($nombre, $cuerpo) {
@@ -268,8 +268,11 @@ try {
         catch { $stats.errores++; Log "CSV $($a.Name): $($_.Exception.Message)" }
     }
     foreach ($a in Get-ChildItem (Join-Path $bandeja 'xml') -Include *.xml -Recurse -File) {
-        try { $l = @(Read-DteXml $a.FullName | Where-Object { -not $_.rut_receptor -or $_.rut_receptor -eq $cfg.rut_empresa })
-              $l | ForEach-Object { $_.Remove('rut_receptor'); [void]$dtes.Add($_) }; $stats.xml += @($l).Count
+        # MIG772: solo XML emitidos a la empresa; sin RUTRecep o con otro RUT se descartan.
+        try { $sel = Select-DteDeEmpresa @(Read-DteXml $a.FullName) $cfg.rut_empresa
+              foreach ($f in @($sel.descartados)) { $stats.xml_descartados++
+                  Log "XML $($a.Name): descartado folio $($f.folio) de $($f.rut_emisor): el receptor '$($f.rut_receptor)' no es la empresa." }
+              @($sel.conservados) | ForEach-Object { [void]$dtes.Add($_) }; $stats.xml += @($sel.conservados).Count
               Move-Item $a.FullName (Join-Path $bandeja ("procesados\{0:yyyyMMdd-HHmm}-{1}" -f (Get-Date), $a.Name)) -Force }
         catch { $stats.errores++; Log "XML $($a.Name): $($_.Exception.Message)" }
     }
@@ -325,14 +328,21 @@ try {
     Log "Registro de Reclamo: $($stats.consultados) facturas consultadas"
 
     # 3) Cola de acciones decididas por personas en SICOM.
-    $cola = @(Rpc 'rpc_sii_cola_pendiente' @{ p_secreto = $cfg.secreto })
+    # MIG772: el agente informa su modo. En modo real SICOM entrega solo lo
+    # decidido despues de activarlo o lo confirmado por una persona.
+    $cola = @(Rpc 'rpc_sii_cola_pendiente' @{ p_secreto = $cfg.secreto; p_modo = $cfg.modo })
     foreach ($c in $cola) {
         if (-not $c.id) { continue }
         $stats.cola++
         $desc = "$($c.accion) a $($c.rut_emisor) tipo $($c.tipo_dte) folio $($c.folio)"
         if ($cfg.modo -ne 'real') {
             $stats.simulados++
-            Log "SIMULACION: habria enviado $desc (no se envio; queda pendiente en SICOM)."
+            Log "SIMULACION: habria enviado $desc (no se envio; queda pendiente en SICOM y, al activar el modo real, por confirmar)."
+            continue
+        }
+        if ($c.por_confirmar) {
+            $stats.por_confirmar++
+            Log "Saltada $desc`: se decidio en simulacion y nadie confirmo el envio en SICOM."
             continue
         }
         try {
@@ -346,7 +356,7 @@ try {
         if ($r.estado -eq 'enviado') { $stats.enviados++ } elseif ($r.estado -eq 'error') { $stats.errores++ }
         Log "ENVIADO $desc -> codResp $($res.codResp) $($res.descResp) (SICOM: $($r.estado))"
     }
-    Log "Cola: $($stats.cola) acciones, $($stats.enviados) enviadas, $($stats.simulados) en simulacion"
+    Log "Cola: $($stats.cola) acciones, $($stats.enviados) enviadas, $($stats.simulados) en simulacion, $($stats.por_confirmar) por confirmar"
 }
 catch {
     $ultimoError = $_.Exception.Message

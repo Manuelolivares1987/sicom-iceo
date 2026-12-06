@@ -120,3 +120,55 @@ test('proveedores: vencen pronto, cruce en palabras y reclamo con motivo a la co
   expect(erroresJs).toEqual([])
 })
 
+
+test('proveedores: XML que no coincide con el SII y decisiones de la simulación por confirmar (MIG772)', async ({ page, fake, conSesion, erroresJs }) => {
+  const enCola = (id: string) => ({ id, accion: 'ACD', estado: 'pendiente', motivo: null, solicitado_at: horas(-30),
+    solicitado_por: 'Administración', cod_resp: null, glosa_resp: null, enviado_at: null, confirmado_at: null, por_confirmar: true })
+  const bandeja = {
+    ahora: new Date().toISOString(),
+    puede_decidir: true,
+    agente: { modo: 'real', ambiente: 'produccion', equipo: 'PC-OFICINA', version: '1.1', modo_real_desde: horas(-2),
+      ultimo_latido: horas(-1), ultima_descarga: horas(-1), ultimo_error: null, stats: {} },
+    kpi: { cerradas: 0, aceptadas_en_plazo: 0, reclamadas_en_plazo: 0, tacitas: 0, monto_en_riesgo: 0, monto_en_riesgo_diferencia: 0,
+      abiertas: 1, sin_oc: 0, por_enviar: 2, por_confirmar: 2, xml_no_coincide: 1 },
+    dtes: [
+      dte({ id: 'd-3001', folio: 3001, tiene_xml: true, en_softland: true, xml_no_coincide: true, xml_total: 1_300_000, cruce: hechos({}) }),
+      dte({ id: 'd-3002', folio: 3002, estado: 'aceptar', accion: 'ACD', cruce: hechos({}), ultima_accion: enCola('cola-a') }),
+      dte({ id: 'd-3003', folio: 3003, estado: 'aceptar', accion: 'ACD', cruce: hechos({}), ultima_accion: enCola('cola-b') }),
+    ],
+  }
+  fake.comoPerfil({ rol: 'administrador', nombre_completo: 'Administración' }, null)
+  fake.rpcs.rpc_sii_bandeja = () => bandeja
+  fake.rpcs.rpc_sii_confirmar_envio = (c) => {
+    const ids = c.p_ids as string[]
+    for (const d of bandeja.dtes) {
+      const a = d.ultima_accion as { id: string } | null
+      if (a && ids.includes(a.id)) Object.assign(a, { por_confirmar: false, confirmado_at: new Date().toISOString() })
+    }
+    return { confirmadas: ids.length }
+  }
+  await conSesion()
+
+  await page.goto('/dashboard/finanzas/proveedores/')
+  await expect(page.getByRole('heading', { name: 'Facturas de proveedores' })).toBeVisible()
+  // D: el XML trae otro total; manda el SII y se avisa.
+  await expect(page.getByText('XML no coincide con el SII (el XML dice $1.300.000): se usan los montos del SII').first()).toBeVisible()
+
+  // H: lo decidido en simulación no sale solo al activar el modo real.
+  await expect(page.getByText(/2 decisiones tomadas en simulación/).first()).toBeVisible()
+  await page.getByRole('button', { name: /^Decididas/ }).click()
+  await expect(page.getByText(/decidida en simulación .* no se envía al SII hasta que alguien confirme el envío/)).toHaveCount(2)
+  await expect(page.getByRole('button', { name: 'Confirmar envío factura 3002' })).toBeVisible()
+  await page.getByRole('button', { name: 'Confirmar todas' }).click()
+  const confirma = page.getByRole('dialog', { name: /¿Enviar al SII 2 decisiones tomadas en simulación\?/ })
+  await expect(confirma).toBeVisible()
+  await confirma.getByRole('button', { name: 'Confirmar envío' }).click()
+
+  await expect.poll(() => fake.rpcLlamadas('rpc_sii_confirmar_envio').length).toBe(1)
+  expect(fake.rpcLlamadas('rpc_sii_confirmar_envio')[0].cuerpo).toEqual({ p_ids: ['cola-a', 'cola-b'] })
+  await expect(page.getByText(/decisiones tomadas en simulación/)).toHaveCount(0)
+  await expect(page.getByText(/Aceptación por enviar al SII · pedido por Administración/)).toHaveCount(2)
+
+  await sinPantallaDeError(page)
+  expect(erroresJs).toEqual([])
+})

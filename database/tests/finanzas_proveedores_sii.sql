@@ -196,7 +196,10 @@ BEGIN
     -- T07 ─ el agente procesa la cola
     PERFORM pg_temp.como_anon();
     SET LOCAL ROLE anon;
-    v_r := rpc_sii_cola_pendiente(S);
+    -- [MIG772] El agente pide la cola en modo real. En esta prueba todo ocurre
+    -- en la misma transacción (mismo NOW()), así que la decisión cuenta como
+    -- tomada al activar el modo real y sale sin confirmación.
+    v_r := rpc_sii_cola_pendiente(S, 'real');
     IF (SELECT count(*) FROM jsonb_array_elements(v_r) e WHERE (e->>'id')::UUID = v_cola) <> 1 THEN
         RAISE EXCEPTION 'T07 la cola no trae la acción';
     END IF;

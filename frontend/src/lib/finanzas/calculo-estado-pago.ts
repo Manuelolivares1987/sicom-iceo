@@ -20,6 +20,11 @@
 //    garantizado»; la indisponibilidad rebaja ese mínimo, nunca lo trabajado.
 //  · Horas extra (mensual/diaria): horas sobre las incluidas × valor hora extra.
 //  · Tope: si la suma de la patente pasa el tope mensual, línea negativa.
+//  · [MIG772] Varias tarifas en el mes (cambio a mitad de mes): cada tramo se
+//    prorratea SIEMPRE por sus días, con tope y mínimo de horas prorrateados;
+//    «no prorratea» vale solo para meses parciales de entrada/salida.
+//  · [MIG772] Un día no tiene más de 24 h: el exceso es un salto del horómetro;
+//    se cobran 24 h y el estado de pago avisa (horasDelMes / avisoSaltoHorometro).
 //  · Montos en CLP enteros (la UF se convierte antes, con el valor del mes).
 // ============================================================================
 
@@ -45,6 +50,8 @@ export type EntradaCalculo = {
   horasIncluidasMes?: number | null
   valorHoraExtra?: number | null
   tope?: number | null
+  /** El tramo es uno de varios (la tarifa cambió dentro del mes). MIG772. */
+  variasTarifas?: boolean
 }
 
 export type LineaCalculo = { concepto: Concepto; cantidad: number; unidad: 'mes' | 'día' | 'hora'; precio: number; monto: number }
@@ -70,7 +77,7 @@ export function calcularLineas(e: EntradaCalculo): LineaCalculo[] {
   if (!(e.diasFacturables > 0)) return out
   const desc = diasDescontados(e)
   const horas = Math.max(e.horas ?? 0, 0)
-  const parcial = e.prorratea && e.diasFacturables < e.diasMes
+  const parcial = (e.prorratea || !!e.variasTarifas) && e.diasFacturables < e.diasMes
   const base = e.baseDias === '30' ? 30 : e.diasMes
   let sub = 0
   const push = (l: LineaCalculo) => { out.push(l); sub += l.monto }
@@ -109,12 +116,38 @@ export function calcularLineas(e: EntradaCalculo): LineaCalculo[] {
     if (exc > 0) push({ concepto: 'horas_extra', cantidad: redondear(exc, 2), unidad: 'hora', precio: redondear(extra, 2), monto: redondear(extra * exc) })
   }
 
-  const tope = e.tope ?? 0
+  const tope = e.variasTarifas && e.diasFacturables < e.diasMes
+    ? ((e.tope ?? 0) * e.diasFacturables) / e.diasMes
+    : (e.tope ?? 0)
   if (tope > 0 && sub > redondear(tope)) {
     const m = redondear(tope) - sub
     out.push({ concepto: 'tope', cantidad: 1, unidad: 'mes', precio: m, monto: m })
   }
   return out
+}
+
+/** Horas que se cobran en un día como máximo (MIG772). */
+export const MAX_HORAS_DIA = 24
+
+/**
+ * Horas del mes con el tope de 24 h por día (como fn_ep_construir y la fuga).
+ * Devuelve también los días con salto del horómetro (más de 24 h).
+ */
+export function horasDelMes(dias: { fecha: string; horas: number }[]): { horas: number; saltos: { fecha: string; horas: number }[] } {
+  let horas = 0
+  const saltos: { fecha: string; horas: number }[] = []
+  for (const d of dias) {
+    const h = Math.max(d.horas || 0, 0)
+    horas += Math.min(h, MAX_HORAS_DIA)
+    if (h > MAX_HORAS_DIA) saltos.push({ fecha: d.fecha, horas: h })
+  }
+  return { horas, saltos }
+}
+
+/** Mismo texto que el aviso del estado de pago (fn_ep_construir, MIG772). Fecha ISO yyyy-mm-dd. */
+export function avisoSaltoHorometro(patente: string, s: { fecha: string; horas: number }): string {
+  const [, m, d] = s.fecha.slice(0, 10).split('-')
+  return `${patente}: Horómetro con salto: ${redondear(s.horas)} h en un día (${d}-${m}). Se cobraron 24 h; si corresponde cobrar más, agregue un ajuste manual con motivo.`
 }
 
 /** Neto, IVA 19 % y total, como fn_ep_totales. */

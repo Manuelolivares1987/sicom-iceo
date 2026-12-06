@@ -201,6 +201,7 @@ function ResumenCondicion({ c, clientes }: { c: CondicionContrato | null; client
       <div><dt className="text-xs text-gray-600">Indisponibilidad ({c.codigos_indisponible.join('/')})</dt>
         <dd className="text-gray-900">{!c.descuenta_indisponibilidad ? 'No descuenta'
           : `Descuenta desde ${c.umbral_horas} h${c.modo_umbral === 'exceso' ? ', solo el exceso' : ', todo'}`}</dd></div>
+      <div><dt className="text-xs text-gray-600">Días que se cobran</dt><dd className="text-gray-900">{c.codigos_facturables.join('/')}{c.codigos_facturables.includes('L') ? ' (Leasing se cobra)' : ' (Leasing no se cobra)'}</dd></div>
       <div><dt className="text-xs text-gray-600">Mes parcial</dt><dd className="text-gray-900">{c.prorratea ? `Prorratea por ${c.base_dias === '30' ? '30 días' : 'días calendario'}` : 'Cobra el mes completo'}</dd></div>
       <div><dt className="text-xs text-gray-600">Incluye</dt><dd className="text-gray-900">{[c.incluye_combustible && 'combustible', c.incluye_recobros && 'recobros'].filter(Boolean).join(' y ') || 'solo arriendo'}</dd></div>
       <div><dt className="text-xs text-gray-600">Valor de la UF</dt><dd className="text-gray-900">{NOMBRE_REGLA_UF[c.regla_uf ?? 'ultimo_dia']} (se carga sola)</dd></div>
@@ -325,6 +326,12 @@ function ModalTarifa({ contrato, panel, activoInicial, onClose }: { contrato: Co
   )
 }
 
+/** Códigos de estado diario que se cobran: conserva los del contrato y solo pone o quita la L (MIG772). */
+function codigosFacturables(actuales: string[] | null | undefined, cobraLeasing: boolean): string[] {
+  const base = (actuales && actuales.length ? actuales : ['A', 'C', 'L']).filter((x) => x !== 'L')
+  return cobraLeasing ? [...base, 'L'] : base
+}
+
 function ModalCondicion({ contrato, panel, onClose }: { contrato: ContratoTarifas; panel: PanelTarifas; onClose: () => void }) {
   const qc = useQueryClient()
   const toast = useToast()
@@ -337,6 +344,8 @@ function ModalCondicion({ contrato, panel, onClose }: { contrato: ContratoTarifa
     incluye_combustible: c0?.incluye_combustible ?? true, alias_combustible: c0?.alias_combustible ?? '',
     incluye_recobros: c0?.incluye_recobros ?? true, contacto_nombre: c0?.contacto_nombre ?? '', contacto_email: c0?.contacto_email ?? '',
     regla_uf: c0?.regla_uf ?? 'ultimo_dia',
+    // MIG772: Leasing (L) se cobra por defecto; se puede quitar por contrato.
+    cobra_leasing: (c0?.codigos_facturables ?? ['A', 'C', 'L']).includes('L'),
   })
   const [guardando, setGuardando] = useState(false)
   const set = (k: keyof typeof f, v: string | boolean) => setF((x) => ({ ...x, [k]: v }))
@@ -351,6 +360,7 @@ function ModalCondicion({ contrato, panel, onClose }: { contrato: ContratoTarifa
         prorratea: f.prorratea, base_dias: f.base_dias as 'calendario' | '30', incluye_combustible: f.incluye_combustible,
         alias_combustible: f.alias_combustible || null, incluye_recobros: f.incluye_recobros,
         contacto_nombre: f.contacto_nombre || null, contacto_email: f.contacto_email || null, regla_uf: f.regla_uf as ReglaUf,
+        codigos_facturables: codigosFacturables(c0?.codigos_facturables, f.cobra_leasing),
       })
       toast.success('Condiciones guardadas')
       await qc.invalidateQueries({ queryKey: ['tarifas-panel'] })
@@ -378,9 +388,12 @@ function ModalCondicion({ contrato, panel, onClose }: { contrato: ContratoTarifa
           )}
         </fieldset>
         <div className="grid gap-3 sm:grid-cols-2">
-          <Casilla checked={!!f.prorratea} onChange={(v) => set('prorratea', v)}>Mes parcial: cobrar solo los días en contrato</Casilla>
+          <Casilla checked={!!f.prorratea} onChange={(v) => set('prorratea', v)}>Mes parcial (entrada o salida): cobrar solo los días en contrato</Casilla>
           <Select label="Base del valor diario" value={f.base_dias} onChange={(e) => set('base_dias', e.target.value)}
                   options={[{ value: 'calendario', label: 'Días del mes (28 a 31)' }, { value: '30', label: '30 días fijos' }]} />
+          <p className="text-xs text-gray-600 sm:col-span-2">Si la tarifa cambia dentro del mes, cada tarifa se cobra por sus días (con el tope y el mínimo de horas en proporción), aunque el contrato no prorratee.</p>
+          <Casilla checked={!!f.cobra_leasing} onChange={(v) => set('cobra_leasing', v)}>Leasing (L) se cobra como arriendo</Casilla>
+          <span className="hidden sm:block" aria-hidden="true" />
           <Casilla checked={!!f.incluye_combustible} onChange={(v) => set('incluye_combustible', v)}>Incluir combustible vendido</Casilla>
           <Input label="Nombre del cliente en las ventas de combustible" value={f.alias_combustible} onChange={(e) => set('alias_combustible', e.target.value)}
                  helperText="Como lo anota bodega; las patentes externas del contrato entran solas" />
