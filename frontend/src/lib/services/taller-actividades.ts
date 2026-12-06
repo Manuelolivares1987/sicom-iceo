@@ -110,6 +110,35 @@ export interface PantallaTaller {
   sin_agendar?: { patente: string; dias: number }[]
 }
 
+// [MIG774] El tablero «AHORA» del televisor: una tarjeta por camión. Lista
+// blanca armada en la base: sin ids, sin horas por persona, sin costos ni fotos.
+export type EstadoAhora =
+  | 'en_trabajo' | 'espera_repuesto' | 'espera_calidad' | 'por_aprobar'
+  | 'listo' | 'atrasado' | 'sin_empezar'
+
+export interface CamionAhora {
+  patente: string
+  estado: EstadoAhora
+  trabajo: string | null
+  mas_trabajos: number
+  /** Solo nombres: con reloj corriendo (trabajando) o asignados hoy en el plan. */
+  quien: { nombre: string; trabajando: boolean }[]
+  /** Inicio del reloj real (HH:MM, o DD-MM HH:MM si partió otro día), hora de Chile. */
+  desde: string | null
+  falta: string[]
+  atrasado_dias: number | null
+}
+
+export interface PantallaAhora {
+  valido: boolean
+  nombre?: string
+  hoy?: string
+  camiones?: CamionAhora[]
+  alertas?: { tipo: string; texto: string }[]
+  plan_hoy?: { trabajos: number; terminados: number }
+  semana?: { terminados: number; a_tiempo: number }
+}
+
 export interface TipoActividad {
   codigo: string
   nombre: string
@@ -164,6 +193,9 @@ export const getGanttTaller = (desde: string, hasta: string, operacion: string) 
 
 export const getPantallaTaller = (token: string) =>
   rpc<PantallaTaller>('rpc_pantalla_taller', { p_token: token })
+
+export const getPantallaTallerAhora = (token: string) =>
+  rpc<PantallaAhora>('rpc_pantalla_taller_ahora', { p_token: token })
 
 export const getMisActividades = () => rpc<MiActividad[]>('rpc_taller_mis_actividades')
 
