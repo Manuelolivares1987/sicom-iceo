@@ -84,6 +84,8 @@ function respuestaGantt() {
 // Lo que el anon NUNCA debe recibir (mismo criterio que las pruebas con rollback SQL).
 const CLAVE_PROHIBIDA = /(foto|url|nota|motivo|tecnico|cert|folio|vence|rut|telefono|fono|bono|costo|hora|sueldo|eficiencia|segundos|^id$)/i
 const ID_EN_AHORA = /(^id$|_id$)/
+// El Gantt (MIG773) conserva activo_id e id de barra como llaves internas de React: no dicen nada de nadie.
+const CLAVE_PROHIBIDA_GANTT = /(foto|url|nota|motivo|tecnico|cert|folio|vence|rut|telefono|fono|bono|costo|hora|sueldo|eficiencia|segundos)/i
 function clavesDe(v: unknown, out = new Set<string>()): Set<string> {
   if (Array.isArray(v)) v.forEach((x) => clavesDe(x, out))
   else if (v && typeof v === 'object') for (const [k, x] of Object.entries(v)) { out.add(k); clavesDe(x, out) }
@@ -241,7 +243,7 @@ test('Televisor AHORA: con 13 camiones pasan de página SOLO las filas, cada 20 
 })
 
 test('Televisor ?vista=gantt: el Gantt de siempre, solo con los campos recortados', async ({ page, fake, erroresJs }) => {
-  const prohibidas = Array.from(clavesDe(respuestaGantt())).filter((k) => CLAVE_PROHIBIDA.test(k))
+  const prohibidas = Array.from(clavesDe(respuestaGantt())).filter((k) => CLAVE_PROHIBIDA_GANTT.test(k))
   expect(prohibidas).toEqual([])
 
   preparar(fake)
