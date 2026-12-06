@@ -149,7 +149,7 @@ export default function Header({ onMenuToggle }: HeaderProps) {
 
       {/* Breadcrumbs */}
       <nav className="hidden items-center gap-1.5 text-sm text-gray-500 sm:flex">
-        <span className="font-medium text-gray-400">SICOM-ICEO</span>
+        <span className="font-medium text-gray-500">SICOM-ICEO</span>
         <ChevronRight className="h-3.5 w-3.5 text-gray-300" />
         <span className="font-medium text-gray-900">{currentLabel}</span>
       </nav>
@@ -263,7 +263,7 @@ export default function Header({ onMenuToggle }: HeaderProps) {
         <button
           onClick={() => setShowUserMenu(!showUserMenu)}
           aria-label="Menú de usuario"
-          className="flex h-9 w-9 items-center justify-center rounded-full bg-pillado-green-500 text-sm font-bold text-white hover:bg-pillado-green-600"
+          className="flex h-9 w-9 items-center justify-center rounded-full bg-pillado-green-solid text-sm font-bold text-white hover:bg-pillado-green-solid-hover"
         >
           {initials}
         </button>

@@ -113,7 +113,7 @@ export default function FlujoCajaPage() {
         </CardHeader>
         <CardContent>
           {verTabla ? (
-            <div className="overflow-x-auto">
+            <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="Tabla de cobros por semana">
               <table className="w-full min-w-[560px] text-sm">
                 <caption className="sr-only">Cobros esperados por semana</caption>
                 <thead><tr className="text-left text-xs text-gray-500">
@@ -164,7 +164,7 @@ export default function FlujoCajaPage() {
             ))}
           </div>
         </CardHeader>
-        <CardContent className="overflow-x-auto">
+        <CardContent className="overflow-x-auto" tabIndex={0} role="region" aria-label="Detalle de facturas">
           <table className="w-full min-w-[760px] text-sm">
             <thead>
               <tr className="text-left text-xs text-gray-500">

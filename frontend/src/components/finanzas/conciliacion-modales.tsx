@@ -135,6 +135,9 @@ export function ModalConciliar({ mov, enviando, onCerrar, onConfirmar }: {
 
   const monto = mov ? Math.abs(mov.monto) : 0
   const dif = diferencia(monto, lineas)
+  // [E2E exigente] Una línea en 0 o negativa podía «cuadrar» el total (ej.: 1.290.000 − 100.000)
+  // y el botón quedaba habilitado; la base la rechaza igual, pero el error llegaba tarde y en jerga.
+  const lineaInvalida = lineas.some((l) => !(Number(l.monto) > 0))
   const { data, isFetching } = useQuery({
     queryKey: ['banco-buscar', consulta, monto],
     queryFn: () => buscar(consulta, monto),
@@ -247,6 +250,9 @@ export function ModalConciliar({ mov, enviando, onCerrar, onConfirmar }: {
           <p className={`mt-2 text-sm font-medium ${dif === 0 ? 'text-green-800' : 'text-amber-800'}`} aria-live="polite">
             {dif === 0 ? 'Cuadra exacto con el movimiento.' : dif > 0 ? `Faltan ${fmtClp(dif)} por aplicar.` : `Sobran ${fmtClp(-dif)}.`}
           </p>
+          {lineaInvalida && (
+            <p role="alert" className="mt-1 text-sm font-medium text-red-700">Cada línea debe tener un monto mayor que cero.</p>
+          )}
         </div>
 
         <label className="flex items-start gap-2 text-gray-700">
@@ -256,7 +262,7 @@ export function ModalConciliar({ mov, enviando, onCerrar, onConfirmar }: {
       </div>
       <ModalFooter>
         <Button variant="ghost" onClick={onCerrar}>Cancelar</Button>
-        <BotonNecesitaSenal className={CLASE_PRIMARIO} disabled={dif !== 0 || lineas.length === 0 || enviando}
+        <BotonNecesitaSenal className={CLASE_PRIMARIO} disabled={dif !== 0 || lineas.length === 0 || lineaInvalida || enviando}
                             onClick={() => onConfirmar(lineas, aprender)}>
           {enviando ? <Spinner size="sm" /> : <CheckCircle2 className="h-4 w-4" aria-hidden />} Confirmar conciliación
         </BotonNecesitaSenal>

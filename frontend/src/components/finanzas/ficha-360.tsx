@@ -20,7 +20,7 @@ import {
   getFicha360, guardarContacto, desactivarContacto, guardarEscalera, anularPromesa, proximosRecordatorios, hoyChile,
   ETIQUETA_GESTION, ETIQUETA_PROMESA, type ContactoExtra, type EstadoPromesa, type Ficha360 as TFicha,
 } from '@/lib/services/cobranza'
-import type { AccionCobranza } from './cobranza-acciones'
+import { useUnaVez, type AccionCobranza } from './cobranza-acciones'
 
 const fecha = (s: string | null | undefined) =>
   s ? new Date(`${s.slice(0, 10)}T12:00:00`).toLocaleDateString('es-CL', { day: '2-digit', month: 'short', year: '2-digit' }) : '—'
@@ -89,7 +89,7 @@ export function Ficha360({ codAux, cliente, onAccion }: { codAux: string; client
           <Dato titulo="Tendencia" valor={<Tendencia t={dp?.tendencia ?? 'sin_datos'} />} />
         </div>
         {(data.dso_serie?.length ?? 0) > 0 && (
-          <div className="overflow-x-auto">
+          <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="DSO del cliente por mes">
             <table className="w-full min-w-[520px] text-xs">
               <caption className="sr-only">DSO del cliente al cierre de cada mes</caption>
               <thead><tr className="text-gray-500"><th scope="row" className="py-1 text-left font-medium">Mes</th>
@@ -114,6 +114,7 @@ function Promesas({ data, codAux }: { data: TFicha; codAux: string }) {
   const qc = useQueryClient()
   const [anulando, setAnulando] = useState<string | null>(null)
   const [motivo, setMotivo] = useState('')
+  const unaVez = useUnaVez()
   const m = useMutation({
     mutationFn: (id: string) => anularPromesa(id, motivo.trim()),
     onSuccess: () => {
@@ -143,7 +144,7 @@ function Promesas({ data, codAux }: { data: TFicha; codAux: string }) {
                 <p className="mt-0.5 text-xs text-gray-600">Softland muestra {fmtClp(p.pagado_detectado)} pagados desde la promesa.</p>
               )}
               {p.estado === 'pendiente' && data.puede_gestionar && (anulando === p.id ? (
-                <form className="mt-2 flex flex-wrap items-end gap-2" onSubmit={(e) => { e.preventDefault(); if (motivo.trim().length >= 3) m.mutate(p.id) }}>
+                <form className="mt-2 flex flex-wrap items-end gap-2" onSubmit={(e) => { e.preventDefault(); if (motivo.trim().length >= 3) unaVez((fin) => m.mutate(p.id, fin)) }}>
                   <div className="min-w-[14rem] flex-1"><Input label="¿Por qué se anula?" value={motivo} onChange={(e) => setMotivo(e.target.value)} autoFocus /></div>
                   <BotonNecesitaSenal type="submit" disabled={motivo.trim().length < 3 || m.isPending} className={`${BOTON} border-red-300 text-red-700 hover:bg-red-50`}>Anular promesa</BotonNecesitaSenal>
                   <button type="button" onClick={() => setAnulando(null)} className={`${BOTON} border-gray-300 text-gray-700`}>Volver</button>
@@ -191,6 +192,7 @@ function Contactos({ data, codAux }: { data: TFicha; codAux: string }) {
     void qc.invalidateQueries({ queryKey: ['cobranza-ficha', codAux] })
     void qc.invalidateQueries({ queryKey: ['cobranza-hoy'] })
   }
+  const unaVez = useUnaVez()
   const guardar = useMutation({
     mutationFn: () => guardarContacto({ codAux, ...f }),
     onSuccess: () => { toast.success('Contacto guardado.'); setAbierto(false); setF({ nombre: '', correo: '', telefono: '', rol: 'pagos' }); refrescar() },
@@ -228,7 +230,7 @@ function Contactos({ data, codAux }: { data: TFicha; codAux: string }) {
       )}
       {data.puede_gestionar && (abierto ? (
         <form className="grid gap-2 rounded-lg border border-gray-200 p-3 sm:grid-cols-2"
-              onSubmit={(e) => { e.preventDefault(); if (f.nombre.trim() && (f.correo.trim() || f.telefono.trim())) guardar.mutate() }}>
+              onSubmit={(e) => { e.preventDefault(); if (f.nombre.trim() && (f.correo.trim() || f.telefono.trim())) unaVez((fin) => guardar.mutate(undefined, fin)) }}>
           <Input label="Nombre" required value={f.nombre} onChange={(e) => setF({ ...f, nombre: e.target.value })} autoFocus />
           <div>
             <label htmlFor="contacto-rol" className="mb-1.5 block text-sm font-medium text-gray-700">Rol</label>
@@ -260,6 +262,7 @@ function Recordatorios({ data, codAux }: { data: TFicha; codAux: string }) {
   const qc = useQueryClient()
   const [texto, setTexto] = useState((data.recordatorio?.escalera ?? [-3, 1, 15, 30]).join(', '))
   const escalera = texto.split(/[,\s]+/).map((s) => Number(s)).filter((n) => Number.isInteger(n) && n >= -30 && n <= 120)
+  const unaVez = useUnaVez()
   const m = useMutation({
     mutationFn: () => guardarEscalera(codAux, escalera),
     onSuccess: () => { toast.success('Escalera guardada (apagada).'); void qc.invalidateQueries({ queryKey: ['cobranza-ficha', codAux] }) },
@@ -276,7 +279,7 @@ function Recordatorios({ data, codAux }: { data: TFicha; codAux: string }) {
         (días respecto del vencimiento: negativo = antes, positivo = después).
       </p>
       {data.puede_gestionar && (
-        <form className="flex flex-wrap items-end gap-2" onSubmit={(e) => { e.preventDefault(); if (escalera.length) m.mutate() }}>
+        <form className="flex flex-wrap items-end gap-2" onSubmit={(e) => { e.preventDefault(); if (escalera.length) unaVez((fin) => m.mutate(undefined, fin)) }}>
           <div className="w-56"><Input label="Escalera (días)" value={texto} onChange={(e) => setTexto(e.target.value)} helperText="Ej.: -3, 1, 15, 30" /></div>
           <BotonNecesitaSenal type="submit" disabled={!escalera.length || m.isPending} className={`${BOTON} mb-6 border-gray-300 text-gray-800 hover:bg-gray-50`}>Guardar escalera</BotonNecesitaSenal>
         </form>

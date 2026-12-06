@@ -384,7 +384,7 @@ function FichaClienteModal({ cliente, onClose, onAccion }: { cliente: ClienteCxc
         {isLoading && <div className="flex justify-center py-6"><Spinner /></div>}
         {error && <p className="text-sm text-red-700">No se pudo cargar la ficha: {(error as Error).message}</p>}
         {data && (
-          <div className="overflow-x-auto">
+          <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="Facturas abiertas del cliente">
           <table className="w-full min-w-[640px] text-sm">
             <thead>
               <tr className="text-left text-xs text-gray-500">

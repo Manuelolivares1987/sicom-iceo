@@ -27,6 +27,14 @@ const MOTIVO: Record<string, string> = {
 const hoyIso = () => new Date().toISOString().slice(0, 10)
 const fechaCorta = (s: string | null) => (s ? s.slice(0, 10).split('-').reverse().join('-') : '')
 
+// [E2E exigente] Sin señal el cliente veía «TypeError: Failed to fetch». Se dice en palabras y
+// se aclara que su respuesta NO quedó registrada (lo escrito se conserva para reintentar).
+function mensajeError(e: unknown): string {
+  const m = (e as Error)?.message ?? ''
+  const sinRed = (typeof navigator !== 'undefined' && navigator.onLine === false) || /failed to fetch|networkerror|load failed|network request failed/i.test(m)
+  return sinRed ? 'Sin conexión: su respuesta no se envió. Revise su señal o internet e intente de nuevo.' : m
+}
+
 const fechaHora = (s: string) => new Date(s).toLocaleString('es-CL', { dateStyle: 'long', timeStyle: 'short' })
 
 function Marca() {
@@ -72,7 +80,7 @@ export default function EstadoPagoPublicoPage() {
     try {
       await responderEP(token, modo, nombre.trim(), comentario.trim() || null, modo === 'aprobar' ? refs : [])
       await cargar()
-    } catch (e) { setError((e as Error).message) } finally { setEnviando(false) }
+    } catch (e) { setError(mensajeError(e)) } finally { setEnviando(false) }
   }
 
   if (!d && !error) return <div className="flex justify-center py-20"><Spinner /></div>
