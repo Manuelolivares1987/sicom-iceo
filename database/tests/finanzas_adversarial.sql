@@ -505,7 +505,10 @@ BEGIN
     EXCEPTION WHEN OTHERS THEN v_t := SQLSTATE || ' ' || SQLERRM; END;
     PERFORM pg_temp.r('3.19 promesa de $0,4: rechazada con mensaje claro', v_t LIKE 'El monto%',
                       v_t || ' (no se guarda nada, pero el mensaje es técnico)', 'INFO');
-    BEGIN PERFORM rpc_cobranza_registrar_promesa('ZZADV2', 1000, CURRENT_DATE - 1); v_t := 'aceptó fecha pasada';
+    -- «Ayer» en hora de Chile (fn_cobranza_hoy), NO CURRENT_DATE: la sesión corre en UTC y
+    -- entre ~21:00 y 24:00 de Chile CURRENT_DATE ya es mañana → CURRENT_DATE - 1 = hoy en
+    -- Chile, que la RPC acepta con razón (falso FALLA visto el 05-12-2026 de noche).
+    BEGIN PERFORM rpc_cobranza_registrar_promesa('ZZADV2', 1000, fn_cobranza_hoy() - 1); v_t := 'aceptó fecha pasada';
     EXCEPTION WHEN OTHERS THEN v_t := SQLERRM; END;
     PERFORM pg_temp.r('3.20 promesa con fecha pasada: rechazada', v_t LIKE 'La fecha comprometida%', v_t);
     PERFORM rpc_cobranza_contacto_guardar('ZZADV2', 'Contacto Adversarial', 'contacto@example.com', NULL, 'pagos');
