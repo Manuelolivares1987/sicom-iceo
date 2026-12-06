@@ -35,7 +35,7 @@ import {
   type AccionAceptar, type AccionReclamo, type AccionSii, type EstadoPlazo,
 } from '@/lib/finanzas-proveedores'
 import {
-  cancelarSii, decidirSii, getBandejaSii, SinPermisoProveedores, type BandejaSii, type DteRecibido,
+  cancelarSii, confirmarEnvioSii, decidirSii, getBandejaSii, SinPermisoProveedores, type BandejaSii, type DteRecibido,
 } from '@/lib/services/proveedores-sii'
 
 const ABIERTOS = new Set(['por_revisar', 'calza', 'diferencia'])
@@ -94,6 +94,13 @@ function EstadoDecision({ d }: { d: DteRecibido }) {
     return null
   }
   const nombre = NOMBRE_ACCION[a.accion] ?? a.accion
+  if (a.estado === 'pendiente' && a.por_confirmar) {
+    return (
+      <p className="flex items-center gap-1.5 text-sm text-amber-900">
+        <Hourglass className="h-4 w-4" aria-hidden="true" /> {nombre} decidida en simulación ({fechaHora(a.solicitado_at)}, {a.solicitado_por ?? '—'}): no se envía al SII hasta que alguien confirme el envío.
+      </p>
+    )
+  }
   if (a.estado === 'pendiente') {
     return (
       <p className="flex items-center gap-1.5 text-sm text-blue-800">
@@ -164,6 +171,14 @@ export default function ProveedoresSiiPage() {
     },
     onError: (e: Error) => toast.error(e.message),
   })
+  const confirmarEnvio = useMutation({
+    mutationFn: (ids: string[]) => confirmarEnvioSii(ids),
+    onSuccess: (r) => {
+      toast.success(r.confirmadas === 1 ? 'Envío confirmado: el agente la manda al SII.' : `${r.confirmadas} envíos confirmados: el agente los manda al SII.`)
+      qc.invalidateQueries({ queryKey: ['sii-bandeja'] })
+    },
+    onError: (e: Error) => toast.error(e.message),
+  })
   const cancelar = useMutation({
     mutationFn: (colaId: string) => cancelarSii(colaId),
     onSuccess: () => { toast.info('Decisión deshecha: no se enviará al SII.'); qc.invalidateQueries({ queryKey: ['sii-bandeja'] }) },
@@ -208,6 +223,18 @@ export default function ProveedoresSiiPage() {
   }
 
   const k = data.kpi
+  const modoReal = data.agente?.modo === 'real'
+  const porConfirmar = data.dtes.filter((d) => d.ultima_accion?.estado === 'pendiente' && d.ultima_accion.por_confirmar)
+
+  async function confirmarEnvios(lista: DteRecibido[]) {
+    const ids = lista.map((d) => d.ultima_accion!.id)
+    const ok = await confirmar({
+      titulo: lista.length === 1 ? `¿Enviar al SII la decisión sobre la factura ${lista[0].folio}?` : `¿Enviar al SII ${lista.length} decisiones tomadas en simulación?`,
+      mensaje: 'Se tomaron mientras el agente estaba en simulación. Revíselas antes: aceptar o reclamar es una acción legal ante el SII y no se puede revertir una vez enviada.',
+      confirmar: 'Confirmar envío',
+    })
+    if (ok) confirmarEnvio.mutate(ids)
+  }
   const pctPlazo = k.cerradas > 0 ? Math.round((k.aceptadas_en_plazo / k.cerradas) * 100) : null
 
   function acciones(d: DteRecibido, grande?: boolean) {
@@ -216,10 +243,18 @@ export default function ProveedoresSiiPage() {
       && !!d.plazo_vence
     if (d.ultima_accion?.estado === 'pendiente') {
       return (
-        <Button variant="ghost" size="sm" onClick={() => deshacer(d)} disabled={!senal.puede || cancelar.isPending}
-          title={senal.motivo ?? undefined} aria-label={`Deshacer decisión factura ${d.folio}`}>
-          <Undo2 className="h-4 w-4" aria-hidden="true" /> Deshacer
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          {d.ultima_accion.por_confirmar && modoReal && (
+            <Button size="sm" onClick={() => confirmarEnvios([d])} disabled={!senal.puede || confirmarEnvio.isPending}
+              title={senal.motivo ?? undefined} aria-label={`Confirmar envío factura ${d.folio}`}>
+              <Send className="h-4 w-4" aria-hidden="true" /> Confirmar envío
+            </Button>
+          )}
+          <Button variant="ghost" size="sm" onClick={() => deshacer(d)} disabled={!senal.puede || cancelar.isPending}
+            title={senal.motivo ?? undefined} aria-label={`Deshacer decisión factura ${d.folio}`}>
+            <Undo2 className="h-4 w-4" aria-hidden="true" /> Deshacer
+          </Button>
+        </div>
       )
     }
     if (!abierto) return null
@@ -249,6 +284,19 @@ export default function ProveedoresSiiPage() {
       </div>
 
       <AvisoAgente agente={data.agente} ahora={ahora} porEnviar={k.por_enviar} />
+
+      {modoReal && porConfirmar.length > 0 && (
+        <div role="status" className="flex flex-wrap items-center gap-3 rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-950">
+          <Hourglass className="h-4 w-4 shrink-0" aria-hidden="true" />
+          <span className="flex-1"><strong>{porConfirmar.length} {porConfirmar.length === 1 ? 'decisión tomada' : 'decisiones tomadas'} en simulación</strong> no se envían solas al SII. Revíselas y confirme el envío (o deshágalas).</span>
+          {data.puede_decidir && (
+            <Button size="sm" onClick={() => confirmarEnvios(porConfirmar)} disabled={!senal.puede || confirmarEnvio.isPending}
+              title={senal.motivo ?? undefined}>
+              <Send className="h-4 w-4" aria-hidden="true" /> Confirmar todas
+            </Button>
+          )}
+        </div>
+      )}
 
       {/* 1. Vencen pronto */}
       <section aria-labelledby="titulo-vencen" className="space-y-2">
@@ -406,7 +454,7 @@ function AvisoAgente({ agente, ahora, porEnviar }: { agente: BandejaSii['agente'
       {agente.modo === 'simulacion' && (
         <div role="status" className="flex items-start gap-2 rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-950">
           <Info className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-          <span><strong>Modo simulación:</strong> el agente lee el SII pero <strong>no envía</strong> aceptaciones ni reclamos. {porEnviar > 0 ? `${porEnviar} decisiones esperan en la cola. ` : ''}Se activa en el PC de la oficina.</span>
+          <span><strong>Modo simulación:</strong> el agente lee el SII pero <strong>no envía</strong> aceptaciones ni reclamos. {porEnviar > 0 ? `${porEnviar} decisiones esperan en la cola. ` : ''}Al activar el modo real, lo decidido en simulación <strong>no se envía solo</strong>: habrá que confirmarlo. Se activa en el PC de la oficina.</span>
         </div>
       )}
       <p className={`text-xs ${horas > 26 ? 'font-semibold text-red-700' : 'text-gray-600'}`}>

@@ -29,6 +29,17 @@ $r = Split-Rut '012.345.678-5'
 Afirmar ($r.numero -eq '12345678' -and $r.dv -eq '5' -and $r.valido -and $r.texto -eq '12345678-5') 'Split-Rut normaliza y valida'
 Afirmar (-not (Split-Rut '12345678-9').valido) 'Split-Rut detecta DV malo'
 
+Write-Output 'XML solo de la empresa (RUTRecep, MIG772)'
+$lote = @(
+    [ordered]@{ rut_emisor = '99000001-K'; folio = 1; total = 100; rut_receptor = '12345678-5' },
+    [ordered]@{ rut_emisor = '99000001-K'; folio = 2; total = 200; rut_receptor = $null },
+    [ordered]@{ rut_emisor = '99000001-K'; folio = 3; total = 300; rut_receptor = '99000000-0' },
+    [ordered]@{ rut_emisor = '99000001-K'; folio = 4; total = 400; rut_receptor = '012.345.678-5' })
+$sel = Select-DteDeEmpresa $lote '12.345.678-5'
+Afirmar (@($sel.conservados).Count -eq 2 -and $sel.conservados[0].folio -eq 1 -and $sel.conservados[1].folio -eq 4) 'conserva los emitidos a la empresa (RUT normalizado)'
+Afirmar (-not $sel.conservados[0].Contains('rut_receptor')) 'lo que se sube no lleva rut_receptor'
+Afirmar (@($sel.descartados).Count -eq 2 -and $sel.descartados[0].folio -eq 2 -and $sel.descartados[1].folio -eq 3) 'descarta sin RUTRecep y con otro RUTRecep'
+
 Write-Output 'Respuestas de autenticacion (ejemplos oficiales)'
 $semillaSoap = @'
 <?xml version="1.0" encoding="UTF-8"?>

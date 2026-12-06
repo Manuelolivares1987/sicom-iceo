@@ -192,11 +192,22 @@ export const MOTIVO_MINIMO = 10
 // llegan al SII: no entran al buzón DTE de Softland ni nos mandan el XML. Son
 // las que se pierden, quedan tácitas y arriesgan el crédito fiscal.
 
-export type OrigenDte = { tiene_xml?: boolean | null; en_softland?: boolean | null; cruce?: Pick<HechosCruce, 'via'> | null }
+export type OrigenDte = {
+  tiene_xml?: boolean | null
+  en_softland?: boolean | null
+  cruce?: Pick<HechosCruce, 'via'> | null
+  /** MIG772: el XML trae otro total que el RCV; los montos son los del SII. */
+  xml_no_coincide?: boolean | null
+  xml_total?: number | null
+}
 
 export function avisosOrigen(d: OrigenDte): { tono: 'rojo' | 'ambar'; texto: string }[] {
   const avisos: { tono: 'rojo' | 'ambar'; texto: string }[] = []
   if (d.en_softland === false) avisos.push({ tono: 'rojo', texto: 'Solo en el SII: no llegó a Softland' })
+  if (d.xml_no_coincide) {
+    const t = d.xml_total != null ? ` (el XML dice $${Math.round(d.xml_total).toLocaleString('es-CL')})` : ''
+    avisos.push({ tono: 'rojo', texto: `XML no coincide con el SII${t}: se usan los montos del SII` })
+  }
   if (d.tiene_xml === false) {
     avisos.push({ tono: 'ambar', texto: 'Sin XML: pídela al proveedor o descárgala del SII' })
     if (d.cruce?.via !== 'referencia') avisos.push({ tono: 'ambar', texto: 'Cruce aproximado, sin XML (por RUT del proveedor y monto)' })

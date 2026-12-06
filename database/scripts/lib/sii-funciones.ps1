@@ -265,3 +265,24 @@ function Read-DteXml([string]$ruta, [string]$texto = $null) {
     }
     return $salida
 }
+
+# -- Solo facturas emitidas a la empresa (MIG772) ----------------------------
+# Un XML sin RUTRecep, o emitido a otro RUT, no es una factura recibida por la
+# empresa: se descarta (no se sube) y el agente lo deja anotado en el log.
+# Devuelve { conservados (sin rut_receptor), descartados (con rut_receptor) }.
+function Select-DteDeEmpresa($dtes, [string]$rutEmpresa) {
+    $propio = (Split-Rut $rutEmpresa).texto
+    $ok = New-Object Collections.ArrayList
+    $fuera = New-Object Collections.ArrayList
+    foreach ($d in @($dtes)) {
+        if ($null -eq $d) { continue }
+        $norm = $null
+        if ($d.rut_receptor) { try { $norm = (Split-Rut $d.rut_receptor).texto } catch { $norm = $null } }
+        if ($norm -and $norm -eq $propio) {
+            $c = [ordered]@{}
+            foreach ($k in $d.Keys) { if ($k -ne 'rut_receptor') { $c[$k] = $d[$k] } }
+            [void]$ok.Add($c)
+        } else { [void]$fuera.Add($d) }
+    }
+    return [pscustomobject]@{ conservados = $ok.ToArray(); descartados = $fuera.ToArray() }
+}

@@ -156,3 +156,15 @@ describe('origen: facturas que solo están en el SII (MIG767)', () => {
     expect(avisosOrigen({ tiene_xml: false, en_softland: false, cruce: h }).at(-1)?.texto).toMatch(/Cruce aproximado/)
   })
 })
+
+describe('XML que no coincide con el SII (MIG772)', () => {
+  it('avisa en rojo con el total del XML; los montos son los del SII', () => {
+    const a = avisosOrigen({ en_softland: true, tiene_xml: true, cruce: { via: 'referencia' }, xml_no_coincide: true, xml_total: 150_000 })
+    expect(a).toHaveLength(1)
+    expect(a[0].tono).toBe('rojo')
+    expect(a[0].texto).toMatch(/^XML no coincide con el SII \(el XML dice \$150\.000\): se usan los montos del SII$/)
+  })
+  it('sin diferencia no avisa', () => {
+    expect(avisosOrigen({ en_softland: true, tiene_xml: true, cruce: { via: 'referencia' }, xml_no_coincide: false })).toEqual([])
+  })
+})

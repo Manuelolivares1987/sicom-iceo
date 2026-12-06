@@ -45,6 +45,9 @@ Puede usar el ambiente de **certificación** del SII (maullin / ws2) para probar
 
 - `rcv\` — aquí van los CSV del RCV. En sii.cl › Servicios online › Factura electrónica › **Registro de Compras y Ventas** ([página oficial](https://www.sii.cl/servicios_online/1039-3256.html)), entre a **Compras** del mes actual y del anterior y use «Descargar detalles» en **Registro** y en **Pendientes**. No cambie el nombre del archivo: de ahí sale la sección.
 - `xml\` — aquí van los XML de las facturas (los adjuntos del correo de intercambio, o los que guarda el DTE de Softland). Traen la **OC (801)** y la **guía (52)** que cita la factura, y con eso el cruce es exacto.
+  - **Manda el SII (MIG772).** Si la factura ya vino en el RCV, el XML solo agrega las referencias (OC, guía). El neto, el IVA y el total se quedan con lo que dice el SII. Si el total del XML es distinto, la pantalla muestra **«XML no coincide con el SII»**.
+  - Si el XML llega antes que el RCV, sus montos se usan mientras tanto y el RCV los corrige cuando llega.
+  - El agente **descarta** el XML que no trae `RUTRecep` o que fue emitido a otro RUT: no es una factura recibida por la empresa. Lo deja anotado en el log («descartado folio … el receptor … no es la empresa»).
 - `procesados\` — el agente mueve aquí lo que ya leyó.
 
 La descarga automática del RCV (`-RcvAutomatico`) es **experimental**. Usa un servicio interno del sitio del SII que el SII **no publica** como web service, así que puede dejar de funcionar sin aviso. Si falla, el agente sigue con los CSV.
@@ -59,6 +62,19 @@ powershell -ExecutionPolicy Bypass -File .\sii-sync.ps1 -VolverASimulacion    # 
 ```
 
 La pantalla de SICOM muestra si el agente está en simulación y cuándo se conectó por última vez.
+
+#### Lo decidido en simulación no se envía de golpe (MIG772)
+
+Mientras el agente está en simulación, las aceptaciones y los reclamos se guardan en la cola, pero no salen al SII.
+
+- **Al activar el modo real**, SICOM anota la hora de activación. Desde ese momento el agente envía solo:
+  - lo que se decida **después** de activar el modo real, y
+  - lo que una persona **confirme** en la pantalla.
+- **Lo decidido antes de activar** queda **«por confirmar»**. Puede estar desactualizado: la factura pudo cambiar o pudo quedar aceptada sola.
+- **Cómo confirmar:** en *Finanzas › Facturas de proveedores* aparece el aviso «N decisiones tomadas en simulación». Hay un botón **Confirmar envío** en cada factura y otro **Confirmar todas** en el aviso. También se puede **Deshacer**.
+- **Solo en modo real:** confirmar exige que el agente ya esté en modo real. Si se confirma antes, SICOM no lo acepta.
+- **Al volver a simulación** (`-VolverASimulacion`) no se envía nada. Al activarlo otra vez cuenta la nueva hora: todo lo pendiente decidido o confirmado antes vuelve a quedar por confirmar.
+- **El agente informa su modo** al pedir la cola. Si un agente antiguo no lo informa, SICOM le entrega solo lo habilitado, nunca lo pendiente de confirmar.
 
 ## Facturas que solo llegan al SII (MIG767)
 
