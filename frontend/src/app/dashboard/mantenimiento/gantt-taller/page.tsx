@@ -11,13 +11,14 @@
 import { useMemo, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
-  AlertTriangle, CalendarRange, Check, ChevronLeft, ChevronRight, Copy, ExternalLink, FileText, Monitor, Plus, X,
+  AlertTriangle, CalendarRange, Check, ChevronLeft, ChevronRight, Copy, ExternalLink, FileText, Monitor, Plus, RefreshCw, X,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Modal, ModalFooter } from '@/components/ui/modal'
 import { Spinner } from '@/components/ui/spinner'
 import { usePermissions } from '@/hooks/use-permissions'
 import { useToast } from '@/contexts/toast-context'
+import { useConfirm } from '@/contexts/confirm-context'
 import { isoToday } from '@/lib/semana'
 import { errorMessage } from '@/lib/utils'
 import { getTecnicosTaller } from '@/lib/services/certificados-activo'
@@ -25,13 +26,13 @@ import { useEnLinea } from '@/hooks/use-senal'
 import { DatosDeHace } from '@/components/offline/datos-de-hace'
 import { AbraConSenal, useSinDatosSinSenal } from '@/components/offline/sin-datos-sin-senal'
 import {
-  aprobarActividad, cancelarActividad, crearActividad, crearPantallaTaller, getCamionesPlanificables, getGanttTaller,
+  aprobarActividad, cambiarEnlacePantalla, cancelarActividad, crearActividad, crearPantallaTaller, getCamionesPlanificables, getGanttTaller,
   getPantallasTaller, getTiposActividad, rechazarActividad, reprogramarActividad, revocarPantallaTaller,
   type BarraGantt, type CamionGantt,
 } from '@/lib/services/taller-actividades'
 import {
   carrilesDe, colocarBarras, diasEntre, diasVisibles, etiquetaEstadoBarra, lunesDe, papelCorto, sumarDias, textoPapel,
-  type VistaBarra,
+  ultimaVista, type ColorVista, type VistaBarra,
 } from '@/lib/taller-gantt'
 
 const COLOR_BARRA: Record<VistaBarra, string> = {
@@ -234,30 +235,91 @@ function ReprogramarModal({ mover, onClose, onDone }: { mover: Mover; onClose: (
   )
 }
 
+const VENCE_OPCIONES: { v: string; t: string }[] = [
+  { v: '', t: 'No vence' }, { v: '30', t: 'Vence en 30 días' }, { v: '90', t: 'Vence en 90 días' }, { v: '365', t: 'Vence en 1 año' },
+]
+const PUNTO_VISTA: Record<ColorVista, string> = { verde: 'bg-green-600', ambar: 'bg-amber-500', rojo: 'bg-red-600' }
+const TEXTO_VISTA: Record<ColorVista, string> = { verde: 'text-green-800', ambar: 'text-amber-800', rojo: 'text-red-700' }
+
+// [MIG773] La base guarda solo el hash del token: el enlace se ve UNA vez, al
+// crearlo o al cambiarlo. «Última vez vista» dice si el televisor sigue prendido.
 function Pantallas({ operacion }: { operacion: string }) {
   const toast = useToast()
+  const confirmar = useConfirm()
   const qc = useQueryClient()
-  const lista = useQuery({ queryKey: ['pantallas-taller'], queryFn: getPantallasTaller })
+  const [vence, setVence] = useState('')
+  const [nuevo, setNuevo] = useState<{ id: string; nombre: string; url: string } | null>(null)
+  // Refresca cada minuto: el televisor consulta cada 60 s.
+  const lista = useQuery({ queryKey: ['pantallas-taller'], queryFn: getPantallasTaller, refetchInterval: 60_000 })
   const refrescar = () => qc.invalidateQueries({ queryKey: ['pantallas-taller'] })
-  const crear = useMutation({ mutationFn: () => crearPantallaTaller(`Taller ${operacion}`, operacion), onSuccess: refrescar, onError: (e) => toast.error(errorMessage(e)) })
-  const revocar = useMutation({ mutationFn: revocarPantallaTaller, onSuccess: refrescar, onError: (e) => toast.error(errorMessage(e)) })
   const url = (token: string) => `${window.location.origin}/pantalla-taller/${token}`
+  const dias = vence ? Number(vence) : null
+  const crear = useMutation({
+    mutationFn: () => crearPantallaTaller(`Taller ${operacion}`, operacion, dias),
+    onSuccess: (e) => { setNuevo({ id: e.id, nombre: `Taller ${operacion}`, url: url(e.token) }); refrescar() },
+    onError: (e) => toast.error(errorMessage(e)),
+  })
+  const cambiar = useMutation({
+    mutationFn: (p: { id: string; nombre: string }) => cambiarEnlacePantalla(p.id, dias).then((e) => ({ ...e, nombre: p.nombre })),
+    onSuccess: (e) => { setNuevo({ id: e.id, nombre: e.nombre, url: url(e.token) }); refrescar() },
+    onError: (e) => toast.error(errorMessage(e)),
+  })
+  const revocar = useMutation({
+    mutationFn: revocarPantallaTaller,
+    onSuccess: (_d, id) => { if (nuevo?.id === id) setNuevo(null); refrescar() },
+    onError: (e) => toast.error(errorMessage(e)),
+  })
+  const copiar = async (u: string) => {
+    try { await navigator.clipboard.writeText(u); toast.success('Enlace copiado') } catch { toast.error('No se pudo copiar: selecciónalo y cópialo a mano') }
+  }
   return (
     <section className="rounded-lg border border-gray-200 bg-white p-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="flex items-center gap-2 text-sm font-semibold text-gray-900"><Monitor className="h-4 w-4" />Televisores</h2>
-        <Button size="sm" variant="secondary" disabled={crear.isPending} onClick={() => crear.mutate()}>Crear enlace para {operacion}</Button>
+        <div className="flex flex-wrap items-center gap-2">
+          <select aria-label="Vencimiento del enlace" value={vence} onChange={(e) => setVence(e.target.value)} className="rounded border border-gray-300 px-2 py-1 text-sm">
+            {VENCE_OPCIONES.map((o) => <option key={o.v} value={o.v}>{o.t}</option>)}
+          </select>
+          <Button size="sm" variant="secondary" disabled={crear.isPending} onClick={() => crear.mutate()}>Crear enlace para {operacion}</Button>
+        </div>
       </div>
-      <p className="mt-1 text-xs text-gray-500">El enlace abre la pantalla sin usuario ni contraseña. Revócalo si se filtra o el PC cambia de lugar.</p>
+      <p className="mt-1 text-xs text-gray-500">El enlace abre la pantalla sin usuario ni contraseña. Se muestra una sola vez: cópialo al crearlo. Si se filtra o el PC cambia de lugar, usa «Cambiar enlace» (el viejo deja de servir) o «Revocar».</p>
+      {nuevo && (
+        <div className="mt-2 rounded border border-green-300 bg-green-50 p-2 text-sm" role="status">
+          <p className="font-semibold text-green-900">Enlace nuevo de «{nuevo.nombre}». Cópialo ahora: no se vuelve a mostrar.</p>
+          <div className="mt-1 flex flex-wrap items-center gap-2">
+            <input readOnly value={nuevo.url} aria-label="Enlace nuevo" onFocus={(e) => e.currentTarget.select()} className="min-w-0 flex-1 rounded border border-gray-300 bg-white px-2 py-1 font-mono text-xs" />
+            <a href={nuevo.url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-blue-700 hover:underline">Abrir <ExternalLink className="h-3.5 w-3.5" /></a>
+            <button type="button" className="inline-flex items-center gap-1 text-gray-700 hover:underline" onClick={() => copiar(nuevo.url)}>Copiar <Copy className="h-3.5 w-3.5" /></button>
+            <button type="button" className="text-gray-500 hover:underline" onClick={() => setNuevo(null)}>Listo</button>
+          </div>
+        </div>
+      )}
       <ul className="mt-2 space-y-1">
-        {(lista.data ?? []).map((p) => (
-          <li key={p.id} className="flex flex-wrap items-center gap-2 text-sm">
-            <span className="font-medium">{p.nombre}</span>
-            <a href={url(p.token)} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-blue-700 hover:underline">Abrir <ExternalLink className="h-3.5 w-3.5" /></a>
-            <button type="button" className="inline-flex items-center gap-1 text-gray-700 hover:underline" onClick={async () => { await navigator.clipboard.writeText(url(p.token)); toast.success('Enlace copiado') }}>Copiar <Copy className="h-3.5 w-3.5" /></button>
-            <button type="button" className="inline-flex items-center gap-1 text-red-700 hover:underline" onClick={() => revocar.mutate(p.id)}>Revocar <X className="h-3.5 w-3.5" /></button>
-          </li>
-        ))}
+        {(lista.data ?? []).map((p) => {
+          const vista = ultimaVista(p.ultimo_acceso_at)
+          return (
+            <li key={p.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
+              <span className="font-medium">{p.nombre}</span>
+              <span className={`inline-flex items-center gap-1.5 ${TEXTO_VISTA[vista.color]}`} data-color={vista.color}>
+                <span aria-hidden className={`inline-block h-2.5 w-2.5 rounded-full ${PUNTO_VISTA[vista.color]}`} />{vista.texto}
+              </span>
+              {p.vencido
+                ? <span className="font-semibold text-red-700">Vencido</span>
+                : p.vence_at && <span className="text-gray-500">Vence el {new Date(p.vence_at).toLocaleDateString('es-CL')}</span>}
+              <button type="button" disabled={cambiar.isPending} className="inline-flex items-center gap-1 text-blue-700 hover:underline disabled:opacity-50"
+                onClick={async () => {
+                  if (!(await confirmar({ titulo: `¿Cambiar el enlace de «${p.nombre}»?`, mensaje: 'El televisor que usa el enlace actual deja de actualizarse hasta que abras el enlace nuevo en él.', confirmar: 'Cambiar enlace' }))) return
+                  cambiar.mutate({ id: p.id, nombre: p.nombre })
+                }}>Cambiar enlace <RefreshCw className="h-3.5 w-3.5" /></button>
+              <button type="button" className="inline-flex items-center gap-1 text-red-700 hover:underline"
+                onClick={async () => {
+                  if (!(await confirmar({ titulo: `¿Revocar «${p.nombre}»?`, mensaje: 'El televisor deja de mostrar el taller.', confirmar: 'Revocar', peligro: true }))) return
+                  revocar.mutate(p.id)
+                }}>Revocar <X className="h-3.5 w-3.5" /></button>
+            </li>
+          )
+        })}
       </ul>
     </section>
   )

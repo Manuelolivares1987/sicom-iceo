@@ -11,17 +11,49 @@
 //
 // UNA PANTALLA DESACTUALIZADA QUE PARECE AL DÍA ES PEOR QUE UNA APAGADA
 // Si deja de actualizar, lo dice en grande y con la hora del último dato.
+//
+// [MIG773 · Fase 0] Robustez de un PC que nadie toca:
+//  · Lo último que llegó se guarda en el equipo (localStorage, no en la caché
+//    del service worker: esa nunca guarda respuestas de Supabase). Si el PC
+//    arranca sin red, muestra eso con «SIN CONEXIÓN — datos de las HH:MM».
+//  · El service worker guarda esta página (regla propia en next.config.js):
+//    sin red no cae en /offline.
+//  · Se recarga sola cuando hay una versión nueva desplegada (/api/version).
+//  · Pide que la pantalla no se apague (Screen Wake Lock) si el navegador puede.
+//  · Letra del sistema: nada de Google Fonts (ni red ni referer con el token).
 // ============================================================================
 
 import { useEffect, useMemo, useState } from 'react'
 import { useParams } from 'next/navigation'
-import { getPantallaTaller, type CamionGantt, type PantallaTaller } from '@/lib/services/taller-actividades'
+import { getPantallaTaller, type CamionPantalla, type PantallaTaller } from '@/lib/services/taller-actividades'
 import {
   carrilesDe, colocarBarras, diasVisibles, etiquetaEstadoBarra, papelCorto, textoPapel, type VistaBarra,
 } from '@/lib/taller-gantt'
 
 const REFRESCO_MS = 60_000
 const AVISO_SIN_DATOS_MS = 5 * 60_000
+const VERSION_MS = 10 * 60_000
+const BUILD = process.env.NEXT_PUBLIC_BUILD_ID || ''
+const GUARDADO = 'sicom-pantalla-taller-v1'
+// Condensada si el PC la tiene; si no, la del sistema. Sin descargar nada.
+const LETRA = "'Barlow Semi Condensed', 'Roboto Condensed', 'Arial Narrow', 'Segoe UI', Calibri, Roboto, Arial, sans-serif"
+
+interface Guardado { clave: string; at: string; datos: PantallaTaller }
+// Solo el final del token: basta para no mostrar datos de otra pantalla.
+const claveDe = (token: string) => token.slice(-12)
+
+function leerGuardado(token: string): Guardado | null {
+  try {
+    const g = JSON.parse(localStorage.getItem(GUARDADO) ?? 'null') as Guardado | null
+    return g && g.clave === claveDe(token) && g.datos?.valido ? g : null
+  } catch { return null }
+}
+function guardar(token: string, datos: PantallaTaller, at: Date) {
+  try {
+    if (datos.valido) localStorage.setItem(GUARDADO, JSON.stringify({ clave: claveDe(token), at: at.toISOString(), datos }))
+    else localStorage.removeItem(GUARDADO)
+  } catch { /* almacenamiento bloqueado: sigue sin copia */ }
+}
 
 const ESTADO_CAMION: Record<string, string> = {
   M: 'Mantención', T: 'Taller', F: 'Fuera de servicio', A: 'Arrendado', C: 'Contrato', D: 'Disponible',
@@ -52,8 +84,11 @@ const etiquetaDia = (iso: string) => {
   return `${DIAS_SEMANA[d.getDay()]} ${d.getDate()}`
 }
 const horaDe = (d: Date) => d.toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit', hour12: false })
+// Si lo guardado es de otro día, también la fecha: «de las 17:40 del 05-12».
+const otroDia = (d: Date, ahora: Date) => d.toDateString() === ahora.toDateString()
+  ? '' : ` del ${String(d.getDate()).padStart(2, '0')}-${String(d.getMonth() + 1).padStart(2, '0')}`
 
-function Fila({ c, dias, hoyIdx, compacta }: { c: CamionGantt; dias: string[]; hoyIdx: number; compacta: boolean }) {
+function Fila({ c, dias, hoyIdx, compacta }: { c: CamionPantalla; dias: string[]; hoyIdx: number; compacta: boolean }) {
   const colocadas = useMemo(() => colocarBarras(c.barras, dias), [c.barras, dias])
   const carriles = carrilesDe(colocadas)
   const sinPlan = colocadas.length === 0
@@ -132,23 +167,76 @@ export default function PantallaTallerPage() {
   const [ultimo, setUltimo] = useState<Date | null>(null)
   const [ahora, setAhora] = useState(() => new Date())
   const [escala, setEscala] = useState(0)
+  // Lo que se ve viene de lo guardado en el equipo y la última consulta falló.
+  const [deLoGuardado, setDeLoGuardado] = useState(false)
 
   useEffect(() => {
     let vivo = true
+    const g = leerGuardado(token)
+    if (g) {
+      setDatos(g.datos)
+      setUltimo(new Date(g.at))
+    }
     const cargar = async () => {
       try {
         const d = await getPantallaTaller(token)
         if (!vivo) return
+        const at = new Date()
         setDatos(d)
-        setUltimo(new Date())
+        setUltimo(at)
+        setDeLoGuardado(false)
+        guardar(token, d, at)
       } catch {
-        // Se queda con lo último y el aviso grande avisa si dura mucho.
+        // Se queda con lo último y el aviso grande avisa si dura mucho. Si lo
+        // último viene de lo guardado (arrancó sin red), lo dice de inmediato.
+        if (vivo && g) setDeLoGuardado(true)
       }
     }
     void cargar()
     const t = setInterval(cargar, REFRESCO_MS)
     return () => { vivo = false; clearInterval(t) }
   }, [token])
+
+  // Versión nueva desplegada → recarga sola (una vez por versión, para no
+  // entrar en un bucle si algo responde raro). El parámetro t evita que una
+  // respuesta guardada se haga pasar por la del servidor.
+  useEffect(() => {
+    if (!BUILD) return
+    const revisar = async () => {
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) return
+      try {
+        const r = await fetch(`/api/version/?t=${Date.now()}`, { cache: 'no-store' })
+        if (!r.ok) return
+        const { build } = (await r.json()) as { build?: string }
+        if (!build || build === BUILD) return
+        if (sessionStorage.getItem('sicom-pantalla-recargada') === build) return
+        sessionStorage.setItem('sicom-pantalla-recargada', build)
+        window.location.reload()
+      } catch { /* sin red o sin almacenamiento: se revisa en la próxima vuelta */ }
+    }
+    const t = setInterval(revisar, VERSION_MS)
+    return () => clearInterval(t)
+  }, [])
+
+  // Que el televisor no se apague solo (Chrome/Edge lo permiten con la pestaña
+  // visible; se vuelve a pedir al volver a verse).
+  useEffect(() => {
+    let lock: WakeLockSentinel | null = null
+    const pedir = async () => {
+      try {
+        if ('wakeLock' in navigator && document.visibilityState === 'visible' && (!lock || lock.released)) {
+          lock = await navigator.wakeLock.request('screen')
+        }
+      } catch { /* sin permiso o sin soporte: la pantalla depende del ajuste del PC */ }
+    }
+    void pedir()
+    const alVer = () => { if (document.visibilityState === 'visible') void pedir() }
+    document.addEventListener('visibilitychange', alVer)
+    return () => {
+      document.removeEventListener('visibilitychange', alVer)
+      void lock?.release().catch(() => undefined)
+    }
+  }, [])
 
   useEffect(() => {
     const t = setInterval(() => setAhora(new Date()), 15_000)
@@ -170,7 +258,7 @@ export default function PantallaTallerPage() {
   const dias = useMemo(() => (datos?.desde && datos?.hasta ? diasVisibles(datos.desde, datos.hasta) : []), [datos?.desde, datos?.hasta])
   const camiones = useMemo(() => datos?.camiones ?? [], [datos?.camiones])
   const hoyIdx = datos?.hoy ? dias.indexOf(datos.hoy) : -1
-  const sinDatos = !ultimo || ahora.getTime() - ultimo.getTime() > AVISO_SIN_DATOS_MS
+  const sinDatos = !ultimo || deLoGuardado || ahora.getTime() - ultimo.getTime() > AVISO_SIN_DATOS_MS
 
   const conteo = useMemo(() => {
     const todas = camiones.flatMap((c) => c.barras)
@@ -189,7 +277,7 @@ export default function PantallaTallerPage() {
   if (datos && !datos.valido) {
     return (
       <div style={{ position: 'fixed', inset: 0, background: '#121111', color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 'min(5vw, 64px)', fontWeight: 700, textAlign: 'center', padding: 40 }}>
-        Este enlace de pantalla ya no es válido.
+        Este enlace de pantalla ya no es válido.<br />Pide el enlace nuevo al planificador del taller.
       </div>
     )
   }
@@ -199,8 +287,7 @@ export default function PantallaTallerPage() {
 
   return (
     <div style={{ position: 'fixed', inset: 0, background: '#000', overflow: 'hidden', cursor: 'none' }}>
-      <style>{`@import url('https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@500;600;700;800&display=swap');`}</style>
-      <div style={{ width: 1920, height: 1080, transform: `scale(${escala})`, transformOrigin: '0 0', background: '#121111', color: '#fff', fontFamily: "'Barlow Semi Condensed', Calibri, sans-serif", display: 'flex', flexDirection: 'column', overflow: 'hidden', position: 'relative' }}>
+      <div style={{ width: 1920, height: 1080, transform: `scale(${escala})`, transformOrigin: '0 0', background: '#121111', color: '#fff', fontFamily: LETRA, display: 'flex', flexDirection: 'column', overflow: 'hidden', position: 'relative' }}>
         <header style={{ height: 92, flex: 'none', display: 'flex', alignItems: 'center', gap: 40, padding: '0 32px', background: '#232121', borderBottom: '6px solid #FF6A00' }}>
           <h1 style={{ margin: 0, flex: 1, fontSize: 54, fontWeight: 800, letterSpacing: 0.5, textTransform: 'uppercase' }}>{datos?.nombre ?? 'Taller'}</h1>
           {[
@@ -231,7 +318,7 @@ export default function PantallaTallerPage() {
         </div>
 
         <main style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', gap: compacta ? 4 : 8, padding: '0 16px' }}>
-          {camiones.map((c) => <Fila key={c.activo_id} c={c} dias={dias} hoyIdx={hoyIdx} compacta={compacta} />)}
+          {camiones.map((c) => <Fila key={c.activo_id ?? c.patente} c={c} dias={dias} hoyIdx={hoyIdx} compacta={compacta} />)}
           {datos && camiones.length === 0 && (
             <div style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 64, fontWeight: 700, color: '#D8D6D6' }}>No hay camiones en taller.</div>
           )}
@@ -252,7 +339,7 @@ export default function PantallaTallerPage() {
 
         {sinDatos && (
           <div style={{ position: 'absolute', left: 0, right: 0, top: 92, padding: '22px 32px', background: '#C8141E', color: '#fff', fontSize: 58, fontWeight: 800, textAlign: 'center', zIndex: 5 }}>
-            {ultimo ? `SIN CONEXIÓN: estos datos son de las ${horaDe(ultimo)}` : 'Conectando con SICOM…'}
+            {ultimo ? `SIN CONEXIÓN — datos de las ${horaDe(ultimo)}${otroDia(ultimo, ahora)}` : 'Conectando con SICOM…'}
           </div>
         )}
       </div>

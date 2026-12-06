@@ -105,6 +105,24 @@ export function papelCorto(tipo: string, etiqueta?: string | null): string {
   return cortos[tipo] ?? (etiqueta && etiqueta !== tipo ? etiqueta : tipo.replace(/_/g, ' '))
 }
 
+export type ColorVista = 'verde' | 'ambar' | 'rojo'
+
+/**
+ * [MIG773] «Última vez vista» de un televisor del taller. Verde: consultó hace
+ * menos de 10 min (está prendido, consulta cada 60 s). Ámbar: hasta 1 hora.
+ * Rojo: más de 1 hora o nunca: alguien tiene que ir a mirar el PC.
+ */
+export function ultimaVista(iso: string | null, ahora: Date = new Date()): { texto: string; color: ColorVista } {
+  if (!iso) return { texto: 'Nunca vista', color: 'rojo' }
+  const min = Math.max(0, Math.floor((ahora.getTime() - new Date(iso).getTime()) / 60_000))
+  const color: ColorVista = min < 10 ? 'verde' : min <= 60 ? 'ambar' : 'rojo'
+  if (min < 1) return { texto: 'Última vez vista: hace menos de 1 min', color }
+  if (min < 60) return { texto: `Última vez vista: hace ${min} min`, color }
+  const h = Math.floor(min / 60)
+  if (h < 48) return { texto: `Última vez vista: hace ${h} h`, color }
+  return { texto: `Última vez vista: hace ${Math.floor(h / 24)} días`, color }
+}
+
 export function etiquetaEstadoBarra(vista: VistaBarra, evidencia?: string | null, origen?: string, estado?: string): string {
   switch (vista) {
     case 'ok': return '✓ Evidencia OK'

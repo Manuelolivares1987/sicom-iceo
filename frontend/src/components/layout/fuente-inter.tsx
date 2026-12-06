@@ -11,6 +11,9 @@ const HREF = 'https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;60
 
 export function FuenteInter() {
   useEffect(() => {
+    // [MIG773] El televisor del taller usa la letra del sistema: sin depender de
+    // Google ni mandarle nada desde una ruta que lleva el token.
+    if (window.location.pathname.startsWith('/pantalla-taller/')) return
     if (document.querySelector(`link[href="${HREF}"]`)) return
     const l = document.createElement('link')
     l.rel = 'stylesheet'

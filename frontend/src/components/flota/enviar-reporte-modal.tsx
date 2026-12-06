@@ -74,6 +74,12 @@ async function armarPayload(): Promise<ReporteEmailPayload> {
     mantenimiento = []
   }
 
+  // [MIG773] El reporte interactivo ya no es público sin token: el enlace del
+  // correo lleva el token del reporte de flota (reporte_tokens, revocable).
+  const { data: tokenLink } = await supabase.rpc('fn_reporte_flota_link_token')
+  const base = typeof window !== 'undefined' ? window.location.origin : 'https://pilladoiceo.netlify.app'
+  const reporteUrl = `${base}/reporte-flota/${tokenLink ? `?t=${encodeURIComponent(String(tokenLink))}` : ''}`
+
   return {
     fecha: r.fecha,
     total: r.total,
@@ -84,10 +90,7 @@ async function armarPayload(): Promise<ReporteEmailPayload> {
     disponibles,
     combustible,
     mantenimiento,
-    reporteUrl:
-      typeof window !== 'undefined'
-        ? `${window.location.origin}/reporte-flota`
-        : 'https://pilladoiceo.netlify.app/reporte-flota',
+    reporteUrl,
   }
 }
 

@@ -67,9 +67,47 @@ export interface GanttTaller {
   sin_agendar: SinAgendar[]
 }
 
-export interface PantallaTaller extends Partial<GanttTaller> {
+// [MIG773] El televisor recibe SOLO lo que dibuja (lista blanca en la base):
+// sin fotos, certificados, notas, motivos, tecnico_id ni folio. De las personas,
+// solo el nombre del responsable de cada barra.
+export interface BarraPantalla {
+  id: string
+  origen: 'actividad' | 'ot'
+  titulo: string
+  corto: string
+  inicio: string
+  fin: string
+  estado: string
+  vista: VistaBarra
+  evidencia?: 'foto' | 'certificado' | null
+  responsable: string | null
+}
+
+export interface PapelPantalla {
+  tipo: string
+  etiqueta: string
+  estado: 'vencido' | 'por_vencer' | 'sin_fecha'
+  dias: number | null
+}
+
+export interface CamionPantalla {
+  activo_id: string
+  patente: string
+  estado_codigo: string | null
+  dias: number | null
+  en_taller: boolean
+  papeles: PapelPantalla[]
+  barras: BarraPantalla[]
+}
+
+export interface PantallaTaller {
   valido: boolean
   nombre?: string
+  hoy?: string
+  desde?: string
+  hasta?: string
+  camiones?: CamionPantalla[]
+  sin_agendar?: { patente: string; dias: number }[]
 }
 
 export interface TipoActividad {
@@ -97,11 +135,22 @@ export interface MiActividad {
   cert_tipo: string | null
 }
 
+// [MIG773] La base ya no guarda el token (solo su hash): la lista no lo trae.
+// El enlace se ve una sola vez, al crearlo o al cambiarlo.
 export interface PantallaAcceso {
   id: string
-  token: string
   nombre: string
   operacion: string
+  created_at: string
+  rotado_at: string | null
+  ultimo_acceso_at: string | null
+  vence_at: string | null
+  vencido: boolean
+}
+
+export interface EnlacePantalla {
+  id: string
+  token: string
 }
 
 async function rpc<T = unknown>(nombre: string, args?: Record<string, unknown>): Promise<T> {
@@ -181,6 +230,9 @@ export async function subirCertificadoActividad(p: {
 }
 
 export const getPantallasTaller = () => rpc<PantallaAcceso[]>('rpc_pantalla_taller_listar')
-export const crearPantallaTaller = (nombre: string, operacion: string) =>
-  rpc<string>('rpc_pantalla_taller_crear', { p_nombre: nombre, p_operacion: operacion })
+export const crearPantallaTaller = (nombre: string, operacion: string, venceDias: number | null = null) =>
+  rpc<EnlacePantalla>('rpc_pantalla_taller_crear_enlace', { p_nombre: nombre, p_operacion: operacion, p_vence_dias: venceDias })
+/** Token nuevo para la misma pantalla: el enlace viejo deja de servir al instante. */
+export const cambiarEnlacePantalla = (id: string, venceDias: number | null = null) =>
+  rpc<EnlacePantalla>('rpc_pantalla_taller_rotar', { p_id: id, p_vence_dias: venceDias })
 export const revocarPantallaTaller = (id: string) => rpc('rpc_pantalla_taller_revocar', { p_id: id })

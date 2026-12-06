@@ -23,10 +23,19 @@ export default function ReporteFlotaPublicoPage() {
   const [error, setError] = useState<string | null>(null)
   const [descargando, setDescargando] = useState(false)
 
+  // [MIG773] Ya no es pública sin token: se abre con el enlace del correo
+  // (?t=token) o con sesión de SICOM. Sin ninguno de los dos, lo dice claro.
   useEffect(() => {
-    supabase.rpc('fn_reporte_flota_publico').then(({ data, error }) => {
-      if (error) setError(error.message)
-      else setData(data as ReporteFlotaData)
+    const t = new URLSearchParams(window.location.search).get('t')
+    const pedido = t
+      ? supabase.rpc('fn_reporte_flota_link', { p_token: t })
+      : supabase.rpc('fn_reporte_flota_publico')
+    pedido.then(({ data, error }) => {
+      if (!error) { setData(data as ReporteFlotaData); return }
+      const sinPermiso = error.code === '42501' || /permission denied|no es válido/i.test(error.message)
+      setError(sinPermiso
+        ? (t ? 'Este enlace ya no es válido. Pide el reporte de flota de nuevo.' : 'Este reporte se abre con el enlace del correo o iniciando sesión en SICOM.')
+        : error.message)
     })
   }, [])
 
