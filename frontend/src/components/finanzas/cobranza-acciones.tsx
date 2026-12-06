@@ -7,7 +7,7 @@
 // en el correo del usuario (mailto:).
 // ============================================================================
 
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Copy, Mail, ExternalLink } from 'lucide-react'
 import { Modal, ModalFooter } from '@/components/ui/modal'
@@ -31,6 +31,20 @@ const CLASE_PRIMARIO =
   'inline-flex min-h-[48px] items-center justify-center gap-2 rounded-lg bg-pillado-green-600 px-6 text-base font-medium text-white hover:bg-pillado-green-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-pillado-green-600 focus-visible:ring-offset-2 disabled:opacity-50'
 
 const CANALES: Exclude<TipoGestion, 'promesa'>[] = ['llamada', 'correo', 'whatsapp', 'nota']
+
+/**
+ * [E2E exigente] Un doble clic mandaba DOS veces la promesa o la gestión: `isPending`
+ * recién deshabilita el botón en el render siguiente y el segundo clic llega antes.
+ * Este candado se cierra en el mismo clic y se abre cuando el servidor contesta.
+ */
+export function useUnaVez() {
+  const ocupado = useRef(false)
+  return (enviar: (fin: { onSettled: () => void }) => void) => {
+    if (ocupado.current) return
+    ocupado.current = true
+    enviar({ onSettled: () => { ocupado.current = false } })
+  }
+}
 
 /** Invalida todo lo de cobranza tras registrar (la caché dura 5 min). */
 function useRefrescarCobranza() {
@@ -69,10 +83,11 @@ export function RegistrarGestionModal({ codAux, cliente, onClose }: { codAux: st
     onSuccess: () => { toast.success('Gestión registrada.'); refrescar(codAux); onClose() },
     onError: (e: Error) => toast.error(`No se pudo registrar: ${e.message}`),
   })
+  const unaVez = useUnaVez()
   const textoId = 'gestion-texto'
   return (
     <Modal open onClose={onClose} title={`Registrar gestión — ${cliente}`} className="sm:max-w-lg">
-      <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); if (texto.trim()) m.mutate() }}>
+      <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); if (texto.trim()) unaVez((fin) => m.mutate(undefined, fin)) }}>
         <Canal valor={tipo} onChange={setTipo} />
         <div>
           <label htmlFor={textoId} className="mb-1.5 block text-sm font-medium text-gray-700">¿Qué pasó?</label>
@@ -126,6 +141,7 @@ export function PromesaModal({ codAux, cliente, documentos, promesaVigente, onCl
     onError: (e: Error) => toast.error(`No se pudo registrar la promesa: ${e.message}`),
   })
 
+  const unaVez = useUnaVez()
   const montoNum = Number(monto)
   const valido = montoNum > 0 && fecha >= hoy
 
@@ -136,7 +152,7 @@ export function PromesaModal({ codAux, cliente, documentos, promesaVigente, onCl
       mensaje: `Ya prometió ${fmtClp(promesaVigente.monto)} para el ${promesaVigente.fecha.split('-').reverse().join('-')}. La nueva la reemplaza.`,
       confirmar: 'Sí, reemplazar',
     }))) return
-    m.mutate()
+    unaVez((fin) => m.mutate(undefined, fin))
   }
 
   return (
@@ -224,6 +240,7 @@ export function PrepararCorreoModal({ codAux, cliente, documentos, onClose }: {
     onError: (e: Error) => toast.error(`No se pudo registrar: ${e.message}`),
   })
 
+  const unaVez = useUnaVez()
   const textoId = 'correo-borrador'
   return (
     <Modal open onClose={onClose} title={`Preparar correo — ${cliente}`} className="sm:max-w-2xl">
@@ -259,7 +276,7 @@ export function PrepararCorreoModal({ codAux, cliente, documentos, onClose }: {
            className="inline-flex h-10 items-center gap-2 rounded-lg border border-gray-300 px-4 text-sm font-medium text-gray-800 hover:bg-gray-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-pillado-green-600">
           <ExternalLink className="h-4 w-4" aria-hidden="true" /> Abrir en mi correo
         </a>
-        <BotonNecesitaSenal onClick={() => marcar.mutate()} disabled={!borrador.folios.length || marcar.isPending}
+        <BotonNecesitaSenal onClick={() => unaVez((fin) => marcar.mutate(undefined, fin))} disabled={!borrador.folios.length || marcar.isPending}
                             className="inline-flex h-10 items-center gap-2 rounded-lg bg-pillado-green-600 px-4 text-sm font-medium text-white hover:bg-pillado-green-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-pillado-green-600 focus-visible:ring-offset-2">
           <Mail className="h-4 w-4" aria-hidden="true" /> Ya lo envié: registrar
         </BotonNecesitaSenal>

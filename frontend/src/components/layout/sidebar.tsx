@@ -901,7 +901,7 @@ export default function Sidebar({ collapsed, onToggle, onClose }: SidebarProps) 
               {!collapsed && group.label && (
                 <button
                   onClick={() => toggleGroup(group.label!, isOpen)}
-                  className="mb-1 flex w-full items-center justify-between rounded px-3 py-1 text-[10px] font-semibold uppercase tracking-wider text-gray-500 transition-colors hover:bg-white/5 hover:text-gray-300"
+                  className="mb-1 flex w-full items-center justify-between rounded px-3 py-1 text-[10px] font-semibold uppercase tracking-wider text-gray-400 transition-colors hover:bg-white/5 hover:text-gray-300"
                   aria-expanded={isOpen}
                 >
                   <span>{group.label}</span>
@@ -926,7 +926,7 @@ export default function Sidebar({ collapsed, onToggle, onClose }: SidebarProps) 
               {isOpen && subsectionsVisibles.map((sub, si) => (
                 <div key={si} className={si > 0 || itemsVisibles.length > 0 ? 'mt-2' : ''}>
                   {!collapsed && (
-                    <div className="mb-0.5 px-3 text-[9px] font-medium uppercase tracking-wider text-gray-600/80">
+                    <div className="mb-0.5 px-3 text-[9px] font-medium uppercase tracking-wider text-gray-400">
                       {sub.label}
                     </div>
                   )}
@@ -952,7 +952,7 @@ export default function Sidebar({ collapsed, onToggle, onClose }: SidebarProps) 
       {/* User area */}
       <div className="border-t border-white/10 p-3">
         <div className="flex items-center gap-3">
-          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-pillado-green-500 text-sm font-bold">
+          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-pillado-green-solid text-sm font-bold">
             {initials}
           </div>
           {!collapsed && (

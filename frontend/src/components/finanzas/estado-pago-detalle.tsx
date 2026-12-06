@@ -46,9 +46,10 @@ export function EstadoPagoDetalle({ id, onClose }: { id: string; onClose: () => 
   async function refrescar() {
     await Promise.all([qc.invalidateQueries({ queryKey: ['estado-pago', id] }), qc.invalidateQueries({ queryKey: ['estados-pago'] })])
   }
-  async function correr(fn: () => Promise<unknown>, ok: string) {
+  /** true si salió bien: quien llama solo cierra su formulario entonces (si falla, no se pierde lo escrito). */
+  async function correr(fn: () => Promise<unknown>, ok: string): Promise<boolean> {
     setOcupado(true)
-    try { await fn(); toast.success(ok); await refrescar() } catch (e) { toast.error((e as Error).message) } finally { setOcupado(false) }
+    try { await fn(); toast.success(ok); await refrescar(); return true } catch (e) { toast.error((e as Error).message); return false } finally { setOcupado(false) }
   }
 
   async function enviar(d: DetalleEP) {
@@ -146,7 +147,7 @@ export function EstadoPagoDetalle({ id, onClose }: { id: string; onClose: () => 
                 <BotonNecesitaSenal className={buttonVariants({ size: 'sm', variant: 'danger' })} disabled={ocupado || anular.trim().length < 5}
                   onClick={async () => {
                     if (await confirmar({ titulo: '¿Anular el estado de pago?', mensaje: 'Queda sin efecto; puede generar uno nuevo para el mes.', peligro: true, confirmar: 'Sí, anular' })) {
-                      await correr(() => anularEP(d.id, anular.trim()), 'Anulado'); setAnular(null)
+                      if (await correr(() => anularEP(d.id, anular.trim()), 'Anulado')) setAnular(null)
                     }
                   }}>Anular</BotonNecesitaSenal>
                 <Button size="sm" variant="ghost" onClick={() => setAnular(null)}>Volver</Button>
