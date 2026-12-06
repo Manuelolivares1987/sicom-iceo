@@ -122,7 +122,9 @@ export function ModalConciliar({ mov, enviando, onCerrar, onConfirmar }: {
 
   useEffect(() => {
     if (!mov) return
-    setLineas(mov.sugerencia?.lineas?.length ? mov.sugerencia.lineas.map((l) => ({ ...l })) : [])
+    // «Ya en Softland» trae facturas ya pagadas allá: a mano se parte de cero.
+    const base = mov.sugerencia?.confianza === 'softland' ? [] : (mov.sugerencia?.lineas ?? [])
+    setLineas(base.map((l) => ({ ...l })))
     setPestana(mov.abono > 0 ? 'cxc' : 'cuenta')
     const pista = mov.sugerencia?.cliente?.nombre ?? ''
     setTexto(pista); setConsulta(pista)
