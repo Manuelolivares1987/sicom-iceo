@@ -18,7 +18,7 @@ import type { AccionCobranza } from './cobranza-acciones'
 const fecha = (s: string | null | undefined) =>
   s ? new Date(`${s.slice(0, 10)}T12:00:00`).toLocaleDateString('es-CL', { day: '2-digit', month: 'short' }) : '—'
 
-const BOTON = 'inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border px-3 text-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-pillado-green-600 focus-visible:ring-offset-1'
+const BOTON = 'inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border px-3 text-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-pillado-green-600 focus-visible:ring-offset-1'
 
 function Acciones({ codAux, cliente, onAccion }: { codAux: string; cliente: string; onAccion: (a: AccionCobranza) => void }) {
   return (
