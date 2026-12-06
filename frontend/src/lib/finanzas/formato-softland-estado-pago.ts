@@ -16,6 +16,7 @@
 // este archivo: columnas (COLUMNAS), separador y nombre del archivo.
 // ============================================================================
 import type { FilaExportada } from '@/lib/services/estado-pago'
+import { neutralizarFormula } from './formato-softland-provisional'
 
 export const NOMBRE_FORMATO = 'formato provisional'
 
@@ -46,7 +47,7 @@ export const COLUMNAS: Columna[] = [
 export const SEPARADOR = ';'   // Excel en español (Chile) abre ; directo
 
 function celda(v: string | number): string {
-  const s = String(v ?? '')
+  const s = neutralizarFormula(v)
   return /[";\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s
 }
 

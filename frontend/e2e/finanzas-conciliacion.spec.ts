@@ -58,12 +58,18 @@ test('conciliación: sube la cartola, sugiere, confirma, descarga el archivo par
         subido_at: '2026-12-05T12:00:00Z', subido_por: 'Administración' }]
       s.abiertos = [
         { id: 'm1', fecha: '2026-12-02', glosa: filas[0].glosa, rut: null, num_doc: null, cargo: 0, abono: 1_190_000, monto: 1_190_000, estado: 'sugerido',
-          sugerencia: { confianza: 'exacta', motor: 'folio', razon: 'Folio 9001 en la glosa y mismo monto (MINERA EJEMPLO NORTE SPA)',
+          sugerencia: { confianza: 'exacta', motor: 'folio', regla_usada: 'Folio en la glosa + mismo monto', razon: 'Folio 9001 en la glosa y mismo monto (MINERA EJEMPLO NORTE SPA)',
             lineas: [{ destino: 'cxc', cod_aux: '11111111', tipo_doc: 'V1', folio: 9001, monto: 1_190_000, nombre: 'MINERA EJEMPLO NORTE SPA' }] } },
         { id: 'm2', fecha: '2026-12-03', glosa: filas[1].glosa, rut: '111111111', num_doc: null, cargo: 0, abono: 476_000, monto: 476_000, estado: 'sugerido',
           sugerencia: { confianza: 'alta', motor: 'monto', razon: 'Mismo monto que factura 9002 de DISTRIBUIDORA DEMO LTDA, vence 2 días después',
             lineas: [{ destino: 'cxc', cod_aux: '22222222', tipo_doc: 'V1', folio: 9002, monto: 476_000, nombre: 'DISTRIBUIDORA DEMO LTDA' }] } },
         { id: 'm3', fecha: '2026-12-03', glosa: filas[2].glosa, rut: null, num_doc: '55', cargo: 12_500, abono: 0, monto: -12_500, estado: 'pendiente', sugerencia: null },
+        // MIG770: el depósito ya está contabilizado en Softland (no se propone factura abierta).
+        { id: 'm4', fecha: '2026-12-03', glosa: '0333333333 TRANSF ARRIENDOS DEMO', rut: '333333333', num_doc: null, cargo: 0, abono: 2_000_000, monto: 2_000_000, estado: 'sugerido',
+          sugerencia: { confianza: 'softland', motor: 'softland', regla_usada: 'Ya registrado en Softland',
+            razon: 'Softland ya registró este depósito: TE 3122026 del 03-12-2026 por $2.000.000 (ARRIENDOS DEMO SPA), aplicado a la factura 9010. Confírmelo como ya contabilizado.',
+            softland: { cpb_ano: 2026, area_cod: 'A1', cpb_num: 'X1', ttd_cod: 'TE', num_doc: 3122026, fecha: '2026-12-03', pks: ['2026/A1/X1/1'] },
+            lineas: [{ destino: 'cxc', cod_aux: '33333333', tipo_doc: 'V1', folio: 9010, monto: 2_000_000, nombre: 'ARRIENDOS DEMO SPA' }] } },
       ]
       return { duplicada: false, cartola_id: 'c1', filas: 3, nuevos: 3, repetidos: 0 }
     }
@@ -76,8 +82,17 @@ test('conciliación: sube la cartola, sugiere, confirma, descarga el archivo par
       s.porExportar += listos.length
       return { confirmados: listos.length, saltados: [] }
     }
+    fake.rpcs.rpc_banco_confirmar_softland = (args) => {
+      const ids = args.p_ids as string[]
+      const marcados = s.abiertos.filter((m) => ids.includes(m.id) && (m.sugerencia as { confianza: string }).confianza === 'softland')
+      s.abiertos = s.abiertos.filter((m) => !marcados.includes(m))
+      // Ya contabilizado: no suma «por exportar».
+      s.cerrados.push(...marcados.map((m) => ({ ...m, estado: 'conciliado', motivo_ignorado: null, conciliado_at: '2026-12-05T12:06:00Z',
+        conciliado_por: 'Administración', lineas: ((m.sugerencia as { lineas: unknown[] }).lineas).map((l) => ({ ...(l as object), exportado_at: null, motor: 'softland' })) })))
+      return { confirmados: marcados.length, saltados: [] }
+    }
     fake.rpcs.rpc_banco_exportar = () => {
-      const filas = s.cerrados.map((m) => ({
+      const filas = s.cerrados.filter((m) => m.id !== 'm4').map((m) => ({
         id: `l-${m.id}`, fecha: m.fecha, cuenta_banco: '1-1-01-02', cuenta_corriente: 'CTA-PRUEBA', sentido: 'abono', destino: 'cxc',
         cod_aux: '11111111', rut: '11.111.111-1', nombre: 'MINERA EJEMPLO NORTE SPA', tipo_doc: 'V1', folio: 9001,
         cuenta_contable: null, monto: m.monto, glosa: m.glosa, glosa_linea: null, doc_banco: null,
@@ -107,6 +122,13 @@ test('conciliación: sube la cartola, sugiere, confirma, descarga el archivo par
     await expect(listos.getByText('Folio 9001 en la glosa y mismo monto (MINERA EJEMPLO NORTE SPA)')).toBeVisible()
     await expect(revisar.getByText(/Mismo monto que factura 9002 de DISTRIBUIDORA DEMO LTDA, vence 2 días después/)).toBeVisible()
     await expect(sinPista.getByText('COMISION MANTENCION')).toBeVisible()
+    await expect(listos.getByText('Regla: Folio en la glosa + mismo monto')).toBeVisible()
+    const yaSoftland = page.getByRole('region', { name: /Ya en Softland/ })
+    await expect(yaSoftland.getByText('Ya en Softland', { exact: true })).toBeVisible()
+    await expect(yaSoftland.getByText(/Softland ya registró este depósito: TE 3122026/)).toBeVisible()
+    // Lo ya contabilizado no se cuela entre los exactos ni en revisar.
+    await expect(listos.getByText(/ARRIENDOS DEMO/)).toHaveCount(0)
+    await expect(revisar.getByText(/ARRIENDOS DEMO/)).toHaveCount(0)
     await page.screenshot({ path: 'test-results/conciliacion-bandeja.png', fullPage: true })
 
     // 3. Confirmar los exactos en lote (con diálogo, es dinero).
@@ -116,6 +138,13 @@ test('conciliación: sube la cartola, sugiere, confirma, descarga el archivo par
     await expect(listos.getByText('Nada aquí.')).toBeVisible()
     expect(fake.rpcLlamadas('rpc_banco_confirmar_lote')).toHaveLength(1)
     expect((fake.rpcLlamadas('rpc_banco_confirmar_lote')[0].cuerpo as { p_ids: string[] }).p_ids).toEqual(['m1'])
+
+    // 3b. «Ya en Softland»: se marca como contabilizado (con diálogo) y no suma al archivo.
+    await yaSoftland.getByRole('button', { name: /Marcar todos/ }).click()
+    await page.getByRole('button', { name: 'Sí, marcar' }).click()
+    await expect(page.getByText('1 depósito(s) marcados como ya contabilizados en Softland.')).toBeVisible()
+    await expect(page.getByRole('region', { name: /Ya en Softland/ })).toHaveCount(0)
+    expect((fake.rpcLlamadas('rpc_banco_confirmar_softland')[0].cuerpo as { p_ids: string[] }).p_ids).toEqual(['m4'])
 
     // 4. Archivo para Softland: se descarga el CSV (formato provisional).
     await page.getByRole('button', { name: /Archivo para Softland \(1\)/ }).click()

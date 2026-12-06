@@ -1,10 +1,10 @@
 // Bandeja y archivo para Softland (MIG762). Datos inventados.
 import { describe, it, expect } from 'vitest'
 import { agrupar, columnaDe, diferencia, pctConciliado, type MovimientoAbierto } from '@/lib/services/conciliacion'
-import { armarArchivoSoftland, COLUMNAS, nombreArchivoSoftland, type LineaExportada } from './formato-softland-provisional'
+import { armarArchivoSoftland, COLUMNAS, neutralizarFormula, nombreArchivoSoftland, type LineaExportada } from './formato-softland-provisional'
 import { glosaNormalizada } from '@/components/finanzas/conciliacion-modales'
 
-const mov = (estado: MovimientoAbierto['estado'], confianza?: 'exacta' | 'alta' | 'media' | 'pista') =>
+const mov = (estado: MovimientoAbierto['estado'], confianza?: 'exacta' | 'alta' | 'media' | 'pista' | 'softland') =>
   ({ estado, sugerencia: confianza ? { confianza, motor: 'x', razon: 'r', lineas: [] } : null })
 
 describe('las 3 columnas', () => {
@@ -15,9 +15,13 @@ describe('las 3 columnas', () => {
     expect(columnaDe(mov('pendiente', 'pista'))).toBe('sin_pista')
     expect(columnaDe(mov('pendiente'))).toBe('sin_pista')
   })
+  it('lo ya registrado en Softland va aparte: nunca al lote de exactas ni a revisar (MIG770)', () => {
+    expect(columnaDe(mov('sugerido', 'softland'))).toBe('ya_softland')
+    expect(columnaDe(mov('pendiente', 'softland'))).toBe('sin_pista')
+  })
   it('agrupa', () => {
-    const g = agrupar([mov('sugerido', 'exacta'), mov('pendiente'), mov('sugerido', 'alta'), mov('sugerido', 'exacta')])
-    expect([g.listos.length, g.revisar.length, g.sin_pista.length]).toEqual([2, 1, 1])
+    const g = agrupar([mov('sugerido', 'exacta'), mov('pendiente'), mov('sugerido', 'alta'), mov('sugerido', 'exacta'), mov('sugerido', 'softland')])
+    expect([g.listos.length, g.ya_softland.length, g.revisar.length, g.sin_pista.length]).toEqual([2, 1, 1, 1])
   })
 })
 
@@ -53,6 +57,18 @@ describe('archivo para Softland (formato provisional)', () => {
     expect(fila).toContain('"CLIENTE; UNO"')
     expect(fila).toContain('"TRANSF ""CLIENTE"""')
     expect(fila).toContain(';V1;9001;1-1-04;1190000;')
+  })
+  it('texto que Excel tomaría como fórmula sale neutralizado; los montos negativos no', () => {
+    const malo: LineaExportada = { ...l, sentido: 'cargo', nombre: '@SUM(1+1)', glosa: '=HYPERLINK("http://x","clic")',
+                                   glosa_linea: null, doc_banco: '+56912345678', monto: -5000 }
+    const fila = armarArchivoSoftland([malo]).slice(1).trim().split('\r\n')[1]
+    expect(fila).toContain(";'@SUM(1+1);")
+    expect(fila).toContain(`;"'=HYPERLINK(""http://x"",""clic"")";`)
+    expect(fila).toContain(";'+56912345678")
+    expect(fila).toContain(';-5000;')
+    expect(neutralizarFormula('-1')).toBe("'-1")
+    expect(neutralizarFormula(-1)).toBe('-1')
+    expect(neutralizarFormula('1-1-04')).toBe('1-1-04')
   })
   it('nombre del archivo dice provisional', () => {
     expect(nombreArchivoSoftland(new Date('2026-12-05T12:00:00Z'))).toBe('softland-conciliacion-2026-12-05-provisional.csv')
