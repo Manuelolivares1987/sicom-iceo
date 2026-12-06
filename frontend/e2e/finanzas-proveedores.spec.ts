@@ -152,7 +152,7 @@ test('proveedores: XML que no coincide con el SII y decisiones de la simulación
   await page.goto('/dashboard/finanzas/proveedores/')
   await expect(page.getByRole('heading', { name: 'Facturas de proveedores' })).toBeVisible()
   // D: el XML trae otro total; manda el SII y se avisa.
-  await expect(page.getByText('XML no coincide con el SII (el XML dice $1.300.000): se usan los montos del SII')).toBeVisible()
+  await expect(page.getByText('XML no coincide con el SII (el XML dice $1.300.000): se usan los montos del SII').first()).toBeVisible()
 
   // H: lo decidido en simulación no sale solo al activar el modo real.
   await expect(page.getByText(/2 decisiones tomadas en simulación/).first()).toBeVisible()
