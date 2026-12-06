@@ -82,13 +82,13 @@ function Fila({ c }: { c: CamionAhora }) {
       data-camion={c.patente}
       data-estado={c.estado}
       style={{
-        height: ALTO_FILA, flex: 'none', display: 'grid', gridTemplateColumns: '560px 470px minmax(0,1fr)',
+        height: ALTO_FILA, flex: 'none', display: 'grid', gridTemplateColumns: '600px 450px minmax(0,1fr)',
         background: '#232121', borderRadius: 8, overflow: 'hidden',
         borderLeft: `16px solid ${rojo ? ESTADO.atrasado.fondo : e.fondo === '#3A3838' ? '#6A6868' : e.fondo}`,
       }}
     >
       <div style={{ display: 'flex', alignItems: 'center', padding: '0 20px', overflow: 'hidden' }}>
-        <span data-patente style={{ fontSize: 150, fontWeight: 800, lineHeight: 0.86, letterSpacing: -1, whiteSpace: 'nowrap' }}>{c.patente}</span>
+        <span data-patente style={{ fontSize: 150, fontWeight: 800, lineHeight: 0.86, letterSpacing: -2, whiteSpace: 'nowrap' }}>{c.patente}</span>
       </div>
       <div style={{ background: e.fondo, color: e.texto, display: 'flex', alignItems: 'center', gap: 14, padding: '0 18px', overflow: 'hidden' }}>
         <Simbolo tipo={e.icono} tam={66} />
