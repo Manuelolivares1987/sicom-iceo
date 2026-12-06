@@ -25,6 +25,7 @@
 --     también cuenta la bitácora desde la última reapertura.
 --  6. Bitácora del cierre: TRUNCATE no pasaba por el trigger por fila. Se agrega
 --     un trigger BEFORE TRUNCATE.
+-- destructivo-ok: las menciones de TRUNCATE solo PROTEGEN la bitácora (trigger BEFORE TRUNCATE que lo prohíbe y REVOKE TRUNCATE); no se vacía ninguna tabla.
 --  7. fn_sistema_secreto_valido (interna) era ejecutable por anon/authenticated
 --     desde la API. Todas sus llamadas son SECURITY DEFINER: se cierra.
 -- ============================================================================
