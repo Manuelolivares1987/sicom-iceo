@@ -22,6 +22,10 @@ export type AccionCola = {
   cod_resp: number | null
   glosa_resp: string | null
   enviado_at: string | null
+  /** Persona que confirmó el envío de una decisión tomada en simulación. MIG772. */
+  confirmado_at?: string | null
+  /** Decidida mientras el agente estaba en simulación: no sale al SII hasta que alguien la confirme. MIG772. */
+  por_confirmar?: boolean
 }
 
 export type DteRecibido = {
@@ -51,6 +55,9 @@ export type DteRecibido = {
   tiene_xml?: boolean
   /** true registrada en Softland · false solo en el SII · null sin datos de Softland. MIG767. */
   en_softland?: boolean | null
+  /** El XML trae otro total que el RCV del SII (manda el SII). MIG772. */
+  xml_no_coincide?: boolean
+  xml_total?: number | null
 }
 
 export type AgenteSii = {
@@ -61,6 +68,8 @@ export type AgenteSii = {
   ultimo_latido: string | null
   ultima_descarga: string | null
   ultimo_error: string | null
+  /** Desde cuándo el agente envía de verdad al SII (null = simulación). MIG772. */
+  modo_real_desde?: string | null
   stats: Record<string, unknown>
 }
 
@@ -82,6 +91,8 @@ export type BandejaSii = {
     solo_sii_monto?: number
     sin_xml?: number
     softland_sin_rcv?: number
+    por_confirmar?: number
+    xml_no_coincide?: number
   }
   /** Cruce inverso: en Softland pero no en el RCV del SII (MIG767). */
   softland_sin_rcv?: { cod_aux: string; ttd_cod: string; num_doc: number; fecha: string | null; monto: number; proveedor: string | null }[]
@@ -111,4 +122,11 @@ export async function decidirSii(dteId: string, accion: AccionSii, motivo: strin
 export async function cancelarSii(colaId: string) {
   const { error } = await supabase.rpc('rpc_sii_cancelar', { p_cola_id: colaId })
   if (error) traducir(error)
+}
+
+/** Habilita el envío al SII de decisiones tomadas mientras el agente estaba en simulación (MIG772). */
+export async function confirmarEnvioSii(colaIds: string[]) {
+  const { data, error } = await supabase.rpc('rpc_sii_confirmar_envio', { p_ids: colaIds })
+  if (error) traducir(error)
+  return data as { confirmadas: number }
 }
