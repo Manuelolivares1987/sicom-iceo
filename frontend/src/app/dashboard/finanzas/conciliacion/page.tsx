@@ -4,8 +4,11 @@
 // Conciliación bancaria (MIG762) — cartola Santander, cuenta 1-1-01-02
 // ----------------------------------------------------------------------------
 // Reemplaza «cartola, regla y lápiz». Se lee de izquierda a derecha:
-//   1. Listos para confirmar → coincidencia EXACTA (folio, o RUT + monto).
-//      Se confirman en lote con un clic. Nunca solos: es dinero.
+//   1. Listos para confirmar → coincidencia EXACTA con un único candidato
+//      (folio, o RUT + monto, factura emitida antes del abono). Se confirman
+//      en lote con un clic. Nunca solos: es dinero.
+//   1b. Ya en Softland → el depósito ya está contabilizado allá (MIG770): se
+//      marca como contabilizado y no sale en el archivo de carga.
 //   2. Revisar → sugerencias con la razón en palabras.
 //   3. Sin pista → buscar la factura a mano, ignorar con motivo o crear regla.
 // Al confirmar, SICOM aprende «este depositante = este cliente».
@@ -18,7 +21,7 @@ import { useMemo, useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   CheckCircle2, ListChecks, HelpCircle, Upload, Download, RefreshCw, EyeOff, Undo2, Wand2, Search, Landmark,
-  Sparkles, Trash2,
+  Sparkles, Trash2, BookCheck,
 } from 'lucide-react'
 import { useRequireAuth } from '@/hooks/use-require-auth'
 import { useToast } from '@/contexts/toast-context'
@@ -34,7 +37,7 @@ import { fmtClp } from '@/lib/costos-operacion'
 import { leerCartola, CartolaIlegible, type CartolaLeida } from '@/lib/finanzas/cartola-parser'
 import { armarArchivoSoftland, nombreArchivoSoftland, NOMBRE_FORMATO } from '@/lib/finanzas/formato-softland-provisional'
 import {
-  getBandeja, cargarCartola, confirmar, confirmarLote, deshacer, ignorar, guardarRegla, desactivarRegla, exportar,
+  getBandeja, cargarCartola, confirmar, confirmarLote, confirmarSoftland, deshacer, ignorar, guardarRegla, desactivarRegla, exportar,
   volverASugerir, agrupar, pctConciliado, SinPermisoFinanzas,
   type MovimientoAbierto, type LineaConciliacion, type Columna,
 } from '@/lib/services/conciliacion'
@@ -51,6 +54,7 @@ function descargar(nombre: string, contenido: string) {
 
 const COLUMNAS: { id: Columna; titulo: string; ayuda: string; Icono: typeof CheckCircle2; borde: string }[] = [
   { id: 'listos', titulo: 'Listos para confirmar', ayuda: 'Coincidencia exacta', Icono: CheckCircle2, borde: 'border-t-pillado-green-solid' },
+  { id: 'ya_softland', titulo: 'Ya en Softland', ayuda: 'Ya contabilizado allá: solo marcar', Icono: BookCheck, borde: 'border-t-sky-600' },
   { id: 'revisar', titulo: 'Revisar', ayuda: 'Sugerencias: mire la razón', Icono: ListChecks, borde: 'border-t-amber-500' },
   { id: 'sin_pista', titulo: 'Sin pista', ayuda: 'Buscar a mano o crear regla', Icono: HelpCircle, borde: 'border-t-gray-400' },
 ]
@@ -97,6 +101,8 @@ export default function ConciliacionPage() {
         || (m.sugerencia?.razon ?? '').toLowerCase().includes(q))
   }, [data, filtro, sentido])
   const grupos = useMemo(() => agrupar(abiertos), [abiertos])
+  // «Ya en Softland» solo aparece cuando hay algo: la bandeja sigue siendo de 3 columnas.
+  const columnasVisibles = COLUMNAS.filter((c) => c.id !== 'ya_softland' || grupos.ya_softland.length > 0)
 
   if (isLoading) return <div className="flex justify-center py-16"><Spinner /></div>
   if (error instanceof SinPermisoFinanzas) {
@@ -156,8 +162,23 @@ export default function ConciliacionPage() {
     else toast.success(`${res.confirmados} conciliaciones confirmadas.`)
   }
 
-  const aceptarSugerencia = (m: MovimientoAbierto) =>
-    correr(`ok-${m.id}`, () => confirmar(m.id, m.sugerencia!.lineas), () => 'Conciliación confirmada.')
+  const marcarYaEnSoftland = async (ids: string[]) => {
+    if (!ids.length) return
+    const total = grupos.ya_softland.filter((m) => ids.includes(m.id)).reduce((a, m) => a + Math.abs(m.monto), 0)
+    const ok = await confirmarDialogo({
+      titulo: `¿Marcar ${ids.length} depósito${ids.length === 1 ? '' : 's'} como ya contabilizado${ids.length === 1 ? '' : 's'} en Softland?`,
+      mensaje: `Suman ${fmtClp(total)}. Quedan conciliados contra las facturas que Softland ya pagó y NO salen en el archivo de carga. Se puede deshacer.`,
+      confirmar: 'Sí, marcar',
+    })
+    if (!ok) return
+    const res = await correr('softland', () => confirmarSoftland(ids))
+    if (!res) return
+    if (res.saltados.length) toast.error(`${res.confirmados} marcados; ${res.saltados.length} ya no calzaban con Softland y volvieron a revisión.`)
+    else toast.success(`${res.confirmados} depósito(s) marcados como ya contabilizados en Softland.`)
+  }
+
+  const aceptarSugerencia = (m: MovimientoAbierto, lineas?: LineaConciliacion[]) =>
+    correr(`ok-${m.id}`, () => confirmar(m.id, lineas ?? m.sugerencia!.lineas), () => 'Conciliación confirmada.')
 
   const confirmarManual = async (lineas: LineaConciliacion[], aprender: boolean) => {
     if (!conciliando) return
@@ -302,8 +323,8 @@ export default function ConciliacionPage() {
               {data.cartolas.length ? 'Todo conciliado. Suba la próxima cartola cuando la tenga.' : 'Suba la cartola de Santander (Excel o CSV) para empezar.'}
             </CardContent></Card>
           ) : (
-            <div className="grid gap-4 lg:grid-cols-3">
-              {COLUMNAS.map((c) => {
+            <div className={`grid gap-4 ${columnasVisibles.length === 4 ? 'lg:grid-cols-2 2xl:grid-cols-4' : 'lg:grid-cols-3'}`}>
+              {columnasVisibles.map((c) => {
                 const lista = grupos[c.id]
                 const total = lista.reduce((a, m) => a + Math.abs(m.monto), 0)
                 return (
@@ -319,6 +340,13 @@ export default function ConciliacionPage() {
                         <BotonNecesitaSenal className={`${CLASE_PRIMARIO} min-h-[40px] px-3`} onClick={() => void confirmarListos()} disabled={!!ocupado}>
                           {ocupado === 'lote' ? <Spinner size="sm" /> : <CheckCircle2 className="h-4 w-4" aria-hidden />}
                           Confirmar {seleccion.size && lista.some((m) => seleccion.has(m.id)) ? lista.filter((m) => seleccion.has(m.id)).length : 'todos'}
+                        </BotonNecesitaSenal>
+                      )}
+                      {c.id === 'ya_softland' && puede && lista.length > 0 && (
+                        <BotonNecesitaSenal className="inline-flex min-h-[40px] items-center gap-2 rounded-lg bg-sky-700 px-3 text-sm font-semibold text-white hover:bg-sky-800 disabled:opacity-50"
+                                            onClick={() => void marcarYaEnSoftland(lista.map((m) => m.id))} disabled={!!ocupado}>
+                          {ocupado === 'softland' ? <Spinner size="sm" /> : <BookCheck className="h-4 w-4" aria-hidden />}
+                          Marcar todos
                         </BotonNecesitaSenal>
                       )}
                     </header>
@@ -340,12 +368,39 @@ export default function ConciliacionPage() {
                             </div>
                           </div>
                           {m.sugerencia && (
-                            <p className={`flex items-start gap-1.5 rounded-md px-2 py-1 text-xs ${m.sugerencia.confianza === 'exacta' ? 'bg-green-50 text-green-900' : m.sugerencia.confianza === 'pista' ? 'bg-gray-50 text-gray-700' : 'bg-amber-50 text-amber-900'}`}>
-                              <Sparkles className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden /> {m.sugerencia.razon}
-                            </p>
+                            <div className={`space-y-1 rounded-md px-2 py-1 text-xs ${m.sugerencia.confianza === 'exacta' ? 'bg-green-50 text-green-900' : m.sugerencia.confianza === 'softland' ? 'bg-sky-50 text-sky-900' : m.sugerencia.confianza === 'pista' ? 'bg-gray-50 text-gray-700' : 'bg-amber-50 text-amber-900'}`}>
+                              {(m.sugerencia.confianza === 'softland' || m.sugerencia.regla_usada) && (
+                                <p className="flex flex-wrap gap-1">
+                                  {m.sugerencia.confianza === 'softland' && (
+                                    <span className="rounded bg-sky-700 px-1.5 py-0.5 text-[11px] font-semibold text-white">Ya en Softland</span>
+                                  )}
+                                  {m.sugerencia.regla_usada && m.sugerencia.confianza !== 'softland' && (
+                                    <span className="rounded border border-current px-1.5 py-0.5 text-[11px] font-medium">Regla: {m.sugerencia.regla_usada}</span>
+                                  )}
+                                </p>
+                              )}
+                              <p className="flex items-start gap-1.5"><Sparkles className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden /> {m.sugerencia.razon}</p>
+                              {puede && c.id === 'revisar' && (m.sugerencia.alternativas?.length ?? 0) > 0 && (
+                                <div className="flex flex-wrap items-center gap-1 pt-0.5">
+                                  <span>Otras:</span>
+                                  {m.sugerencia.alternativas!.map((alt, i) => (
+                                    <BotonNecesitaSenal key={i} onClick={() => void aceptarSugerencia(m, alt)} disabled={!!ocupado}
+                                                        className="inline-flex min-h-[32px] items-center rounded border border-amber-400 bg-white px-2 text-[11px] font-medium hover:bg-amber-100 disabled:opacity-50">
+                                      Es la {alt[0]?.folio}{alt[0]?.emision ? ` (${fechaCorta(alt[0].emision)})` : ''}
+                                    </BotonNecesitaSenal>
+                                  ))}
+                                </div>
+                              )}
+                            </div>
                           )}
                           {puede && (
                             <div className="flex flex-wrap gap-1.5 pt-0.5">
+                              {c.id === 'ya_softland' && (
+                                <BotonNecesitaSenal onClick={() => void marcarYaEnSoftland([m.id])} disabled={!!ocupado}
+                                                    className="inline-flex min-h-[36px] items-center gap-1 rounded-md bg-sky-700 px-3 text-xs font-semibold text-white hover:bg-sky-800 disabled:opacity-50">
+                                  <BookCheck className="h-3.5 w-3.5" aria-hidden /> Ya contabilizado
+                                </BotonNecesitaSenal>
+                              )}
                               {c.id === 'revisar' && (
                                 <BotonNecesitaSenal onClick={() => void aceptarSugerencia(m)} disabled={!!ocupado}
                                                     className="inline-flex min-h-[36px] items-center gap-1 rounded-md bg-pillado-green-solid px-3 text-xs font-semibold text-white hover:bg-pillado-green-solid-hover disabled:opacity-50">
@@ -399,7 +454,9 @@ export default function ConciliacionPage() {
                       {m.lineas.map((l, i) => (
                         <li key={i}>
                           → {l.destino === 'cxc' ? `Factura ${l.folio} · ${l.nombre}` : l.destino === 'cuenta' ? `Cuenta ${l.cuenta_contable}${l.glosa ? ` · ${l.glosa}` : ''}` : `Proveedor ${l.nombre}`} · {fmtClp(l.monto)}
-                          {l.exportado_at && <span className="ml-1 text-green-800">· exportado</span>}
+                          {l.motor === 'softland'
+                            ? <span className="ml-1 text-sky-800">· ya estaba en Softland</span>
+                            : l.exportado_at && <span className="ml-1 text-green-800">· exportado</span>}
                         </li>
                       ))}
                     </ul>

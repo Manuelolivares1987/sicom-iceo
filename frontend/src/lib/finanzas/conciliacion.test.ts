@@ -4,7 +4,7 @@ import { agrupar, columnaDe, diferencia, pctConciliado, type MovimientoAbierto }
 import { armarArchivoSoftland, COLUMNAS, neutralizarFormula, nombreArchivoSoftland, type LineaExportada } from './formato-softland-provisional'
 import { glosaNormalizada } from '@/components/finanzas/conciliacion-modales'
 
-const mov = (estado: MovimientoAbierto['estado'], confianza?: 'exacta' | 'alta' | 'media' | 'pista') =>
+const mov = (estado: MovimientoAbierto['estado'], confianza?: 'exacta' | 'alta' | 'media' | 'pista' | 'softland') =>
   ({ estado, sugerencia: confianza ? { confianza, motor: 'x', razon: 'r', lineas: [] } : null })
 
 describe('las 3 columnas', () => {
@@ -15,9 +15,13 @@ describe('las 3 columnas', () => {
     expect(columnaDe(mov('pendiente', 'pista'))).toBe('sin_pista')
     expect(columnaDe(mov('pendiente'))).toBe('sin_pista')
   })
+  it('lo ya registrado en Softland va aparte: nunca al lote de exactas ni a revisar (MIG770)', () => {
+    expect(columnaDe(mov('sugerido', 'softland'))).toBe('ya_softland')
+    expect(columnaDe(mov('pendiente', 'softland'))).toBe('sin_pista')
+  })
   it('agrupa', () => {
-    const g = agrupar([mov('sugerido', 'exacta'), mov('pendiente'), mov('sugerido', 'alta'), mov('sugerido', 'exacta')])
-    expect([g.listos.length, g.revisar.length, g.sin_pista.length]).toEqual([2, 1, 1])
+    const g = agrupar([mov('sugerido', 'exacta'), mov('pendiente'), mov('sugerido', 'alta'), mov('sugerido', 'exacta'), mov('sugerido', 'softland')])
+    expect([g.listos.length, g.ya_softland.length, g.revisar.length, g.sin_pista.length]).toEqual([2, 1, 1, 1])
   })
 })
 

@@ -10,7 +10,9 @@ import type { LineaExportada } from '@/lib/finanzas/formato-softland-provisional
 // se guarda en el equipo ni se encola sin señal.
 // ============================================================================
 
-export type Confianza = 'exacta' | 'alta' | 'media' | 'pista'
+// 'softland' (MIG770): el depósito ya está registrado en Softland; se confirma
+// como ya contabilizado y no sale en el archivo de carga.
+export type Confianza = 'exacta' | 'alta' | 'media' | 'pista' | 'softland'
 export type Destino = 'cxc' | 'proveedor' | 'cuenta'
 
 export type LineaConciliacion = {
@@ -24,7 +26,9 @@ export type LineaConciliacion = {
   glosa?: string | null
   nombre?: string | null
   disponible?: number
+  emision?: string | null
   vence?: string | null
+  motor?: string | null
 }
 
 export type Sugerencia = {
@@ -35,6 +39,10 @@ export type Sugerencia = {
   alternativas?: LineaConciliacion[][]
   cliente?: { cod_aux: string; nombre: string }
   regla_id?: string | null
+  /** La regla en palabras (MIG770): «Folio en la glosa + mismo monto», «Ya registrado en Softland»… */
+  regla_usada?: string | null
+  /** Pago de Softland que ya registró el depósito (solo confianza 'softland'). */
+  softland?: { cpb_ano: number; area_cod: string; cpb_num: string; ttd_cod: string; num_doc: number | null; fecha: string; pks: string[] }
 }
 
 export type MovimientoAbierto = {
@@ -133,6 +141,10 @@ export const confirmar = (movimientoId: string, lineas: LineaConciliacion[], apr
 export const confirmarLote = (ids: string[]) =>
   rpc<{ confirmados: number; saltados: { id: string; motivo: string }[] }>('rpc_banco_confirmar_lote', { p_ids: ids })
 
+/** «Ya registrado en Softland»: concilia sin pasar por el archivo de carga. */
+export const confirmarSoftland = (ids: string[]) =>
+  rpc<{ confirmados: number; saltados: { id: string; motivo: string }[] }>('rpc_banco_confirmar_softland', { p_ids: ids })
+
 export const deshacer = (movimientoId: string, motivo?: string) =>
   rpc<{ ya_exportado: boolean }>('rpc_banco_deshacer', { p_movimiento_id: movimientoId, p_motivo: motivo ?? null })
 
@@ -157,18 +169,22 @@ export const exportar = (opts: { desde?: string | null; hasta?: string | null; i
 
 // ── Bandeja: las 3 columnas mentales ───────────────────────────────────────
 
-export type Columna = 'listos' | 'revisar' | 'sin_pista'
+export type Columna = 'listos' | 'ya_softland' | 'revisar' | 'sin_pista'
 
-/** «Listos» = solo coincidencias EXACTAS; «Revisar» = sugerencias; el resto sin pista. */
+/**
+ * «Listos» = solo coincidencias EXACTAS (un único candidato); «Ya en Softland» =
+ * el depósito ya está contabilizado allá; «Revisar» = sugerencias; el resto sin pista.
+ */
 export function columnaDe(m: Pick<MovimientoAbierto, 'estado' | 'sugerencia'>): Columna {
   const c = m.sugerencia?.confianza
   if (m.estado === 'sugerido' && c === 'exacta') return 'listos'
+  if (m.estado === 'sugerido' && c === 'softland') return 'ya_softland'
   if (m.estado === 'sugerido' && (c === 'alta' || c === 'media')) return 'revisar'
   return 'sin_pista'
 }
 
 export function agrupar<T extends Pick<MovimientoAbierto, 'estado' | 'sugerencia'>>(lista: T[]): Record<Columna, T[]> {
-  const r: Record<Columna, T[]> = { listos: [], revisar: [], sin_pista: [] }
+  const r: Record<Columna, T[]> = { listos: [], ya_softland: [], revisar: [], sin_pista: [] }
   for (const m of lista) r[columnaDe(m)].push(m)
   return r
 }
