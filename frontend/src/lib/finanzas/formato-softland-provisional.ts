@@ -56,8 +56,19 @@ export const COLUMNAS: Columna[] = [
 
 export const SEPARADOR = ';'   // Excel en español (Chile) abre ; directo
 
+/**
+ * [Seguridad 05-12] CSV injection: Excel ejecuta como fórmula el texto que
+ * empieza con = + - @ (o tab/CR). Aquí entran glosas de la cartola del banco
+ * (las escribe quien transfiere), nombres de Softland y glosas de ajustes.
+ * Se antepone un apóstrofo solo a TEXTO; los montos (number) quedan numéricos.
+ */
+export function neutralizarFormula(v: string | number | null | undefined): string {
+  if (typeof v === 'string' && /^[=+\-@\t\r]/.test(v)) return `'${v}`
+  return String(v ?? '')
+}
+
 function celda(v: string | number): string {
-  const s = String(v ?? '')
+  const s = neutralizarFormula(v)
   return /[";\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s
 }
 

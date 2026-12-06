@@ -76,13 +76,25 @@ function New-SoapGetToken([string]$xmlFirmado) {
     return "<?xml version=`"1.0`" encoding=`"UTF-8`"?><soapenv:Envelope xmlns:soapenv=`"http://schemas.xmlsoap.org/soap/envelope/`"><soapenv:Body><getToken><pszXml>$esc</pszXml></getToken></soapenv:Body></soapenv:Envelope>"
 }
 
+# [Seguridad 05-12] XML que llega de la red (SII): sin resolver entidades
+# externas. En powershell.exe 5.1 un XmlDocument nuevo SI resuelve
+# <!ENTITY x SYSTEM 'file:///...'> (verificado): una respuesta adulterada
+# podria leer archivos del PC (p. ej. .env.supabase-admin.local) — XXE.
+function New-XmlSeguro([string]$texto, [switch]$PreservarEspacios) {
+    $x = New-Object Xml.XmlDocument
+    $x.XmlResolver = $null
+    if ($PreservarEspacios) { $x.PreserveWhitespace = $true }
+    $x.LoadXml($texto)
+    return ,$x
+}
+
 # Lee la respuesta SOAP de CrSeed/GetTokenFromSeed: el retorno es un XML
 # escapado dentro de getSeedReturn/getTokenReturn (SII:RESPUESTA).
 function ConvertFrom-RespuestaAuth([string]$soap) {
-    $x = New-Object Xml.XmlDocument; $x.LoadXml($soap)
+    $x = New-XmlSeguro $soap
     $ret = $x.SelectSingleNode("//*[local-name()='getSeedReturn' or local-name()='getTokenReturn']")
     if (-not $ret) { throw 'Respuesta del SII sin getSeedReturn/getTokenReturn.' }
-    $inner = New-Object Xml.XmlDocument; $inner.LoadXml($ret.InnerText.Trim())
+    $inner = New-XmlSeguro $ret.InnerText.Trim()
     $val = { param($n) $nodo = $inner.SelectSingleNode("//*[local-name()='$n']"); if ($nodo) { $nodo.InnerText.Trim() } else { $null } }
     return [pscustomobject]@{
         estado  = (& $val 'ESTADO')
@@ -123,7 +135,7 @@ function New-SemillaFirmada([string]$semilla, [Security.Cryptography.X509Certifi
 
 # Verificacion local (la misma que hace el SII: firma valida con la llave del KeyInfo).
 function Test-SemillaFirmada([string]$xml) {
-    $doc = New-Object Xml.XmlDocument; $doc.PreserveWhitespace = $true; $doc.LoadXml($xml)
+    $doc = New-XmlSeguro $xml -PreservarEspacios
     $sx = New-Object Security.Cryptography.Xml.SignedXml($doc)
     $sig = $doc.GetElementsByTagName('Signature', 'http://www.w3.org/2000/09/xmldsig#')[0]
     $sx.LoadXml([Xml.XmlElement]$sig)
@@ -136,7 +148,7 @@ function Test-SemillaFirmada([string]$xml) {
 $script:NS_RECLAMO = 'http://ws.registroreclamodte.diii.sdi.sii.cl'
 
 function Get-NamespaceWsdl([string]$wsdlXml) {
-    $x = New-Object Xml.XmlDocument; $x.LoadXml($wsdlXml)
+    $x = New-XmlSeguro $wsdlXml
     $tns = $x.DocumentElement.GetAttribute('targetNamespace')
     if ($tns) { return $tns } else { return $script:NS_RECLAMO }
 }
@@ -157,7 +169,7 @@ function New-SoapReclamo([string]$metodo, [string]$rutEmisor, [int]$tipoDoc, [lo
 # Respuesta de ingresarAceptacionReclamoDoc / listarEventosHistDoc:
 # <return><codResp/><descResp/><listaEventosDoc>...</listaEventosDoc></return>
 function ConvertFrom-RespuestaReclamo([string]$soap) {
-    $x = New-Object Xml.XmlDocument; $x.LoadXml($soap)
+    $x = New-XmlSeguro $soap
     $falla = $x.SelectSingleNode("//*[local-name()='Fault']")
     if ($falla) { return [pscustomobject]@{ codResp = -1; descResp = ("SOAP Fault: " + $falla.InnerText.Trim()); eventos = @() } }
     $txt = { param($n, $raiz) $nodo = $raiz.SelectSingleNode(".//*[local-name()='$n']"); if ($nodo) { $nodo.InnerText.Trim() } else { $null } }
@@ -179,7 +191,7 @@ function ConvertFrom-RespuestaReclamo([string]$soap) {
 
 # consultarFechaRecepcionSii devuelve un texto con la fecha-hora.
 function ConvertFrom-RespuestaFechaRecepcion([string]$soap) {
-    $x = New-Object Xml.XmlDocument; $x.LoadXml($soap)
+    $x = New-XmlSeguro $soap
     $ret = $x.SelectSingleNode("//*[local-name()='return']")
     if (-not $ret) { return $null }
     return ConvertTo-IsoChile $ret.InnerText
