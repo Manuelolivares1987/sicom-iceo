@@ -17,7 +17,7 @@ import { useState } from 'react'
 import Link from 'next/link'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import {
-  AlertTriangle, CalendarClock, CheckCircle2, ClipboardCheck, Package, RefreshCw,
+  AlertTriangle, CalendarClock, CheckCircle2, ClipboardCheck, ClipboardList, Package, RefreshCw,
   ShieldCheck, Truck, Wrench,
 } from 'lucide-react'
 import { supabase } from '@/lib/supabase'
@@ -29,6 +29,7 @@ import { EppMiEquipo } from '@/components/prevencion/epp-mi-equipo'
 import { BotonGrande, ChipEstado, EncabezadoPillado, Seccion, TarjetaAccion, type Tono } from './ui'
 import { rutaDetalleOT } from '@/lib/rutas-ot'
 import { AbraConSenal, useSinDatosSinSenal } from '@/components/offline/sin-datos-sin-senal'
+import { OTsDelTaller } from './ots-del-taller'
 
 interface FilaOT { id: string; folio: string; patente: string | null; estado: string; mecanico?: string | null; dias?: number; tipo?: string; updated_at?: string; cierre_validacion_estado?: string | null }
 interface TallerHoy {
@@ -103,6 +104,10 @@ export function HoyEnElTaller() {
               className="flex min-h-[44px] items-center gap-1.5 rounded-xl border border-gray-300 bg-white px-3 text-sm font-medium text-gray-700 hover:bg-gray-50">
               <RefreshCw className={cn('h-4 w-4', isFetching && 'animate-spin')} /> Actualizar
             </button>
+            <a href="#ots"
+              className="flex min-h-[44px] items-center gap-1.5 rounded-xl border border-pillado-green-solid bg-white px-4 text-sm font-semibold text-pillado-green-800 hover:bg-pillado-green-50">
+              <ClipboardList className="h-4 w-4" aria-hidden="true" /> Ver y crear OT
+            </a>
             <Link href="/dashboard/mantenimiento/plan-semanal-taller"
               className="flex min-h-[44px] items-center gap-1.5 rounded-xl bg-pillado-green-solid px-4 text-sm font-semibold text-white hover:bg-pillado-green-solid-hover">
               <CalendarClock className="h-4 w-4" /> Planificar la semana
@@ -167,6 +172,9 @@ export function HoyEnElTaller() {
           </div>
         </Seccion>
       )}
+
+      {/* [07-12-2026] Manuel: el jefe de taller no tenía dónde ver ni crear sus OT. */}
+      <OTsDelTaller />
 
       {nPrev > 0 && (
         <div id="preventivas">
@@ -260,7 +268,8 @@ export function HoyEnElTaller() {
         </div>
       </div>
 
-      <div className="grid gap-3 sm:grid-cols-3">
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <BotonGrande tono="blanco" href="/dashboard/ordenes-trabajo">Todas las OT</BotonGrande>
         <BotonGrande tono="blanco" href="/dashboard/mantenimiento/plan-semanal-taller">Plan de la semana</BotonGrande>
         <BotonGrande tono="blanco" href="/dashboard/mantenimiento/no-conformidades">Problemas y repuestos</BotonGrande>
         <BotonGrande tono="blanco" href="/m/taller">Ver como mecánico</BotonGrande>

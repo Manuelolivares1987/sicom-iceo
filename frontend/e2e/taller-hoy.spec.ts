@@ -89,3 +89,58 @@ test('Planificador: las preventivas por planificar le saltan primero', async ({ 
   await sinPantallaDeError(page)
   expect(erroresJs).toEqual([])
 })
+
+// [07-12-2026] Manuel: «no tengo dónde ver las OT… si el jefe de taller quiere ver
+// sus OT, o crear OT, eso desapareció». Ahora están en su portada: pestañas por
+// estado con su número, buscador por patente y el botón «Crear OT».
+test('Jefe de taller: ve sus OT por estado, las busca por patente y puede crear una', async ({ page, conSesion, fake, erroresJs }) => {
+  fake.comoPerfil({ rol: 'jefe_mantenimiento', nombre_completo: 'Rodrigo Cortés' }, null)
+  fake.rpcs.rpc_taller_hoy = () => ({
+    repuestos_por_aprobar: 0, repuestos_mas_viejo_dias: null, nc_sin_planificar: 0, nc_mas_vieja_dias: null,
+    atrasadas: 0, atrasadas_lista: [], calidad_abiertos: 0, calidad_por_firmar: 0, calidad_rechazados: 0,
+    por_cerrar: 0, por_cerrar_lista: [], salida_disponibles: 0, salida_sin_liberar: 0, salida_sin_liberar_lista: [],
+    equipo_ahora: [], calculado_at: new Date().toISOString(),
+  })
+  const ot = (id: string, folio: string, patente: string, estado: string, tipo = 'correctivo', fecha = '2026-12-01') => ({
+    id, folio, tipo, estado, prioridad: 'normal', fecha_programada: fecha, updated_at: ayer,
+    activo: { patente, codigo: patente, nombre: 'Camión' }, tecnico: { nombre: 'Joel Coo' }, responsable: null,
+  })
+  fake.tablas.ordenes_trabajo = [
+    ot('a1', 'OT-202612-00001', 'KVDK-20', 'creada', 'preventivo', '2000-01-01'),
+    ot('a2', 'OT-202612-00002', 'KVDK-21', 'asignada', 'correctivo', '2099-01-01'),
+    ot('a3', 'OT-202612-00003', 'FJTJ-60', 'en_ejecucion'),
+    ot('a4', 'OT-202612-00004', 'HHWB-44', 'ejecutada_ok'),
+    ot('a5', 'OT-202611-00005', 'SVBJ-55', 'cerrada'),
+  ]
+  fake.tablas.ot_recursos_solicitados = []
+  await conSesion()
+  await page.goto('/dashboard/mantenimiento/hoy/')
+  await expect(page.getByRole('heading', { name: 'Las OT del taller' })).toBeVisible({ timeout: 30_000 })
+  // Arriba, un atajo a la lista.
+  await expect(page.getByRole('link', { name: /Ver y crear OT/ })).toHaveAttribute('href', '#ots')
+  // Pestañas con su número, con palabras de taller.
+  await expect(page.getByRole('tab', { name: /Por hacer\s*2/ })).toHaveAttribute('aria-selected', 'true')
+  await expect(page.getByRole('tab', { name: /Trabajando\s*1/ })).toBeVisible()
+  await expect(page.getByRole('tab', { name: /Terminadas sin cerrar\s*1/ })).toBeVisible()
+  await expect(page.getByRole('tab', { name: /Cerradas \(30 días\)\s*1/ })).toBeVisible()
+  const lista = page.locator('#ots')
+  await expect(lista.getByText('KVDK-20 · OT-202612-00001')).toBeVisible()
+  await expect(lista.getByText('Atrasada')).toBeVisible()
+  await expect(lista.getByText('FJTJ-60 · OT-202612-00003')).toHaveCount(0)
+  await page.getByRole('tab', { name: /Trabajando/ }).click()
+  await expect(lista.getByText('FJTJ-60 · OT-202612-00003')).toBeVisible()
+  // Cada fila abre la OT.
+  await expect(lista.getByRole('link', { name: /FJTJ-60/ })).toHaveAttribute('href', /ordenes-trabajo\/ver\/\?id=a3/)
+  // Buscar por patente busca en todos los estados.
+  await page.getByPlaceholder('Buscar por patente, folio o mecánico').fill('svbj')
+  await expect(lista.getByText('SVBJ-55 · OT-202611-00005')).toBeVisible()
+  await expect(lista.getByText(/1 OT encontrada/)).toBeVisible()
+  await page.getByPlaceholder('Buscar por patente, folio o mecánico').fill('')
+  await foto(page, '50-jefe-ots-del-taller')
+  // Crear OT, sin salir de la portada.
+  await page.getByRole('button', { name: 'Crear OT' }).click()
+  await expect(page.getByText('Nueva Orden de Trabajo')).toBeVisible()
+  await foto(page, '51-jefe-crear-ot')
+  await sinPantallaDeError(page)
+  expect(erroresJs).toEqual([])
+})
