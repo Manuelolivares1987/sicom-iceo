@@ -253,6 +253,10 @@ const navGroups: NavGroup[] = [
         items: [
           { label: 'Hoy en el taller', href: '/dashboard/mantenimiento/hoy', icon: Sun, module: 'mantenimiento',
             tooltip: 'Lo que espera por usted hoy: repuestos, problemas, atrasos, Calidad, cierres y camiones' },
+          // [07-12-2026] Manuel: «no tengo dónde ver las OT… el jefe de taller
+          // quiere ver sus OT o crear OT». La lista quedaba sólo en Operación.
+          { label: 'Órdenes de trabajo (OT)', href: '/dashboard/ordenes-trabajo', icon: ClipboardList, module: 'ordenes_trabajo',
+            tooltip: 'Todas las OT del taller: buscar por patente, filtrar por estado y crear una OT nueva' },
           // El acceso a la app del mecánico estaba sólo en el grupo de
           // administrador, al final del menú: quien planifica el taller no
           // tenía cómo mirar lo mismo que ve el operador en su teléfono.
