@@ -40,6 +40,7 @@ export async function descargarInformesZip(
   // Nombres primero (secuencial, para resolver duplicados sin carreras).
   for (const r of conPdf) {
     const partes = [
+      r.numero_servicio ?? '',
       (r.fecha_ejecucion ?? '').slice(0, 10) || 'sin-fecha',
       r.instalacion + (r.patente ? ` ${r.patente}` : ''),
       servicio(r),
@@ -71,12 +72,12 @@ export async function descargarInformesZip(
   await Promise.all(Array.from({ length: Math.min(4, conPdf.length) }, trabajador))
 
   // Índice: abre directo en Excel (BOM + punto y coma).
-  const cab = ['Fecha', 'Faena', 'Instalación', 'Patente', 'Servicio', 'N° OT', 'Ejecutor', 'Estado firmas', 'Archivo en el ZIP']
+  const cab = ['N° servicio', 'Fecha', 'Faena', 'Instalación', 'Patente', 'Servicio', 'N° OT', 'Ejecutor', 'Estado firmas', 'Archivo en el ZIP']
   const lineas = [...filas]
     .sort((a, b) => (a.faena ?? '').localeCompare(b.faena ?? '') ||
       (a.fecha_ejecucion ?? '').localeCompare(b.fecha_ejecucion ?? ''))
     .map((r) => [
-      (r.fecha_ejecucion ?? '').slice(0, 10), r.faena, r.instalacion, r.patente, servicio(r),
+      r.numero_servicio ?? '', (r.fecha_ejecucion ?? '').slice(0, 10), r.faena, r.instalacion, r.patente, servicio(r),
       r.ot_numero, r.ejecutor, estadoFirmas(r),
       archivoDe.get(r) ?? (r.informe_pdf_url ? 'NO SE PUDO DESCARGAR' : 'SIN PDF GENERADO'),
     ].map(csv).join(';'))
