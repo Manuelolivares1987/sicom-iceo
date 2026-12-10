@@ -101,7 +101,7 @@ describe('informe ENEX', () => {
     expect(buf.length).toBeGreaterThan(1000)
   }, 30_000)
 
-  // [MIG775] El mandante exige la calibración en papel: el certificado lleva las
+  // [MIG776] El mandante exige la calibración en papel: el certificado lleva las
   // fotos de las hojas en vez de las tablas digitales vacías.
   it('arma el certificado de calibración con las hojas en papel', async () => {
     const cal = { ...reporte, programacion: { ...reporte.programacion!, tipo_servicio: 'calibracion' } } as EnexReporte

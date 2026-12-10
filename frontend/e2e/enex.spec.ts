@@ -137,7 +137,7 @@ test('ENEX: se pierde la respuesta al cerrar → no se duplica', async ({ page, 
   expect(subidas.filter((x) => x.includes('enex-firmas/'))).toHaveLength(2)
 })
 
-// [MIG775] El mandante exige la calibración en PAPEL: la pauta trae el paso
+// [MIG776] El mandante exige la calibración en PAPEL: la pauta trae el paso
 // REG.PAPEL y la app, en vez de la pauta digital, pide la foto de las hojas.
 // Sin foto no cierra; con foto cierra sin señal y la foto viaja como registro.
 test('ENEX: calibración en papel — sin foto de la hoja no cierra; con foto sube como registro', async ({ page, modoAvion, conSesion, fake, erroresJs }) => {

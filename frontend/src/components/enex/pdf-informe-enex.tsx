@@ -257,7 +257,7 @@ export function CertificadoCalibracion({ reporte, items, logoUrl, reqs = [] }: D
   const conValores = corridas.filter((c) => c.pct != null)
   const seguridad = items.filter((i) => i.item?.codigo?.startsWith('SEG.'))
   const sellosOk = porCodigo(items, 'CIE.SELLOS_OK')
-  // [MIG775] Calibración en papel (exigencia del mandante): el registro son las
+  // [MIG776] Calibración en papel (exigencia del mandante): el registro son las
   // fotos de las hojas. Reemplazan a las tablas digitales, que quedan vacías.
   const hojas = porCodigo(items, 'REG.PAPEL')?.fotos_despues ?? []
   const enPapel = hojas.length > 0

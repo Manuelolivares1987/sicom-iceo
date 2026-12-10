@@ -1,5 +1,5 @@
 -- ============================================================================
--- SICOM-ICEO | 775 — Copiloto Prevención: la consulta queda registrada
+-- SICOM-ICEO | 776 — Copiloto Prevención: la consulta queda registrada
 --                   + ENEX: calibración en papel (foto como registro)
 --                   + ENEX: pauta de mantenimiento EESS al formato del mandante
 -- ============================================================================
@@ -100,4 +100,4 @@ BEGIN
   RAISE NOTICE 'PAUTA-MANT-EESS reconstruida al formato OT Mantenimiento Intermedio (38 ítems)';
 END $$;
 
-DO $$ BEGIN RAISE NOTICE 'MIG775 OK'; END $$;
+DO $$ BEGIN RAISE NOTICE 'MIG776 OK'; END $$;

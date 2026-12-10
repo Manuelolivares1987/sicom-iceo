@@ -94,7 +94,7 @@ const conEvidencia = (st: Estado): boolean => st.antes.length > 0 && st.despues.
 const esDatoServicio = (it: EnexPautaItem): boolean => it.bloque_orden === 0
 
 /**
- * [MIG775] El mandante exige la calibración en PAPEL. Si la pauta trae el paso
+ * [MIG776] El mandante exige la calibración en PAPEL. Si la pauta trae el paso
  * REG.PAPEL, la app no muestra la pauta digital: pide la foto de cada hoja del
  * formato en papel, y esa foto es el registro (va al certificado PDF).
  */
@@ -461,7 +461,7 @@ export function EjecutarServicio({ progId }: { progId: string }) {
     })
   }
 
-  // [MIG775] Calibración en papel: lo único que se hace en la app es la foto.
+  // [MIG776] Calibración en papel: lo único que se hace en la app es la foto.
   const itemPapel = items.find(esRegistroPapel)
   const hojasPapel = itemPapel ? (estado[itemPapel.id] ?? vacio()).despues : []
   const itemsVista = itemPapel ? [itemPapel] : items
