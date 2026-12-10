@@ -136,3 +136,48 @@ test('ENEX: se pierde la respuesta al cerrar → no se duplica', async ({ page, 
   expect(subidas.filter((x) => x.includes('/enex/'))).toHaveLength(2)
   expect(subidas.filter((x) => x.includes('enex-firmas/'))).toHaveLength(2)
 })
+
+// [MIG775] El mandante exige la calibración en PAPEL: la pauta trae el paso
+// REG.PAPEL y la app, en vez de la pauta digital, pide la foto de las hojas.
+// Sin foto no cierra; con foto cierra sin señal y la foto viaja como registro.
+test('ENEX: calibración en papel — sin foto de la hoja no cierra; con foto sube como registro', async ({ page, modoAvion, conSesion, fake, erroresJs }) => {
+  servidorEnex(fake)
+  const p = fake.tablas.v_enex_terreno_pendientes[0]
+  Object.assign(p, { tipo_servicio: 'calibracion', instalacion: 'Surtidor EDS-01', instalacion_tipo: 'surtidor', pauta_nombre: 'Pauta Calibración EESS', pauta_items: 2 })
+  fake.tablas.enex_pauta_items = [
+    { ...fake.tablas.enex_pauta_items[0], descripcion: 'Corrida 1 medidor (L)', tipo_campo: 'medicion', codigo: 'C1.MED', bloque: '3. Corridas medidor vs patrón', bloque_orden: 3 },
+    { ...fake.tablas.enex_pauta_items[0], id: 'c0000000-0000-4000-8000-0000000000b2', codigo: 'REG.PAPEL', bloque: '5. Registro de calibración en papel', bloque_orden: 5,
+      descripcion: 'Foto de la hoja de calibración en papel (completa, legible y firmada)', requiere_foto: true, obligatorio: true },
+  ]
+  await inicioAprobadoEnTelefono(page)
+  await conSesion()
+  await prepararSinSenal(page, '/m/enex/')
+  await expect(page.getByText(/disponibles sin internet|listo para trabajar sin señal/)).toBeVisible({ timeout: 30_000 })
+
+  await modoAvion(true)
+  await page.goto(`/m/enex/servicio/?id=${PROG}`)
+  const papel = page.getByTestId('calibracion-papel')
+  await expect(papel).toBeVisible({ timeout: 20_000 })
+  // La pauta digital no aparece: la calibración se llena en papel.
+  await expect(page.getByText('Corrida 1 medidor (L)')).toHaveCount(0)
+
+  await firmar(page, 0)
+  await page.getByPlaceholder('Nombre de quien firma (ESM/ENEX)').fill('Encargado ESM')
+  await firmar(page, 0)
+  await page.getByRole('button', { name: /Cerrar \(cumplida\)/ }).click()
+  await expect(page.getByText(/Falta la foto de la hoja de calibración en papel/).first()).toBeVisible()
+
+  await page.getByTestId('papel-camara').setInputFiles(FOTO)
+  await expect(papel.getByText('Hoja 1')).toBeVisible()
+  await page.getByRole('button', { name: /Cerrar \(cumplida\)/ }).click()
+  await expect(page.getByText(/Guardado en el teléfono/).first()).toBeVisible()
+
+  await modoAvion(false)
+  await expect.poll(() => fake.tablas.ejecuciones_enex.length, { timeout: 40_000 }).toBe(1)
+  const its = fake.tablas.ejecuciones_enex[0].items as { pauta_item_id: string; resultado: string; fotos_despues?: string[] }[]
+  const hoja = its.find((i) => i.pauta_item_id === 'c0000000-0000-4000-8000-0000000000b2')!
+  expect(hoja.resultado).toBe('ok')
+  expect(hoja.fotos_despues?.length).toBe(1)
+  await sinPantallaDeError(page)
+  expect(erroresJs).toEqual([])
+})

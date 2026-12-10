@@ -100,4 +100,21 @@ describe('informe ENEX', () => {
       <CertificadoCalibracion reporte={cal as EnexReporte} items={items} logoUrl={PX} />)
     expect(buf.length).toBeGreaterThan(1000)
   }, 30_000)
+
+  // [MIG775] El mandante exige la calibración en papel: el certificado lleva las
+  // fotos de las hojas en vez de las tablas digitales vacías.
+  it('arma el certificado de calibración con las hojas en papel', async () => {
+    const cal = { ...reporte, programacion: { ...reporte.programacion!, tipo_servicio: 'calibracion' } } as EnexReporte
+    const papel = [item({
+      codigo: 'REG.PAPEL', descripcion: 'Foto de la hoja de calibración en papel', resultado: 'ok',
+      fotos_despues: [PX, PX],
+      item: { bloque: '5. Registro de calibración en papel' } as EnexReporteItem['item'],
+    })]
+    const buf = await renderToBuffer(<CertificadoCalibracion reporte={cal} items={papel} logoUrl={PX} />)
+    const sinPapel = await renderToBuffer(<CertificadoCalibracion reporte={cal} items={[]} logoUrl={PX} />)
+    expect(buf.length).toBeGreaterThan(1000)
+    // Dos hojas = dos páginas más que el certificado digital vacío.
+    const paginas = (b: Buffer) => (b.toString('latin1').match(/\/Type \/Page\b/g) ?? []).length
+    expect(paginas(buf)).toBeGreaterThan(paginas(sinPapel))
+  }, 30_000)
 })
