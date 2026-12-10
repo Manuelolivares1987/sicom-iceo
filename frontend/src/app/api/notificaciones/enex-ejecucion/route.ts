@@ -112,6 +112,7 @@ export async function POST(req: Request) {
 
     const datos = [
       ['Servicio', `${servicio} · ${mundo}`],
+      ...(ej.numero_servicio ? [['N° servicio', ej.numero_servicio]] : []),
       ['Faena', prog?.faena ?? '—'],
       ['Instalación', lugar],
       ['Estado', ej.estado === 'cumplida' ? 'CUMPLIDA (firmada por el mandante)' : 'Avance registrado'],
