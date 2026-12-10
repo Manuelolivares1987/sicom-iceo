@@ -126,7 +126,7 @@ const nDespues = (i: EnexReporteItem) => i.fotos_despues?.length ?? 0
 const esActividad = (i: EnexReporteItem): boolean => {
   const b = i.item?.bloque ?? ''
   const cod = i.item?.codigo ?? ''
-  return !b.startsWith('0.') && !cod.startsWith('DS.') && !cod.startsWith('FOT.')
+  return !b.startsWith('0.') && !cod.startsWith('DS.') && !cod.startsWith('FOT.') && cod !== 'REG.PAPEL'
 }
 
 const ESTADO_TXT: Record<string, string> = {
@@ -257,6 +257,10 @@ export function CertificadoCalibracion({ reporte, items, logoUrl, reqs = [] }: D
   const conValores = corridas.filter((c) => c.pct != null)
   const seguridad = items.filter((i) => i.item?.codigo?.startsWith('SEG.'))
   const sellosOk = porCodigo(items, 'CIE.SELLOS_OK')
+  // [MIG776] Calibración en papel (exigencia del mandante): el registro son las
+  // fotos de las hojas. Reemplazan a las tablas digitales, que quedan vacías.
+  const hojas = porCodigo(items, 'REG.PAPEL')?.fotos_despues ?? []
+  const enPapel = hojas.length > 0
 
   return (
     <Document>
@@ -276,6 +280,26 @@ export function CertificadoCalibracion({ reporte, items, logoUrl, reqs = [] }: D
           </View>
         </View>
 
+        {enPapel ? (<>
+          <Text style={S.sectionTitle}>REGISTRO DE CALIBRACIÓN EN PAPEL</Text>
+          {[
+            ['Surtidor / Camión / Petrolera', `${inst?.nombre ?? ''}${inst?.patente ? ' · ' + inst.patente : ''}`],
+            ['Registro', `Formato en papel del mandante · ${hojas.length} hoja${hojas.length !== 1 ? 's' : ''} fotografiada${hojas.length !== 1 ? 's' : ''} en terreno`],
+          ].map(([l, v], i) => (
+            <View key={i} style={[S.row, i === 0 ? { borderTopWidth: 0.5, borderTopColor: '#444' } : {}]}>
+              <Text style={S.cellLabel}>{l}</Text><Text style={S.cellValue}>{v || ' '}</Text>
+            </View>
+          ))}
+          <Text style={[S.sectionTitle, { marginTop: 6 }]}>OBSERVACIONES</Text>
+          <Text style={S.obsBox}>{reporte.observacion || ' '}</Text>
+          <BloqueRequerimientos reqs={reqs} />
+          {hojas.map((u, k) => (
+            <View key={`hoja-${k}`} break wrap={false}>
+              <Text style={S.sectionTitle}>HOJA {k + 1} DE {hojas.length} — FORMATO DE CALIBRACIÓN EN PAPEL</Text>
+              <Image src={u} style={{ width: '100%', height: 600, objectFit: 'contain' }} />
+            </View>
+          ))}
+        </>) : (<>
         {/* Identificación del surtidor */}
         <Text style={S.sectionTitle}>IDENTIFICACIÓN DEL SURTIDOR</Text>
         {[
@@ -343,6 +367,7 @@ export function CertificadoCalibracion({ reporte, items, logoUrl, reqs = [] }: D
         <Text style={S.obsBox}>{[txt(items, 'CIE.OBS'), reporte.observacion].filter(Boolean).join(' · ') || ' '}</Text>
 
         <BloqueRequerimientos reqs={reqs} />
+        </>)}
 
         {/* La calibración también deja evidencia por punto (sellos, cabezal):
             va en el mismo formato de ficha que la mantención. */}
@@ -847,7 +872,7 @@ export async function generarYGuardarInformeEnex(
 
   // [MIG265] Las galerías también: react-pdf necesita data URLs. Se resuelven
   // todas juntas (antes era una tras otra: con 40 fotos se iba al timeout).
-  type Slot = { set: (v: string | null) => void; url: string }
+  type Slot = { set: (v: string | null) => void; url: string; hoja?: boolean }
   const slots: Slot[] = []
   for (const it of items) {
     if (it.foto_url) slots.push({ url: it.foto_url, set: (v) => { it.foto_url = v } })
@@ -855,7 +880,9 @@ export async function generarYGuardarInformeEnex(
       const arr = it[campo]
       if (!arr?.length) continue
       const resueltas: (string | null)[] = new Array(arr.length)
-      arr.forEach((u, k) => slots.push({ url: u, set: (v) => { resueltas[k] = v } }))
+      // La hoja de calibración en papel va con más resolución: se lee escrita a mano.
+      const hoja = it.item?.codigo === 'REG.PAPEL'
+      arr.forEach((u, k) => slots.push({ url: u, hoja, set: (v) => { resueltas[k] = v } }))
       // El array final se arma después de resolver todos los slots.
       ;(it as unknown as Record<string, unknown>)[`__${campo}`] = resueltas
     }
@@ -863,7 +890,7 @@ export async function generarYGuardarInformeEnex(
   const evidResueltas: (string | null)[] = new Array((reporte.evidencia_urls ?? []).length)
   ;(reporte.evidencia_urls ?? []).forEach((u, k) => slots.push({ url: u, set: (v) => { evidResueltas[k] = v } }))
 
-  await enLotes(slots, 4, async (s) => s.set(await aDataUrlComprimida(s.url)), onAvance)
+  await enLotes(slots, 4, async (s) => s.set(await (s.hoja ? aDataUrlComprimida(s.url, 2200, 0.8) : aDataUrlComprimida(s.url))), onAvance)
 
   for (const it of items) {
     for (const campo of ['fotos_antes', 'fotos_despues'] as const) {

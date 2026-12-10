@@ -93,13 +93,21 @@ const conEvidencia = (st: Estado): boolean => st.antes.length > 0 && st.despues.
  */
 const esDatoServicio = (it: EnexPautaItem): boolean => it.bloque_orden === 0
 
-/** ¿Le falta evidencia? Los datos del servicio nunca piden fotos. */
+/**
+ * [MIG776] El mandante exige la calibración en PAPEL. Si la pauta trae el paso
+ * REG.PAPEL, la app no muestra la pauta digital: pide la foto de cada hoja del
+ * formato en papel, y esa foto es el registro (va al certificado PDF).
+ */
+export const CODIGO_PAPEL = 'REG.PAPEL'
+const esRegistroPapel = (it: EnexPautaItem): boolean => it.codigo === CODIGO_PAPEL
+
+/** ¿Le falta evidencia? Los datos del servicio nunca piden fotos; la hoja en papel, una sola galería. */
 const itemListo = (it: EnexPautaItem, st: Estado): boolean =>
-  esDatoServicio(it) || !trabajado(st) || conEvidencia(st)
+  esDatoServicio(it) || !trabajado(st) || (esRegistroPapel(it) ? st.despues.length > 0 : conEvidencia(st))
 
 /** Lo trabajado necesita su dato: el resultado, la medición o la anotación. */
 function faltaDato(it: EnexPautaItem, st: Estado): boolean {
-  if (!trabajado(st)) return false
+  if (!trabajado(st) || esRegistroPapel(it)) return false
   if (it.tipo_campo === 'medicion') return !st.valor
   if (it.tipo_campo === 'texto') return !st.obs?.trim()
   if (!st.resultado) return true
@@ -405,7 +413,7 @@ export function EjecutarServicio({ progId }: { progId: string }) {
 
   // Las fotos se guardan en el teléfono apenas se sacan: si la app se cierra,
   // no se pierden.
-  const agregarFotos = async (id: string, tipo: 'antes' | 'despues', files: FileList) => {
+  const agregarFotos = async (id: string, tipo: 'antes' | 'despues', files: FileList, hoja = false) => {
     if (!puedeTrabajar) return
     arrancarCrono()
     const nuevas: Foto[] = []
@@ -413,7 +421,8 @@ export function EjecutarServicio({ progId }: { progId: string }) {
       try {
         // Se comprime al sacarla (~1600 px, 300-500 KB) y no al enviar: la foto
         // cruda de 3-8 MB llenaba el teléfono y con poca señal no subía nunca.
-        const liviana = await compressImage(f, { maxDim: 1600, quality: 0.75 }).catch(() => f)
+        // La hoja de calibración en papel va más grande: tiene que leerse escrita a mano.
+        const liviana = await compressImage(f, hoja ? { maxDim: 2400, quality: 0.82 } : { maxDim: 1600, quality: 0.75 }).catch(() => f)
         const blobId = await guardarFotoLocal(liviana)
         nuevas.push({ id: blobId, blobId, preview: URL.createObjectURL(liviana) })
       } catch {
@@ -427,7 +436,7 @@ export function EjecutarServicio({ progId }: { progId: string }) {
         ...p,
         [id]: tipo === 'antes'
           ? { ...st, antes: [...st.antes, ...nuevas] }
-          : { ...st, despues: [...st.despues, ...nuevas] },
+          : { ...st, despues: [...st.despues, ...nuevas], ...(hoja ? { resultado: 'ok' } : {}) },
       }
     })
   }
@@ -442,12 +451,21 @@ export function EjecutarServicio({ progId }: { progId: string }) {
         ...p,
         [id]: tipo === 'antes'
           ? { ...st, antes: st.antes.filter((f) => f.id !== fotoId) }
-          : { ...st, despues: st.despues.filter((f) => f.id !== fotoId) },
+          : (() => {
+              const despues = st.despues.filter((f) => f.id !== fotoId)
+              // Sin hojas, el paso en papel vuelve a «sin hacer».
+              const hoja = items.find((x) => x.id === id && esRegistroPapel(x))
+              return { ...st, despues, ...(hoja && despues.length === 0 ? { resultado: undefined } : {}) }
+            })(),
       }
     })
   }
 
-  const trabajadas = items.filter((it) => trabajado(estado[it.id] ?? vacio()))
+  // [MIG776] Calibración en papel: lo único que se hace en la app es la foto.
+  const itemPapel = items.find(esRegistroPapel)
+  const hojasPapel = itemPapel ? (estado[itemPapel.id] ?? vacio()).despues : []
+  const itemsVista = itemPapel ? [itemPapel] : items
+  const trabajadas = itemsVista.filter((it) => trabajado(estado[it.id] ?? vacio()))
   const faltanFotos = trabajadas.filter((it) => !itemListo(it, estado[it.id] ?? vacio()))
   const faltanDato = trabajadas.filter((it) => faltaDato(it, estado[it.id] ?? vacio()))
 
@@ -470,6 +488,11 @@ export function EjecutarServicio({ progId }: { progId: string }) {
     if (conFirmaMandante && faltaPatente) {
       toast.error('Falta la patente del camión calibrado: anótala arriba antes de cerrar')
       window.scrollTo({ top: 0, behavior: 'smooth' })
+      return
+    }
+    if (conFirmaMandante && itemPapel && hojasPapel.length === 0) {
+      toast.error('Falta la foto de la hoja de calibración en papel: es el registro que exige el mandante')
+      document.querySelector('[data-testid="calibracion-papel"]')?.scrollIntoView({ behavior: 'smooth', block: 'center' })
       return
     }
     // La evidencia se exige en lo que SE TRABAJÓ. Lo no intervenido no bloquea:
@@ -593,7 +616,14 @@ export function EjecutarServicio({ progId }: { progId: string }) {
         <div className="text-sm font-bold text-gray-900">{prog.instalacion}{prog.patente ? ` · ${prog.patente}` : ''}</div>
         <div className="text-xs text-gray-500">{prog.faena} · {labelServicio(prog.tipo_servicio)}</div>
         <div className="mt-1 text-[11px] text-gray-500">{prog.pauta_nombre}{prog.pauta_borrador ? ' (borrador)' : ''}</div>
-        {items.length > 0 && (
+        {itemPapel ? (
+          <div className="mt-2 flex items-center justify-between text-[11px] text-gray-500">
+            <span className={hojasPapel.length ? 'text-green-700' : 'text-amber-700'}>
+              Calibración en papel · {hojasPapel.length ? `${hojasPapel.length} hoja(s) fotografiada(s)` : 'falta la foto de la hoja'}
+            </span>
+            {!online && <span className="flex items-center gap-1 text-amber-700"><WifiOff className="h-3 w-3" /> sin señal</span>}
+          </div>
+        ) : items.length > 0 && (
           <div className="mt-2">
             <div className="flex items-center justify-between text-[11px] text-gray-500">
               <span>{trabajadas.length} de {items.length} actividades trabajadas
@@ -690,7 +720,48 @@ export function EjecutarServicio({ progId }: { progId: string }) {
       <input value={otNumero} onChange={(e) => setOtNumero(e.target.value)} placeholder="N° OT (mandante)"
              className="w-full rounded-lg border border-gray-200 px-3 py-2 text-sm" />
 
-      {isLoading ? <div className="flex justify-center py-8"><Spinner /></div> : grupos.map((g) => {
+      {isLoading ? <div className="flex justify-center py-8"><Spinner /></div> : itemPapel ? (
+        <div data-testid="calibracion-papel"
+             className={`rounded-xl border-2 bg-white p-3 ${hojasPapel.length ? 'border-green-400' : 'border-amber-400'}`}>
+          <p className="text-sm font-bold text-gray-900">Calibración en papel</p>
+          <p className="mt-0.5 text-xs text-gray-600">
+            Por exigencia del mandante la calibración se llena en el <b>formato en papel</b>. Al terminar, saca una foto de
+            <b> cada hoja</b>: completa, derecha, con buena luz y con las firmas. Esa foto queda como registro en el certificado.
+          </p>
+          <div className="mt-3 grid grid-cols-2 gap-2">
+            <button type="button" onClick={() => fileRefs.current['papel:camara']?.click()}
+                    className="flex min-h-[48px] items-center justify-center gap-1.5 rounded-lg bg-blue-600 px-3 py-2 text-sm font-semibold text-white">
+              <Camera className="h-4 w-4" /> {hojasPapel.length ? 'Otra hoja' : 'Sacar foto'}
+            </button>
+            <button type="button" onClick={() => fileRefs.current['papel:galeria']?.click()}
+                    className="flex min-h-[48px] items-center justify-center gap-1.5 rounded-lg border border-blue-300 bg-white px-3 py-2 text-sm font-semibold text-blue-700">
+              <Plus className="h-4 w-4" /> De la galería
+            </button>
+          </div>
+          <input ref={(el) => { fileRefs.current['papel:camara'] = el }} type="file" accept="image/*" capture="environment"
+                 className="hidden" data-testid="papel-camara"
+                 onChange={(e) => { if (e.target.files?.length) void agregarFotos(itemPapel.id, 'despues', e.target.files, true); e.target.value = '' }} />
+          <input ref={(el) => { fileRefs.current['papel:galeria'] = el }} type="file" accept="image/*" multiple
+                 className="hidden" data-testid="papel-galeria"
+                 onChange={(e) => { if (e.target.files?.length) void agregarFotos(itemPapel.id, 'despues', e.target.files, true); e.target.value = '' }} />
+          {hojasPapel.length > 0 && (
+            <div className="mt-3 grid grid-cols-3 gap-2">
+              {hojasPapel.map((f, k) => (
+                <div key={f.id} className="relative">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={f.preview} alt={`Hoja ${k + 1}`}
+                       className={`h-28 w-full rounded-lg border object-cover ${f.blobId ? 'border-blue-300' : 'border-gray-200'}`} />
+                  <span className="absolute bottom-1 left-1 rounded bg-black/60 px-1 text-[10px] font-semibold text-white">Hoja {k + 1}</span>
+                  <button type="button" onClick={() => quitarFoto(itemPapel.id, 'despues', f.id)} aria-label={`Quitar hoja ${k + 1}`}
+                          className="absolute -right-1.5 -top-1.5 rounded-full bg-white p-1 shadow">
+                    <Trash2 className="h-3.5 w-3.5 text-red-500" />
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      ) : grupos.map((g) => {
         const trabG = g.items.filter((it) => trabajado(estado[it.id] ?? vacio())).length
         const faltaG = g.items.filter((it) => !itemListo(it, estado[it.id] ?? vacio())).length
         // El bloque de datos del servicio parte abierto: son los campos que hay
