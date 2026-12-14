@@ -28,6 +28,14 @@ export const maxDuration = 300
 const MODELO_IA = process.env.COPILOTO_SSO_MODELO ?? process.env.COPILOTO_MODELO ?? 'claude-opus-5-5'
 const EFFORT = (process.env.COPILOTO_SSO_EFFORT ?? 'medium') as 'low' | 'medium' | 'high'
 const MAX_RONDAS = 6
+// [10-12-2026] Netlify corta la función a los 60 s: el navegador ve «network
+// error», se pierde lo escrito y la consulta no queda registrada. Pedir un
+// documento («entrégame el Anexo 1 del CEN-RG-GSS-009») encadenaba búsquedas y
+// web_search hasta pasarse. Presupuesto de tiempo propio, bajo el techo:
+//   · desde T_CIERRE no se abre otra ronda de búsqueda: se pide cerrar con lo que hay;
+//   · en T_CORTE se aborta el turno y se avisa, con la respuesta parcial a salvo.
+const T_CIERRE_MS = 32_000
+const T_CORTE_MS = 50_000
 
 const PROMPT_BASE = `# ROL
 Eres el Copiloto de Prevención de Riesgos de PILLADO EMPRESAS para faena MINERA CENTINELA (Calama, grupo Antofagasta Minerals – AMSA). Eres experto en prevención de riesgos para minería chilena y en lo que Centinela exige a sus empresas contratistas (EECC). Te leen supervisores en terreno (desde el teléfono), la prevencionista (APR) y la oficina. Hablas en español de Chile, técnico y directo.
@@ -53,6 +61,7 @@ Contrato con ENEX/ESM: calibración y mantención de estaciones de combustible y
 6d. Investigaciones y 5 por qué: usa el Glosario de Causas SSO AMSA (niveles 1 a 4) para clasificar causas con su código.
 7. Datos de personas: usa solo lo que devuelve consultar_trabajador; no supongas exámenes ni cursos. Lo que SICOM no registra (inducción Persona Nueva del campus, acreditación APRIMIN, e-learning EDC, credencial eléctrica) dilo como «verificar en Campus/acreditación», no como cumplido.
 6e. **Versiones vigentes:** el resumen del Centro Documental BeSafe (en el NÚCLEO) manda sobre cualquier documento anterior de la base: RECSS v4 (DS 44/2024), Investigación de incidentes v2, Reglamento de Aislamiento y Bloqueo CEN-RG-GSS-009 v4, Estándar de Requisitos y Obligaciones SSO v3, ART v7. Si un extracto cita una versión anterior (p. ej. RECSS v3), dilo y usa la vigente.
+6g. **Si piden un documento, anexo o formato («entrégame», «mándame», «necesito el archivo»):** no puedes adjuntar ni enviar archivos. Di en la primera línea dónde está (BeSafe: carpeta y nombre del archivo, o a quién pedirlo), y luego resume para qué sirve y sus campos o secciones en una lista corta. No lo transcribas completo. Una o dos búsquedas bastan.
 6f. Fuentes cuyo documento empieza con «BeSafe Centinela –» son texto extraído de los originales del portal (sin depurar): la sección indica la carpeta y el archivo; cítalo así para que lo encuentren. Para una ARTP de referencia busca en la Biblioteca ARTP; para una circular, por su número (C16, C41…).
 8. No reemplazas al experto SSO acreditado (DS 40) ni al ADC: las decisiones formales son de ellos. La base es lo descargado del Campus Centinela y de Directic BeSafe entre el 26-11 y el 01-12-2026; los estándares pueden haberse actualizado.
 
@@ -111,7 +120,7 @@ const TOOLS: Anthropic.Beta.Messages.BetaToolUnion[] = [
       required: ['nombre_o_rut'],
     },
   },
-  { type: 'web_search_20260209', name: 'web_search', max_uses: 3 },
+  { type: 'web_search_20260209', name: 'web_search', max_uses: 2 },
 ]
 
 type Turno = { rol: 'user' | 'assistant'; texto: string }
@@ -221,9 +230,10 @@ export async function POST(req: Request) {
       let error: string | null = null
       try {
         emitir({ t: 'estado', d: 'Revisando la base de Centinela…' })
-        const CIERRE = 'Ya no quedan búsquedas. Escribe AHORA la respuesta con lo que tienes: cita solo las fuentes encontradas y di qué no pudiste verificar.'
+        const CIERRE = 'Ya no quedan búsquedas ni tiempo. Escribe AHORA la respuesta con lo que tienes: cita solo las fuentes encontradas y di qué no pudiste verificar.'
+        let cortado = false
         for (let ronda = 0; ronda < MAX_RONDAS; ronda++) {
-          const ultima = ronda === MAX_RONDAS - 1
+          const ultima = ronda === MAX_RONDAS - 1 || (ronda > 0 && Date.now() - t0 > T_CIERRE_MS)
           if (ultima) mensajes.push({ role: 'user', content: CIERRE })
           const s = anthropic.beta.messages.stream({
             model: MODELO_IA,
@@ -238,11 +248,13 @@ export async function POST(req: Request) {
             ...(ultima ? { tool_choice: { type: 'none' as const } } : {}),
             messages: mensajes,
           })
+          const reloj = setTimeout(() => { cortado = true; s.abort() }, Math.max(1_000, T_CORTE_MS - (Date.now() - t0)))
           s.on('text', (d) => { respuesta += d; emitir({ t: 'texto', d }) })
           s.on('streamEvent', (ev) => {
             if (ev.type === 'content_block_start' && ev.content_block.type === 'server_tool_use') emitir({ t: 'estado', d: 'Buscando la normativa en fuentes oficiales…' })
           })
-          const msg = await s.finalMessage()
+          let msg: Anthropic.Beta.Messages.BetaMessage
+          try { msg = await s.finalMessage() } catch (e) { if (cortado) break; throw e } finally { clearTimeout(reloj) }
           inTok += Math.round((msg.usage.input_tokens ?? 0) + (msg.usage.cache_read_input_tokens ?? 0) * 0.1
             + (msg.usage.cache_creation_input_tokens ?? 0) * 1.25)
           outTok += msg.usage.output_tokens ?? 0
@@ -253,6 +265,12 @@ export async function POST(req: Request) {
           mensajes.push({ role: 'assistant', content: msg.content })
           mensajes.push({ role: 'user', content: await Promise.all(usos.map((u) => ejecutar(u, emitir))) })
           if (respuesta.trim()) { respuesta += '\n\n'; emitir({ t: 'texto', d: '\n\n' }) }
+          if (ultima) break
+        }
+        if (cortado) {
+          const a = '\n\n[La consulta se alargó demasiado y se cortó aquí. Pregunta por una parte más acotada (por ejemplo, un solo anexo o un solo control).]'
+          respuesta += a; emitir({ t: 'texto', d: a })
+          error = 'corte por tiempo'
         }
         if (!respuesta.trim()) { const a = '[El copiloto terminó sin respuesta. Repite la pregunta.]'; respuesta = a; emitir({ t: 'texto', d: a }) }
         const citadas = new Set(Array.from(respuesta.matchAll(/\[F(\d+)\]/g), (m) => Number(m[1])))

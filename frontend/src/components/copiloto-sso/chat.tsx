@@ -76,7 +76,19 @@ export function ChatCopilotoSso({ compacto = false }: { compacto?: boolean }) {
       }
       procesar(buf)
     } catch (e) {
-      setMensajes((p) => [...p, { rol: 'assistant', texto: `[${(e as Error).message}]` }])
+      // [10-12-2026] Un corte de red a mitad de la respuesta («network error»,
+      // «Load failed») no borra lo que ya se alcanzó a escribir: se avisa debajo.
+      const m = (e as Error).message
+      const red = e instanceof TypeError || /network|load failed|fetch/i.test(m)
+      const aviso = red
+        ? '[Se cortó la conexión con el copiloto antes de terminar. Revisa la señal y vuelve a preguntar, idealmente algo más acotado.]'
+        : `[${m}]`
+      setMensajes((p) => {
+        const u = p[p.length - 1]
+        return u?.rol === 'assistant' && u.texto
+          ? [...p.slice(0, -1), { ...u, texto: `${u.texto}\n\n${aviso}` }]
+          : [...p, { rol: 'assistant', texto: aviso }]
+      })
     } finally {
       setEnviando(false); setEstado(null)
       setTimeout(() => finRef.current?.scrollIntoView({ block: 'end' }), 50)
