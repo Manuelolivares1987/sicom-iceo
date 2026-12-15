@@ -146,6 +146,42 @@ describe('qué repuestos', () => {
   })
 })
 
+describe('horómetro congelado', () => {
+  const p = (x: Partial<EquipoPrev>) => proyectarEquipo(eq(x), [op('aceite', 1)], [], datos(), HOY)
+  it('suma el uso probable desde la última lectura y lo avisa', () => {
+    const r = p({ ultima_lectura: '2026-12-05', ultima_fecha: '2026-10-16' })  // 10 días a 5 h/día
+    expect(r.horasFaltan).toBe(50)
+    expect(r.visitas[0].horas).toBe(2400)
+    expect(r.avisos.join()).toContain('se sumaron 50 h')
+  })
+  it('no inventa horas con lectura al día, sin uso, fuera de servicio o recién mantenido', () => {
+    expect(p({ ultima_lectura: '2026-12-13' }).horasFaltan).toBe(100)
+    expect(p({ ultima_lectura: '2026-11-01', horas_por_dia: 0 }).horasFaltan).toBe(100)
+    expect(p({ ultima_lectura: '2026-11-01', estado: 'fuera_servicio' }).horasFaltan).toBe(100)
+    expect(p({ ultima_lectura: '2026-11-01', ultima_fecha: '2026-12-13' }).horasFaltan).toBe(100)
+  })
+  it('un camión nuevo sin mantenciones se cuenta desde 0 h aunque el plan no lo reconozca', () => {
+    const r = p({ intervalo: 500, horometro: 497, anio: 2026, ultima_horas: null, ultima_fecha: null, horas_faltan: null, plan_id: null, estado_preventiva: 'sin_plan' })
+    expect(r).toMatchObject({ situacion: 'proxima', horasFaltan: 3 })
+  })
+})
+
+describe('orden de la lista', () => {
+  it('parte por lo más próximo a vencer, luego lo vencido, lo al día y lo detenido', () => {
+    const e = (patente: string, x: Partial<EquipoPrev>) => eq({ activo_id: patente, patente, ...x })
+    const ps = proyectarFlota(datos({ equipos: [
+      e('DETENIDO', { horas_por_dia: 0 }), e('ALDIA', { horas_faltan: 300 }), e('VENCIDA', { horas_faltan: -30 }),
+      e('EN20', { horas_faltan: 100 }), e('EN2', { horas_faltan: 10 }),
+    ] }), [op('aceite', 1)], [], HOY)
+    expect(ps.map((p) => p.equipo.patente)).toEqual(['EN2', 'EN20', 'VENCIDA', 'ALDIA', 'DETENIDO'])
+  })
+  it('si le quedan pocas horas y toca hoy, todavía no está vencido', () => {
+    const s = (horas_faltan: number) => proyectarEquipo(eq({ horas_faltan }), [op('aceite', 1)], [], datos(), HOY).situacion
+    expect(s(1)).toBe('proxima')
+    expect(s(0)).toBe('vencida')
+  })
+})
+
 describe('compras', () => {
   const compras = [{ cod: 'CLUBALDE', fecha: '2026-11-01', proveedor: 'P', precio: 100, oc: 1 }]
   const ops = [op('aceite', 1)]
@@ -168,6 +204,21 @@ describe('compras', () => {
     const plan = planDeCompras(ps, [], HOY, 30)
     const por = Object.fromEntries(ps.map((p) => [p.equipo.patente, pedirAntesDeVisita(p, plan).faltan]))
     expect(por).toEqual({ 'BBBB-22': 0, 'AAAA-11': 1 })
+  })
+  it('por zona: cada una pide lo suyo y el stock no se cuenta dos veces', () => {
+    const r = [rep('aceite', 'REPX', { stock_total: 1 })]
+    const ps = proyectarFlota(datos({ equipos: [
+      eq({ zona: 'Calama' }), eq({ activo_id: 'a2', patente: 'BBBB-22', horas_faltan: 10, zona: 'Coquimbo' }),
+    ] }), ops, r, HOY)
+    const de = (z: string) => planDeCompras(ps, [], HOY, 30, (p) => p.equipo.zona === z)
+    // El filtro en bodega lo ocupa antes el de Coquimbo: Calama tiene que pedir.
+    expect(de('Coquimbo')).toMatchObject({ visitas: 1, lineas: [{ necesita: 1, comprar: 0, paraOtros: 0 }] })
+    expect(de('Calama')).toMatchObject({ visitas: 1, lineas: [{ necesita: 1, comprar: 1, paraOtros: 1 }] })
+    expect(de('Calama').lineas[0].usos.map((u) => u.patente)).toEqual(['AAAA-11'])
+  })
+  it('una zona sin camiones que ocupen el repuesto no lo lista', () => {
+    const ps = proyectarFlota(datos({ equipos: [eq({ zona: 'Calama' })] }), ops, [rep('aceite', 'REPX')], HOY)
+    expect(planDeCompras(ps, [], HOY, 30, (p) => p.equipo.zona === 'Coquimbo')).toMatchObject({ visitas: 0, lineas: [] })
   })
   it('el mismo aceite en dos trabajos de la visita se suma contra el stock', () => {
     const r = ['caja', 'eje'].map((o) => rep(o, 'CLUACE', { cantidad: 8, unidad: 'L', stock_total: 10 }))

@@ -1,5 +1,6 @@
 import type { Worksheet } from 'exceljs'
 import type { PlanCompras } from '@/lib/compras-preventivas'
+import type { FiltroZona } from '@/lib/flota-zona'
 import { diasEntre, type Proyeccion } from '@/lib/proyeccion-preventiva'
 
 // Excel para comprar: la lista completa, lo que falta confirmar y el
@@ -15,8 +16,8 @@ function encabezar(ws: Worksheet) {
   ws.autoFilter = { from: { row: 1, column: 1 }, to: { row: 1, column: ws.columnCount } }
 }
 
-export async function exportarCompras({ plan, proyecciones, hoy, horizonte, precios }: {
-  plan: PlanCompras; proyecciones: Proyeccion[]; hoy: string; horizonte: number; precios: boolean
+export async function exportarCompras({ plan, proyecciones, hoy, horizonte, precios, zona }: {
+  plan: PlanCompras; zona: FiltroZona; proyecciones: Proyeccion[]; hoy: string; horizonte: number; precios: boolean
 }) {
   const ExcelJS = (await import('exceljs')).default
   const wb = new ExcelJS.Workbook()
@@ -40,7 +41,7 @@ export async function exportarCompras({ plan, proyecciones, hoy, horizonte, prec
   for (const l of plan.lineas.filter((x) => x.comprar > 0)) {
     ws.addRow({
       f: alDia(l.pedirAntes), d: l.rep.descripcion, np: l.rep.n_parte, c: l.rep.cod_softland, n: l.necesita,
-      s: l.rep.producto_id ? l.stock : 'sin ficha', u: l.rep.unidad, q: l.comprar, e: Number(l.rep.contenido_envase),
+      s: l.rep.producto_id ? l.stock - l.paraOtros : 'sin ficha', u: l.rep.unidad, q: l.comprar, e: Number(l.rep.contenido_envase),
       p: patentes(l.usos), nt: l.rep.nota, pr: l.ultimaCompra?.proveedor, v: l.ultimaCompra?.precio,
       fp: alDia(l.ultimaCompra?.fecha), t: l.costo,
     })
@@ -57,15 +58,15 @@ export async function exportarCompras({ plan, proyecciones, hoy, horizonte, prec
 
   const wm = wb.addWorksheet('Mantenciones')
   wm.columns = [
-    { header: 'Fecha', key: 'f', width: 12, style: { numFmt: FORMATO_FECHA } }, { header: 'Equipo', key: 'p', width: 11 },
-    { header: 'Modelo', key: 'm', width: 28 }, { header: 'Faena', key: 'fa', width: 34 },
+    { header: 'Fecha', key: 'f', width: 12, style: { numFmt: FORMATO_FECHA } }, { header: 'Zona', key: 'z', width: 11 },
+    { header: 'Equipo', key: 'p', width: 11 }, { header: 'Modelo', key: 'm', width: 28 }, { header: 'Dónde está', key: 'fa', width: 34 },
     { header: 'Horómetro', key: 'h', width: 11 }, { header: 'Qué se hace', key: 'o', width: 90 },
   ]
   proyecciones
     .flatMap((p) => p.visitas.filter((v) => diasEntre(hoy, v.fecha) <= horizonte).map((v) => ({ p, v })))
     .sort((a, b) => a.v.fecha.localeCompare(b.v.fecha))
     .forEach(({ p, v }) => wm.addRow({
-      f: alDia(v.fecha), p: p.equipo.patente ?? p.equipo.codigo, m: p.equipo.modelo, fa: p.equipo.faena,
+      f: alDia(v.fecha), z: p.equipo.zona, p: p.equipo.patente ?? p.equipo.codigo, m: p.equipo.modelo, fa: p.equipo.faena,
       h: v.horas == null ? null : Math.round(v.horas), o: v.operaciones.map((o) => o.op.operacion).join(' · '),
     }))
   encabezar(wm)
@@ -73,6 +74,6 @@ export async function exportarCompras({ plan, proyecciones, hoy, horizonte, prec
   const url = URL.createObjectURL(new Blob([await wb.xlsx.writeBuffer()], {
     type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }))
   const a = document.createElement('a')
-  a.href = url; a.download = `compras-preventivo-${hoy}-${horizonte}-dias.xlsx`; a.click()
+  a.href = url; a.download = `compras-preventivo-${zona === 'todas' ? '' : `${zona.toLowerCase()}-`}${hoy}-${horizonte}-dias.xlsx`; a.click()
   URL.revokeObjectURL(url)
 }

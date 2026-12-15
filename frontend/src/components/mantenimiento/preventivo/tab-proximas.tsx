@@ -5,20 +5,21 @@ import { ChevronDown, ChevronUp, Search } from 'lucide-react'
 import { Card, CardContent } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { pedirAntesDeVisita, planDeCompras } from '@/lib/compras-preventivas'
+import { porZona, type FiltroZona } from '@/lib/flota-zona'
 import type { DatosPreventivo, Proyeccion, SituacionEquipo } from '@/lib/proyeccion-preventiva'
 import { DetalleProyeccion } from './detalle-visita'
-import { SITUACION, enDias, fecha, n0, n1 } from './comun'
+import { FilaZona, SITUACION, enDias, fecha, n0, n1 } from './comun'
 
-// Cuándo toca, qué se hace y si están los repuestos. Una fila por camión, lo
-// vencido arriba; al abrirla, el detalle de las próximas visitas.
+// Cuándo toca, qué se hace y si están los repuestos. Una fila por camión,
+// separados por zona y partiendo por lo que está por vencer; al abrirla, el detalle de las próximas visitas.
 
 /** Todas las visitas proyectadas, también la primera de un camión que trabaja poco. */
 const HORIZONTE_STOCK = 3650
-const FILTROS = ['todos', 'vencida', 'proxima', 'al_dia', 'sin_base', 'parado'] as const
+const FILTROS = ['todos', 'proxima', 'vencida', 'al_dia', 'sin_base', 'parado'] as const
 type Filtro = (typeof FILTROS)[number]
 
-export function TabProximas({ proyecciones, datos, hoy, puedeEditar, onHorometro }: {
-  proyecciones: Proyeccion[]; datos: DatosPreventivo; hoy: string; puedeEditar: boolean
+export function TabProximas({ proyecciones, zona, datos, hoy, puedeEditar, onHorometro }: {
+  proyecciones: Proyeccion[]; zona: FiltroZona; datos: DatosPreventivo; hoy: string; puedeEditar: boolean
   onHorometro: (activoId: string) => void
 }) {
   const [filtro, setFiltro] = useState<Filtro>('todos')
@@ -27,13 +28,14 @@ export function TabProximas({ proyecciones, datos, hoy, puedeEditar, onHorometro
 
   // El stock se reparte en orden de fecha entre toda la flota, no por camión.
   const plan = useMemo(() => planDeCompras(proyecciones, [], hoy, HORIZONTE_STOCK), [proyecciones, hoy])
+  const deZona = useMemo(() => proyecciones.filter((p) => zona === 'todas' || p.equipo.zona === zona), [proyecciones, zona])
   const filas = useMemo(() => {
     const q = texto.trim().toLowerCase()
-    return proyecciones
+    return deZona
       .filter((p) => filtro === 'todos' || p.situacion === filtro)
-      .filter((p) => !q || [p.equipo.patente, p.equipo.codigo, p.equipo.faena, p.equipo.modelo].some((v) => v?.toLowerCase().includes(q)))
+      .filter((p) => !q || [p.equipo.patente, p.equipo.codigo, p.equipo.faena, p.equipo.modelo, p.equipo.ot_abierta].some((v) => v?.toLowerCase().includes(q)))
       .map((p) => ({ p, falta: pedirAntesDeVisita(p, plan) }))
-  }, [proyecciones, plan, filtro, texto])
+  }, [deZona, plan, filtro, texto])
 
   return (
     <div className="space-y-4">
@@ -42,7 +44,7 @@ export function TabProximas({ proyecciones, datos, hoy, puedeEditar, onHorometro
           <button key={k} type="button" aria-pressed={filtro === k} onClick={() => setFiltro(k)}
             className={`rounded-full px-3 py-1 text-sm font-medium ${k === 'todos' ? 'bg-gray-100 text-gray-800' : SITUACION[k as SituacionEquipo].clase} ${filtro === k ? 'ring-2 ring-pillado-green-600' : ''}`}>
             {k === 'todos' ? 'Todos' : SITUACION[k].label}{' '}
-            <span className="opacity-75">{k === 'todos' ? proyecciones.length : proyecciones.filter((p) => p.situacion === k).length}</span>
+            <span className="opacity-75">{k === 'todos' ? deZona.length : deZona.filter((p) => p.situacion === k).length}</span>
           </button>
         ))}
         <div className="relative ml-auto w-full sm:w-64">
@@ -66,7 +68,9 @@ export function TabProximas({ proyecciones, datos, hoy, puedeEditar, onHorometro
               </tr>
             </thead>
             <tbody>
-              {filas.map(({ p, falta }) => {
+              {porZona(filas, (f) => f.p.equipo.zona).map((g) => (<Fragment key={g.zona}>
+              <FilaZona zona={g.zona} n={g.filas.length} columnas={6} />
+              {g.filas.map(({ p, falta }) => {
                 const id = p.equipo.activo_id
                 const open = abierto === id
                 const nombre = p.equipo.patente ?? p.equipo.codigo
@@ -76,14 +80,15 @@ export function TabProximas({ proyecciones, datos, hoy, puedeEditar, onHorometro
                       <td className="px-3 py-2">
                         <div className="font-semibold text-gray-900">{nombre}</div>
                         <div className="text-xs text-gray-500">{p.equipo.modelo}</div>
-                        <div className="text-xs text-gray-500">{p.equipo.faena ?? 'Sin faena'}</div>
+                        <div className="text-xs text-gray-500">{p.equipo.faena}</div>
                       </td>
                       <td className="whitespace-nowrap px-3 py-2 text-gray-700">
                         {p.equipo.ultima_horas
                           ? <>{fecha(p.equipo.ultima_fecha)}<div className="text-xs text-gray-500">{n0(p.equipo.ultima_horas)} h{p.fechaEstimada && ' · fecha estimada'}</div></>
                           : <span className="text-xs text-gray-500">Sin registro</span>}
                       </td>
-                      <td className="px-3 py-2"><Cuando p={p} hoy={hoy} /></td>
+                      <td className="px-3 py-2"><Cuando p={p} hoy={hoy} />
+                        {p.equipo.ot_abierta && <div className="whitespace-nowrap text-xs text-gray-500">{p.equipo.ot_abierta}</div>}</td>
                       <td className="px-3 py-2"><QueSeHace p={p} /></td>
                       <td className="px-3 py-2"><EstadoRepuestos p={p} falta={falta} hoy={hoy} /></td>
                       <td className="px-2 py-2">
@@ -108,6 +113,7 @@ export function TabProximas({ proyecciones, datos, hoy, puedeEditar, onHorometro
                   </Fragment>
                 )
               })}
+              </Fragment>))}
               {filas.length === 0 && <tr><td colSpan={6} className="p-8 text-center text-gray-500">Sin equipos para este filtro.</td></tr>}
             </tbody>
           </table>

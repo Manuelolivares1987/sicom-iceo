@@ -19,6 +19,8 @@ export type LineaCompra = {
   usos: UsoRepuesto[]
   /** En la unidad del programa (litros, kilos, unidades). */
   necesita: number; stock: number; falta: number
+  /** Parte del stock que se llevan antes los camiones que no son de esta zona. */
+  paraOtros: number
   /** En envases de compra; igual a `falta` cuando no hay envase. */
   comprar: number
   pedirAntes: string | null; urgencia: Urgencia | null
@@ -45,9 +47,15 @@ export function urgenciaDe(pedirAntes: string, hoy: string): Urgencia {
   return d <= DIAS_MES ? 'mes' : 'despues'
 }
 
+/**
+ * `incluir` deja solo lo de una zona. El stock igual se reparte entre toda la
+ * flota en orden de fecha: si no, cada zona contaría como suyo el mismo filtro.
+ */
 export function planDeCompras(
   proyecciones: Proyeccion[], compras: UltimaCompra[], hoy: string, horizonteDias: number,
+  incluir: (p: Proyeccion) => boolean = () => true,
 ): PlanCompras {
+  const incluidos = new Set(proyecciones.filter(incluir).map((p) => p.equipo.activo_id))
   const limite = sumarDias(hoy, horizonteDias)
   const precio = new Map(compras.map((c) => [c.cod, c]))
   const firmes = new Map<string, { rep: RepuestoPrev; usos: UsoRepuesto[] }>()
@@ -57,7 +65,8 @@ export function planDeCompras(
   for (const p of proyecciones) {
     for (const v of p.visitas) {
       if (v.fecha > limite) break
-      visitas++
+      const propio = incluidos.has(p.equipo.activo_id)
+      if (propio) visitas++
       for (const { rep, estado, motivo } of v.operaciones.flatMap((o) => o.repuestos)) {
         if (!esRepuesto(rep) || estado === 'comprado') continue
         const uso = {
@@ -66,6 +75,7 @@ export function planDeCompras(
         }
         const clave = claveDe(rep)
         if (estado === 'confirmar') {
+          if (!propio) continue
           const k = `${clave}|${motivo}`
           const x = dudosas.get(k) ?? { clave: k, rep, motivo: motivo ?? '', usos: [] }
           dudosas.set(k, { ...x, usos: [...x.usos, uso] })
@@ -78,20 +88,28 @@ export function planDeCompras(
     }
   }
 
-  const lineas = Array.from(firmes, ([clave, { rep, usos }]): LineaCompra => {
+  const propias = Array.from(firmes).filter(([, x]) => x.usos.some((u) => incluidos.has(u.activoId)))
+  const lineas = propias.map(([clave, { rep, usos }]): LineaCompra => {
     const envase = Number(rep.contenido_envase) || 1
     const enFecha = [...usos].sort((a, b) => a.fecha.localeCompare(b.fecha))
     const stock = red(Number(rep.stock_total ?? 0) * envase)
-    const necesita = red(enFecha.reduce((s, u) => s + u.cantidad, 0))
-    const falta = red(Math.max(0, necesita - stock))
-    // La primera visita que el stock ya no alcanza a cubrir fija la fecha.
     let queda = stock
-    const sinCubrir = enFecha.find((u) => { queda = red(queda - u.cantidad); return queda < 0 })
+    const repartido = enFecha.map((u) => {
+      const cubre = Math.min(queda, u.cantidad)
+      queda = red(queda - cubre)
+      return { u, cubre, falta: red(u.cantidad - cubre), propio: incluidos.has(u.activoId) }
+    })
+    const propios = repartido.filter((x) => x.propio)
+    const necesita = red(propios.reduce((s, x) => s + x.u.cantidad, 0))
+    const falta = red(propios.reduce((s, x) => s + x.falta, 0))
+    const paraOtros = red(repartido.filter((x) => !x.propio).reduce((s, x) => s + x.cubre, 0))
+    // La primera visita que el stock ya no alcanza a cubrir fija la fecha.
+    const sinCubrir = propios.find((x) => x.falta > 0)?.u
     const pedirAntes = sinCubrir ? sumarDias(sinCubrir.fecha, -(rep.dias_entrega + MARGEN_DIAS)) : null
     const ultima = rep.cod_softland ? precio.get(rep.cod_softland) ?? null : null
-    const comprar = Math.ceil(falta / envase - 1e-9)
+    const comprar = falta > 0 ? Math.ceil(falta / envase - 1e-9) : 0
     return {
-      clave, rep, usos: enFecha, necesita, stock, falta, comprar, pedirAntes,
+      clave, rep, usos: propios.map((x) => x.u), necesita, stock, falta, paraOtros, comprar, pedirAntes,
       urgencia: pedirAntes ? urgenciaDe(pedirAntes, hoy) : null,
       ultimaCompra: ultima, costo: ultima ? ultima.precio * comprar : null,
     }

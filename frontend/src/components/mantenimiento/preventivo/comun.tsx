@@ -4,6 +4,7 @@ import { useMemo } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useActivosVisibles } from '@/hooks/use-permissions'
 import { diasEntre, proyectarFlota, type DatosPreventivo, type RepuestoPrev, type SituacionEquipo, type UltimaVez } from '@/lib/proyeccion-preventiva'
+import { getFlota, SIN_ZONA, ZONAS, type FiltroZona } from '@/lib/flota-zona'
 import { getDatosPreventivo, getOperaciones, getRepuestos, puedeEditarPrograma } from '@/lib/services/programa-servicio'
 
 // [MIG779] Lo que comparten las pestañas de Mantenimiento preventivo: los datos
@@ -65,9 +66,42 @@ export function usePreciosPreventivo() {
   })
 }
 
+/** La flota: zona, lugar y OT preventiva abierta. Sin restricción de ámbito. */
+export function useFlota() {
+  return useQuery({ queryKey: ['equipo-horas', 'flota'], queryFn: getFlota, staleTime: 5 * 60_000 })
+}
+
+export function SelectorZona({ zona, onZona, conteo }: {
+  zona: FiltroZona; onZona: (z: FiltroZona) => void; conteo: Record<string, number>
+}) {
+  return (
+    <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Zona">
+      {(['todas', ...ZONAS, ...(conteo[SIN_ZONA] ? [SIN_ZONA] : [])] as FiltroZona[]).map((z) => (
+        <button key={z} type="button" aria-pressed={zona === z} onClick={() => onZona(z)}
+          className={`rounded-lg px-4 py-2 text-sm font-semibold ${zona === z
+            ? 'bg-pillado-green-solid text-white' : 'bg-white text-gray-700 ring-1 ring-gray-200 hover:bg-gray-50'}`}>
+          {z === 'todas' ? 'Ambas zonas' : z}{z !== 'todas' && <span className="opacity-80"> {conteo[z] ?? 0}</span>}
+        </button>
+      ))}
+    </div>
+  )
+}
+
+/** Título de zona dentro de una tabla. */
+export function FilaZona({ zona, n, columnas }: { zona: string; n: number; columnas: number }) {
+  return (
+    <tr className="border-t bg-gray-100">
+      <th scope="colgroup" colSpan={columnas} className="px-3 py-2 text-left text-sm font-bold text-gray-900">
+        {zona} <span className="font-normal text-gray-600">· {n} {n === 1 ? 'equipo' : 'equipos'}</span>
+      </th>
+    </tr>
+  )
+}
+
 export function useProyeccion() {
   const qc = useQueryClient()
   const visibles = useActivosVisibles()
+  const flotaQ = useFlota()
   const opciones = { staleTime: 5 * 60_000 }
   // Clave bajo «equipo-horas»: corregir un horómetro o registrar una mantención
   // ya invalida esa raíz, y con eso se recalcula la proyección.
@@ -85,13 +119,16 @@ export function useProyeccion() {
   const hoy = hoyISO()
 
   const proyecciones = useMemo(() => {
-    if (!datos.data || !ops.data || !reps.data) return null
-    const equipos = visibles ? datos.data.equipos.filter((e) => visibles.has(e.activo_id)) : datos.data.equipos
+    const flota = flotaQ.data
+    if (!datos.data || !ops.data || !reps.data || !flota) return null
+    const equipos = datos.data.equipos
+      .filter((e) => flota[e.activo_id] && (!visibles || visibles.has(e.activo_id)))
+      .map((e) => ({ ...e, zona: flota[e.activo_id].zona, faena: flota[e.activo_id].lugar, ot_abierta: e.ot_abierta ?? flota[e.activo_id].ot }))
     return proyectarFlota({ ...datos.data, equipos }, ops.data, reps.data, hoy)
-  }, [datos.data, ops.data, reps.data, visibles, hoy])
+  }, [datos.data, ops.data, reps.data, flotaQ.data, visibles, hoy])
 
   return {
     proyecciones, hoy, datos: datos.data ?? null, puedeEditar: !!editor.data,
-    error: (datos.error ?? ops.error ?? reps.error) as Error | null,
+    error: (datos.error ?? ops.error ?? reps.error ?? flotaQ.error) as Error | null,
   }
 }

@@ -6,6 +6,7 @@ import { Card, CardContent } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { useToast } from '@/hooks/use-toast'
 import { planDeCompras, type LineaCompra, type Urgencia, type UsoRepuesto } from '@/lib/compras-preventivas'
+import type { FiltroZona } from '@/lib/flota-zona'
 import { MARGEN_DIAS, type DatosPreventivo, type Proyeccion } from '@/lib/proyeccion-preventiva'
 import { exportarCompras } from './excel-compras'
 import { fecha, n1, pesos, textoCompra, usePreciosPreventivo } from './comun'
@@ -23,8 +24,8 @@ const SIN_PROVEEDOR = 'Sin compra anterior'
 const HORIZONTES = [30, 60, 90, 180]
 const proveedorDe = (l: LineaCompra) => l.ultimaCompra?.proveedor ?? SIN_PROVEEDOR
 
-export function TabComprasPreventivas({ proyecciones, datos, hoy }: {
-  proyecciones: Proyeccion[]; datos: DatosPreventivo; hoy: string
+export function TabComprasPreventivas({ proyecciones, zona, datos, hoy }: {
+  proyecciones: Proyeccion[]; zona: FiltroZona; datos: DatosPreventivo; hoy: string
 }) {
   const toast = useToast()
   const [horizonte, setHorizonte] = useState(60)
@@ -34,7 +35,8 @@ export function TabComprasPreventivas({ proyecciones, datos, hoy }: {
   const precios = valores?.ve === true
   const compras = useMemo(() => valores?.compras ?? [], [valores])
 
-  const plan = useMemo(() => planDeCompras(proyecciones, compras, hoy, horizonte), [proyecciones, compras, hoy, horizonte])
+  const plan = useMemo(() => planDeCompras(proyecciones, compras, hoy, horizonte,
+    (p) => zona === 'todas' || p.equipo.zona === zona), [proyecciones, compras, hoy, horizonte, zona])
   const pedir = plan.lineas.filter((l) => l.comprar > 0)
   const cubiertas = plan.lineas.filter((l) => l.comprar === 0)
   const proveedores = Array.from(new Set(pedir.map(proveedorDe))).sort()
@@ -46,7 +48,12 @@ export function TabComprasPreventivas({ proyecciones, datos, hoy }: {
 
   const exportar = async () => {
     setExportando(true)
-    try { await exportarCompras({ plan, proyecciones, hoy, horizonte, precios }) }
+    try {
+      await exportarCompras({
+        plan, hoy, horizonte, precios, zona,
+        proyecciones: proyecciones.filter((p) => zona === 'todas' || p.equipo.zona === zona),
+      })
+    }
     catch (e) { toast.error((e as Error).message) } finally { setExportando(false) }
   }
 
@@ -72,7 +79,7 @@ export function TabComprasPreventivas({ proyecciones, datos, hoy }: {
       </div>
 
       <p className="text-sm text-gray-700">
-        <b>{visibles.length}</b> repuestos por pedir para <b>{plan.visitas}</b> mantenciones
+        <b>{visibles.length}</b> repuestos por pedir para <b>{plan.visitas}</b> mantenciones{zona !== 'todas' && <> de <b>{zona}</b></>}
         {precios && total > 0 && <> · <b>{pesos(total)}</b> neto a la última compra{sinPrecio > 0 && ` (${sinPrecio} sin precio conocido)`}</>}
       </p>
 
@@ -113,7 +120,7 @@ export function TabComprasPreventivas({ proyecciones, datos, hoy }: {
           <ul className="mt-2 divide-y text-xs text-gray-700">
             {cubiertas.map((l) => (
               <li key={l.clave} className="py-1.5">
-                {l.rep.descripcion} — se usan {n1(l.necesita)} {l.rep.unidad}, hay {n1(l.stock)} · {textoEquipos(l.usos)}
+                {l.rep.descripcion} — se usan {n1(l.necesita)} {l.rep.unidad}, hay {n1(l.stock - l.paraOtros)} · {textoEquipos(l.usos)}
               </li>
             ))}
           </ul>
@@ -162,6 +169,7 @@ function TablaCompras({ lineas, precios }: { lineas: LineaCompra[]; precios: boo
                 <td className="whitespace-nowrap px-3 py-2 text-right tabular-nums">{n1(l.necesita)} {l.rep.unidad}</td>
                 <td className="whitespace-nowrap px-3 py-2 text-right tabular-nums">
                   {l.rep.producto_id ? `${n1(l.stock)} ${l.rep.unidad}` : <span className="text-xs text-gray-500">sin ficha</span>}
+                  {l.paraOtros > 0 && <div className="text-xs text-gray-500">{n1(l.paraOtros)} {l.rep.unidad} para otros camiones</div>}
                   {Number(l.rep.stock_equivalente ?? 0) > 0 && <div className="text-xs text-gray-500">+{n1(l.rep.stock_equivalente)} equivalente</div>}
                 </td>
                 <td className="whitespace-nowrap px-3 py-2 text-right font-semibold tabular-nums">{textoCompra(l.rep, l.comprar)}</td>
