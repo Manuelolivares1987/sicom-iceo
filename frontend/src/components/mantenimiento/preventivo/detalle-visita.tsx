@@ -9,7 +9,7 @@ import { Modal } from '@/components/ui/modal'
 import { useToast } from '@/hooks/use-toast'
 import { anularOperacionHecha, cadencia, registrarOperacionHecha } from '@/lib/services/programa-servicio'
 import type { OperacionPrev, OperacionVisita, Proyeccion, Registro, RepuestoVisita } from '@/lib/proyeccion-preventiva'
-import { estadoRepuesto, fecha, hoyISO, n0, n1, stockRepuesto, textoUltimaVez } from './comun'
+import { estadoRepuesto, fecha, hoyISO, n0, n1, notasRepuesto, textoUltimaVez } from './comun'
 import { exportarPauta } from './excel-pauta'
 
 const VISITAS_A_MOSTRAR = 5
@@ -109,16 +109,13 @@ function FilaOperacion({ o, primera, puedeEditar, onAnotar }: {
 
 function FilaRepuesto({ r }: { r: RepuestoVisita }) {
   const { rep } = r
-  const stock = stockRepuesto(rep)
   const etiqueta = estadoRepuesto(r)
-  const equivalente = Number(rep.stock_equivalente ?? 0)
   return (
     <li className="flex flex-wrap items-baseline gap-x-2 text-xs">
       <span className="text-gray-900">{n1(rep.cantidad)} {rep.unidad} · {rep.descripcion}</span>
       {rep.n_parte && <span className="font-mono text-gray-500">{rep.n_parte}</span>}
       {etiqueta && <span className={`rounded px-1.5 font-medium ${etiqueta.clase}`}>{etiqueta.texto}</span>}
-      {equivalente > 0 && stock < rep.cantidad && <span className="text-gray-500">hay {n1(equivalente)} de un equivalente</span>}
-      {r.estado === 'comprar' && r.motivo && <span className="text-gray-500">{r.motivo}</span>}
+      {notasRepuesto(r).map((t) => <span key={t} className="text-gray-500">{t}</span>)}
     </li>
   )
 }

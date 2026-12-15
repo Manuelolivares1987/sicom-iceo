@@ -20,7 +20,7 @@ const rep = (id: string, descripcion: string, x: Partial<RepuestoPrev> = {}): Re
   solo_patentes: null, confirmar_aplica: false, confirmar_parte: false, segun_indicador: false, dias_entrega: 15, contenido_envase: 1, nota: null, ...x,
 })
 const OPS = [op('aceite', 'Cambiar aceite', 1), op('engrase', 'Engrasar', 1), op('caja', 'Aceite de caja', 8)]
-const REPS = [rep('ac', 'Aceite', { cantidad: 35, unidad: 'L', stock_total: 2, contenido_envase: 19 }), rep('fi', 'Filtro'),
+const REPS = [rep('ac', 'Aceite', { cantidad: 35, unidad: 'L', stock_total: 2, contenido_envase: 19 }), rep('fi', 'Filtro', { stock_equivalente: 3 }),
   rep('cj', 'Aceite caja', { operacion_id: 'caja' })]
 const proyectar = (x: Partial<EquipoPrev> = {}) =>
   proyectarEquipo({ ...equipo, ...x }, OPS, REPS, { cambios: [], ots: [], registros: [{ id: 'r', activo_id: 'a1', operacion_id: 'caja', fecha: '2026-09-01', horas: 1900, nota: null, quien: null }] }, HOY)
@@ -46,7 +46,7 @@ describe('la pauta de un equipo en Excel', () => {
     expect(tabla[0][0]).toBe('Cambiar aceite')
     expect(tabla[0].slice(3, 9)).toEqual(['Aceite', 'NP-ac', 'SL-ac', 35, 'L', 'En bodega: 38 L'])
     expect(tabla[1][0]).toBeFalsy()
-    expect(tabla[1].slice(3, 9)).toEqual(['Filtro', 'NP-fi', 'SL-fi', 1, 'un', 'Sin stock'])
+    expect(tabla[1].slice(3, 9)).toEqual(['Filtro', 'NP-fi', 'SL-fi', 1, 'un', 'Sin stock · hay 3 de un equivalente'])
     expect(tabla[2][0]).toBe('Engrasar')
     // Editable: nada combinado ni protegido.
     expect(ws.hasMerges).toBe(false)
@@ -58,6 +58,12 @@ describe('la pauta de un equipo en Excel', () => {
     const { ficha, tabla } = await abrir(p, p.visitas[1])
     expect(tabla[0][2]).toContain('2.000 h')
     expect(ficha.some((f) => f[0] === 'OT')).toBe(false)
+  })
+
+  it('la vencida dice desde cuándo', async () => {
+    const p = proyectar({ horas_faltan: -50 })
+    const toca = (await abrir(p, p.visitas[0])).ficha.find((f) => f[0] === 'Toca')!
+    expect(toca[1]).toMatch(/vencida desde el 05.dic.26/)
   })
 
   it('un equipo detenido, sin fecha, baja su programa completo con repuestos', async () => {
