@@ -2,14 +2,15 @@
 
 import { useState } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { AlertTriangle, History, Pencil, Wrench } from 'lucide-react'
+import { AlertTriangle, Download, History, Pencil, Wrench } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Modal } from '@/components/ui/modal'
 import { useToast } from '@/hooks/use-toast'
 import { anularOperacionHecha, cadencia, registrarOperacionHecha } from '@/lib/services/programa-servicio'
 import type { OperacionPrev, OperacionVisita, Proyeccion, Registro, RepuestoVisita } from '@/lib/proyeccion-preventiva'
-import { fecha, hoyISO, n0, n1, textoUltimaVez } from './comun'
+import { estadoRepuesto, fecha, hoyISO, n0, n1, stockRepuesto, textoUltimaVez } from './comun'
+import { exportarPauta } from './excel-pauta'
 
 const VISITAS_A_MOSTRAR = 5
 /** «1.500,5» y «1500.5» son lo mismo: el punto solo separa miles si los agrupa de a tres. */
@@ -29,6 +30,13 @@ export function DetalleProyeccion({ p, registros, puedeEditar, onHorometro }: {
   const [verHistorial, setVerHistorial] = useState(false)
   const [anotar, setAnotar] = useState<OperacionPrev | null>(null)
   const visita = p.visitas[i]
+  // Se descarga lo que se está viendo: la visita elegida o el programa completo.
+  const enPantalla = verHistorial ? undefined : visita
+  const toast = useToast()
+  const excel = useMutation({
+    mutationFn: () => exportarPauta(p, enPantalla, hoyISO()),
+    onError: (e) => toast.error(`No se pudo crear el Excel: ${(e as Error).message}`),
+  })
 
   return (
     <div className="space-y-3">
@@ -51,7 +59,10 @@ export function DetalleProyeccion({ p, registros, puedeEditar, onHorometro }: {
           className={`flex items-center gap-1 rounded-lg px-3 py-2 text-xs font-medium ${claseBoton(verHistorial)}`}>
           <History className="h-3.5 w-3.5" aria-hidden /> Qué se le ha hecho
         </button>
-        <Button size="sm" variant="ghost" className="ml-auto" onClick={onHorometro}>
+        <Button size="sm" variant="outline" className="sm:ml-auto" loading={excel.isPending} onClick={() => excel.mutate()}>
+          <Download className="h-3.5 w-3.5" aria-hidden /> {enPantalla ? 'Descargar pauta en Excel' : 'Descargar programa en Excel'}
+        </Button>
+        <Button size="sm" variant="ghost" onClick={onHorometro}>
           <Wrench className="h-3.5 w-3.5" aria-hidden /> Registrar mantención / horómetro
         </Button>
       </div>
@@ -98,27 +109,18 @@ function FilaOperacion({ o, primera, puedeEditar, onAnotar }: {
 
 function FilaRepuesto({ r }: { r: RepuestoVisita }) {
   const { rep } = r
-  const stock = Number(rep.stock_total ?? 0) * (Number(rep.contenido_envase) || 1)
+  const stock = stockRepuesto(rep)
+  const etiqueta = estadoRepuesto(r)
   const equivalente = Number(rep.stock_equivalente ?? 0)
   return (
     <li className="flex flex-wrap items-baseline gap-x-2 text-xs">
       <span className="text-gray-900">{n1(rep.cantidad)} {rep.unidad} · {rep.descripcion}</span>
       {rep.n_parte && <span className="font-mono text-gray-500">{rep.n_parte}</span>}
-      <EtiquetaRepuesto r={r} stock={stock} />
+      {etiqueta && <span className={`rounded px-1.5 font-medium ${etiqueta.clase}`}>{etiqueta.texto}</span>}
       {equivalente > 0 && stock < rep.cantidad && <span className="text-gray-500">hay {n1(equivalente)} de un equivalente</span>}
       {r.estado === 'comprar' && r.motivo && <span className="text-gray-500">{r.motivo}</span>}
     </li>
   )
-}
-
-function EtiquetaRepuesto({ r, stock }: { r: RepuestoVisita; stock: number }) {
-  const { rep } = r
-  const clase = 'rounded px-1.5 font-medium'
-  if (r.estado === 'confirmar') return <span className={`${clase} bg-amber-100 text-amber-800`}>Confirmar: {r.motivo}</span>
-  if (r.estado === 'comprado') return <span className={`${clase} bg-blue-100 text-blue-800`}>Ya {r.motivo}</span>
-  if (rep.unidad === 'muestra' || rep.unidad === 'lote') return null
-  if (stock >= rep.cantidad) return <span className={`${clase} bg-green-100 text-green-800`}>En bodega: {n1(stock)} {rep.unidad}</span>
-  return <span className={`${clase} bg-red-100 text-red-800`}>{stock > 0 ? `Solo hay ${n1(stock)} ${rep.unidad}` : 'Sin stock'}</span>
 }
 
 function Historial({ p, registros, puedeEditar, onAnotar }: {

@@ -97,6 +97,11 @@ test('Mantenimiento preventivo: cuándo toca, qué se hace y qué falta comprar'
   await expect(page.getByText('1 un · Cartucho secador')).toBeVisible()
   if (CAPT) await page.screenshot({ path: `${CAPT}/preventivo-proximas.png`, fullPage: true })
 
+  // La pauta que se está viendo baja en Excel, con el nombre de la patente.
+  const pauta = page.waitForEvent('download')
+  await page.getByRole('button', { name: 'Descargar pauta en Excel' }).click()
+  expect((await pauta).suggestedFilename()).toMatch(/^pauta-TEST-02-.*\.xlsx$/)
+
   // Anotar cuándo se hizo un trabajo.
   await page.getByRole('button', { name: 'Qué se le ha hecho' }).click()
   await page.getByRole('button', { name: 'Anotar cuándo se hizo' }).last().click()

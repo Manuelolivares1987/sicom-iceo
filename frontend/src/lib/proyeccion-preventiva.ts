@@ -77,7 +77,8 @@ export type Proyeccion = {
   vence: string | null
   criterio: 'horas' | 'meses' | null
   visitas: Visita[]
-  operaciones: { op: OperacionPrev; ultima: UltimaVez }[]
+  /** El programa completo, toque o no en la próxima visita. */
+  operaciones: OperacionVisita[]
   /** La fecha de la última mantención se dedujo del uso. */
   fechaEstimada: boolean
   avisos: string[]
@@ -291,7 +292,10 @@ export function proyectarEquipo(
     cambios: datos.cambios.filter((c) => c.a === e.activo_id),
     registros: datos.registros.filter((r) => r.activo_id === e.activo_id),
   }
-  const operaciones = opsModelo.map((op) => ({ op, ultima: ultimaVezDe(op, ctx) }))
+  const operaciones = opsModelo.map((op): OperacionVisita => {
+    const ultima = ultimaVezDe(op, ctx)
+    return { op, ultima, repuestos: resolverRepuestos(op, ultima, ctx, true) }
+  })
   const base = { equipo: conFecha, fechaEstimada: conFecha !== e, visitas: [], operaciones, horasFaltan: null, vence: null, criterio: null }
 
   const sinBase = e.estado_preventiva === 'revisar_base' || (sinUltima && !nuevo)
@@ -330,7 +334,7 @@ export function proyectarEquipo(
 
   const diasCiclo = Math.max(1, Math.min(ritmo ? e.intervalo / ritmo : Infinity, tope * MES))
   const visitas: Visita[] = []
-  let estado = operaciones
+  let estado: Pick<OperacionVisita, 'op' | 'ultima'>[] = operaciones
   let fecha = vence > hoy ? vence : hoy
   // Sin ritmo medido no se sabe qué marcará el horómetro: queda en blanco.
   let horas = horometro == null || !ritmo ? null

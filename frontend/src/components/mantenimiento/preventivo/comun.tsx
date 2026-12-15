@@ -3,7 +3,7 @@
 import { useMemo } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useActivosVisibles } from '@/hooks/use-permissions'
-import { diasEntre, proyectarFlota, type DatosPreventivo, type RepuestoPrev, type SituacionEquipo, type UltimaVez } from '@/lib/proyeccion-preventiva'
+import { diasEntre, proyectarFlota, type DatosPreventivo, type RepuestoPrev, type RepuestoVisita, type SituacionEquipo, type UltimaVez } from '@/lib/proyeccion-preventiva'
 import { getFlota, SIN_ZONA, ZONAS, type FiltroZona, type GrupoUrgencia } from '@/lib/flota-zona'
 import { getDatosPreventivo, getOperaciones, getRepuestos, puedeEditarPrograma } from '@/lib/services/programa-servicio'
 
@@ -46,6 +46,17 @@ export function textoUltimaVez(u: UltimaVez) {
   const detalle = u.fuente === 'ot' && u.detalle ? u.detalle : FUENTE[u.fuente]
   return `Última vez: ${fecha(u.fecha)}${u.horas != null ? ` · ${n0(u.horas)} h` : ''} (${detalle})`
 }
+
+/** En bodega, sin stock, por confirmar… `null` si no es algo que se guarde en bodega. */
+export function estadoRepuesto({ rep, estado, motivo }: RepuestoVisita): { texto: string; clase: string } | null {
+  const stock = stockRepuesto(rep)
+  if (estado === 'confirmar') return { texto: `Confirmar: ${motivo}`, clase: 'bg-amber-100 text-amber-800' }
+  if (estado === 'comprado') return { texto: `Ya ${motivo}`, clase: 'bg-blue-100 text-blue-800' }
+  if (rep.unidad === 'muestra' || rep.unidad === 'lote') return null
+  if (stock >= rep.cantidad) return { texto: `En bodega: ${n1(stock)} ${rep.unidad}`, clase: 'bg-green-100 text-green-800' }
+  return { texto: stock > 0 ? `Solo hay ${n1(stock)} ${rep.unidad}` : 'Sin stock', clase: 'bg-red-100 text-red-800' }
+}
+export const stockRepuesto = (rep: RepuestoPrev) => Number(rep.stock_total ?? 0) * (Number(rep.contenido_envase) || 1)
 
 /** «2 envases de 19 L» o «3 un». */
 export function textoCompra(r: RepuestoPrev, comprar: number) {
