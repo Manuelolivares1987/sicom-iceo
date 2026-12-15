@@ -82,7 +82,7 @@ export function TabProximas({ proyecciones, zona, datos, hoy, puedeEditar, onHor
                 return (
                   <Fragment key={id}>
                     <tr className="cursor-pointer border-t align-top hover:bg-gray-50" onClick={() => setAbierto(open ? null : id)}>
-                      <td className="px-3 py-2">
+                      <td className="min-w-[10rem] px-3 py-2">
                         <div className="font-semibold text-gray-900">{nombre}</div>
                         <div className="text-xs text-gray-500">{p.equipo.modelo}</div>
                         <div className="text-xs text-gray-500">{p.equipo.faena}</div>

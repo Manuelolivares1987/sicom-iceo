@@ -96,7 +96,8 @@ export function FilaGrupo({ grupo, zona, n, columnas }: { grupo: GrupoUrgencia; 
   return (
     <tr className={`border-t ${FONDO_GRUPO[grupo]}`}>
       <th scope="colgroup" colSpan={columnas} className="px-3 py-2 text-left text-sm font-bold">
-        {grupo} · {zona} <span className="font-normal">· {n} {n === 1 ? 'equipo' : 'equipos'}</span>
+        {/* A la vista aunque la tabla se deslice en el teléfono. */}
+        <span className="sticky left-3">{grupo} · {zona} <span className="font-normal">· {n} {n === 1 ? 'equipo' : 'equipos'}</span></span>
       </th>
     </tr>
   )
