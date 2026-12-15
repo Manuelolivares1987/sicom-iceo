@@ -88,7 +88,7 @@ const MES = 30.4375
 /** Uso menor a esto es un camión detenido: no se proyecta ni se le compra. */
 const RITMO_PARADO = 0.05
 /** Días sin lectura del horómetro desde los que se estima el uso. */
-const DIAS_SIN_LECTURA = 3
+export const DIAS_SIN_LECTURA = 3
 /** Fuera de servicio en la ficha, pero con uso sobre esto: en la práctica está trabajando. */
 const RITMO_TRABAJANDO = 1
 /** Días desde los que la próxima visita se destaca. */
@@ -361,8 +361,8 @@ export function proyectarEquipo(
 export function proyectarFlota(
   datos: DatosPreventivo, ops: OperacionPrev[], reps: RepuestoPrev[], hoy: string, horizonteDias = 365,
 ): Proyeccion[] {
-  // Parte con lo que está por vencer, que es lo que todavía se alcanza a preparar.
-  const orden: Record<SituacionEquipo, number> = { proxima: 0, vencida: 1, al_dia: 2, sin_base: 3, parado: 4 }
+  // Primero todo lo vencido, después lo próximo a vencer y al final el resto.
+  const orden: Record<SituacionEquipo, number> = { vencida: 0, proxima: 1, al_dia: 2, sin_base: 3, parado: 4 }
   return datos.equipos
     .map((e) => proyectarEquipo(e, ops, reps, datos, hoy, horizonteDias))
     .sort((a, b) => orden[a.situacion] - orden[b.situacion] || (a.vence ?? '9').localeCompare(b.vence ?? '9'))

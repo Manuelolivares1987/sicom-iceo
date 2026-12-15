@@ -4,10 +4,10 @@ import { Fragment, useMemo, useState } from 'react'
 import { AlertTriangle, CheckCircle2, Clock, HelpCircle, PauseCircle, Search, Wrench } from 'lucide-react'
 import { Card, CardContent } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
-import { porZona, type FiltroZona } from '@/lib/flota-zona'
+import { porUrgenciaYZona, type FiltroZona } from '@/lib/flota-zona'
 import type { Proyeccion, SituacionEquipo } from '@/lib/proyeccion-preventiva'
 import type { EquipoHoras } from '@/lib/services/horas-equipos'
-import { FilaZona, SITUACION, fecha, n0, n1 } from './comun'
+import { FilaGrupo, SITUACION, fecha, n0, n1 } from './comun'
 
 // Cuánto trabajó cada equipo (GPS) y cuánto le falta. Lo que falta, la fecha, el
 // estado y el orden salen de la misma proyección que «Próximas mantenciones».
@@ -16,7 +16,7 @@ export type FilaHoras = EquipoHoras & { zona: string; proyeccion: Proyeccion | n
 type Estado = SituacionEquipo | 'sin_programa'
 
 const ICONO: Record<Estado, typeof Clock> = {
-  proxima: Clock, vencida: AlertTriangle, al_dia: CheckCircle2, sin_base: HelpCircle, parado: PauseCircle, sin_programa: HelpCircle,
+  vencida: AlertTriangle, proxima: Clock, al_dia: CheckCircle2, sin_base: HelpCircle, parado: PauseCircle, sin_programa: HelpCircle,
 }
 const ESTADOS = Object.keys(ICONO) as Estado[]
 const estiloDe = (k: Estado) => (k === 'sin_programa' ? { label: 'Sin programa', clase: 'bg-gray-100 text-gray-600' } : SITUACION[k])
@@ -80,8 +80,8 @@ export function TabHoras({ equipos: todos, zona, onAbrir }: {
                 </tr>
               </thead>
               <tbody>
-                {porZona(filas, (e) => e.zona).map((g) => (<Fragment key={g.zona}>
-                <FilaZona zona={g.zona} n={g.filas.length} columnas={10} />
+                {porUrgenciaYZona(filas, estadoDe, (e) => e.zona).map((g) => (<Fragment key={`${g.grupo}|${g.zona}`}>
+                <FilaGrupo grupo={g.grupo} zona={g.zona} n={g.filas.length} columnas={10} />
                 {g.filas.map((e) => {
                   const est = estiloDe(estadoDe(e))
                   const Icon = ICONO[estadoDe(e)]

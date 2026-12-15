@@ -74,6 +74,21 @@ export async function getFlota(): Promise<Record<string, EnFlota>> {
   }))
 }
 
+const GRUPOS = [
+  { grupo: 'Vencidas', es: (s: string | null | undefined) => s === 'vencida' },
+  { grupo: 'Próximas a vencer', es: (s: string | null | undefined) => s === 'proxima' },
+  { grupo: 'Resto de la flota', es: (s: string | null | undefined) => s !== 'vencida' && s !== 'proxima' },
+] as const
+export type GrupoUrgencia = (typeof GRUPOS)[number]['grupo']
+
+/** Todo lo vencido, lo próximo y el resto, en ese orden; cada grupo separado por zona. */
+export function porUrgenciaYZona<T>(
+  filas: T[], situacion: (f: T) => string | null | undefined, zona: (f: T) => string | null | undefined,
+): { grupo: GrupoUrgencia; zona: string; filas: T[] }[] {
+  return GRUPOS.flatMap(({ grupo, es }) =>
+    porZona(filas.filter((f) => es(situacion(f))), zona).map((g) => ({ grupo, ...g })))
+}
+
 /** Filas separadas por zona, sin perder el orden que traen. */
 export function porZona<T>(filas: T[], zona: (f: T) => string | null | undefined): { zona: string; filas: T[] }[] {
   return [...ZONAS, SIN_ZONA]
