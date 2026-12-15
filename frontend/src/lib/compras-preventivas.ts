@@ -21,6 +21,8 @@ export type LineaCompra = {
   necesita: number; stock: number; falta: number
   /** Parte del stock que se llevan antes los camiones que no son de esta zona. */
   paraOtros: number
+  /** Lo espera un camión con la mantención vencida: va primero. */
+  paraVencida: boolean
   /** En envases de compra; igual a `falta` cuando no hay envase. */
   comprar: number
   pedirAntes: string | null; urgencia: Urgencia | null
@@ -55,6 +57,7 @@ export function planDeCompras(
   proyecciones: Proyeccion[], compras: UltimaCompra[], hoy: string, horizonteDias: number,
   incluir: (p: Proyeccion) => boolean = () => true,
 ): PlanCompras {
+  const vencidos = new Set(proyecciones.filter((p) => p.situacion === 'vencida').map((p) => p.equipo.activo_id))
   const incluidos = new Set(proyecciones.filter(incluir).map((p) => p.equipo.activo_id))
   const limite = sumarDias(hoy, horizonteDias)
   const precio = new Map(compras.map((c) => [c.cod, c]))
@@ -109,7 +112,8 @@ export function planDeCompras(
     const ultima = rep.cod_softland ? precio.get(rep.cod_softland) ?? null : null
     const comprar = falta > 0 ? Math.ceil(falta / envase - 1e-9) : 0
     return {
-      clave, rep, usos: propios.map((x) => x.u), necesita, stock, falta, paraOtros, comprar, pedirAntes,
+      clave, rep, usos: propios.map((x) => x.u), necesita, stock, falta, paraOtros, comprar,
+      paraVencida: propios.some((x) => x.falta > 0 && x.u.fecha <= hoy && vencidos.has(x.u.activoId)), pedirAntes,
       urgencia: pedirAntes ? urgenciaDe(pedirAntes, hoy) : null,
       ultimaCompra: ultima, costo: ultima ? ultima.precio * comprar : null,
     }
@@ -117,7 +121,8 @@ export function planDeCompras(
 
   return {
     visitas,
-    lineas: lineas.sort((a, b) => (a.pedirAntes ?? '9').localeCompare(b.pedirAntes ?? '9')
+    lineas: lineas.sort((a, b) => Number(b.paraVencida) - Number(a.paraVencida)
+      || (a.pedirAntes ?? '9').localeCompare(b.pedirAntes ?? '9')
       || a.rep.descripcion.localeCompare(b.rep.descripcion)),
     porConfirmar: Array.from(dudosas.values()).sort((a, b) =>
       (a.usos[0]?.fecha ?? '').localeCompare(b.usos[0]?.fecha ?? '')),

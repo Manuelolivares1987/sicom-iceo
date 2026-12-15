@@ -173,7 +173,8 @@ function TablaCompras({ lineas, precios }: { lineas: LineaCompra[]; precios: boo
                   {Number(l.rep.stock_equivalente ?? 0) > 0 && <div className="text-xs text-gray-500">+{n1(l.rep.stock_equivalente)} equivalente</div>}
                 </td>
                 <td className="whitespace-nowrap px-3 py-2 text-right font-semibold tabular-nums">{textoCompra(l.rep, l.comprar)}</td>
-                <td className="whitespace-nowrap px-3 py-2">{l.urgencia === 'ya' ? <span className="font-semibold text-red-700">Ya</span> : fecha(l.pedirAntes)}</td>
+                <td className="whitespace-nowrap px-3 py-2">{l.urgencia === 'ya' ? <span className="font-semibold text-red-700">Ya</span> : fecha(l.pedirAntes)}
+                  {l.paraVencida && <div className="text-xs text-red-700">mantención vencida</div>}</td>
                 <td className="min-w-[10rem] max-w-xs px-3 py-2 text-xs text-gray-600">{textoEquipos(l.usos)}</td>
                 {precios && (
                   <td className="px-3 py-2 text-xs text-gray-600">

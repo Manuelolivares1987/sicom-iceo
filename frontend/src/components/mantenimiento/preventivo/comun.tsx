@@ -4,7 +4,7 @@ import { useMemo } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useActivosVisibles } from '@/hooks/use-permissions'
 import { diasEntre, proyectarFlota, type DatosPreventivo, type RepuestoPrev, type SituacionEquipo, type UltimaVez } from '@/lib/proyeccion-preventiva'
-import { getFlota, SIN_ZONA, ZONAS, type FiltroZona } from '@/lib/flota-zona'
+import { getFlota, SIN_ZONA, ZONAS, type FiltroZona, type GrupoUrgencia } from '@/lib/flota-zona'
 import { getDatosPreventivo, getOperaciones, getRepuestos, puedeEditarPrograma } from '@/lib/services/programa-servicio'
 
 // [MIG779] Lo que comparten las pestañas de Mantenimiento preventivo: los datos
@@ -87,12 +87,16 @@ export function SelectorZona({ zona, onZona, conteo }: {
   )
 }
 
-/** Título de zona dentro de una tabla. */
-export function FilaZona({ zona, n, columnas }: { zona: string; n: number; columnas: number }) {
+const FONDO_GRUPO: Record<GrupoUrgencia, string> = {
+  Vencidas: 'bg-red-100 text-red-900', 'Próximas a vencer': 'bg-amber-100 text-amber-900', 'Resto de la flota': 'bg-gray-100 text-gray-900',
+}
+
+/** Título de grupo (vencidas, próximas, resto) y zona dentro de una tabla. */
+export function FilaGrupo({ grupo, zona, n, columnas }: { grupo: GrupoUrgencia; zona: string; n: number; columnas: number }) {
   return (
-    <tr className="border-t bg-gray-100">
-      <th scope="colgroup" colSpan={columnas} className="px-3 py-2 text-left text-sm font-bold text-gray-900">
-        {zona} <span className="font-normal text-gray-600">· {n} {n === 1 ? 'equipo' : 'equipos'}</span>
+    <tr className={`border-t ${FONDO_GRUPO[grupo]}`}>
+      <th scope="colgroup" colSpan={columnas} className="px-3 py-2 text-left text-sm font-bold">
+        {grupo} · {zona} <span className="font-normal">· {n} {n === 1 ? 'equipo' : 'equipos'}</span>
       </th>
     </tr>
   )

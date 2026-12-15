@@ -5,18 +5,21 @@ import { ChevronDown, ChevronUp, Search } from 'lucide-react'
 import { Card, CardContent } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { pedirAntesDeVisita, planDeCompras } from '@/lib/compras-preventivas'
-import { porZona, type FiltroZona } from '@/lib/flota-zona'
-import type { DatosPreventivo, Proyeccion, SituacionEquipo } from '@/lib/proyeccion-preventiva'
+import { porUrgenciaYZona, type FiltroZona } from '@/lib/flota-zona'
+import { DIAS_SIN_LECTURA, diasEntre, type DatosPreventivo, type Proyeccion, type SituacionEquipo } from '@/lib/proyeccion-preventiva'
 import { DetalleProyeccion } from './detalle-visita'
-import { FilaZona, SITUACION, enDias, fecha, n0, n1 } from './comun'
+import { FilaGrupo, SITUACION, enDias, fecha, n0, n1 } from './comun'
 
 // Cuándo toca, qué se hace y si están los repuestos. Una fila por camión,
-// separados por zona y partiendo por lo que está por vencer; al abrirla, el detalle de las próximas visitas.
+// separados por zona y partiendo por lo vencido y lo próximo a vencer; al abrirla, el detalle de las próximas visitas.
 
 /** Todas las visitas proyectadas, también la primera de un camión que trabaja poco. */
 const HORIZONTE_STOCK = 3650
-const FILTROS = ['todos', 'proxima', 'vencida', 'al_dia', 'sin_base', 'parado'] as const
+const FILTROS = ['todos', 'vencida', 'proxima', 'al_dia', 'sin_base', 'parado'] as const
 type Filtro = (typeof FILTROS)[number]
+const COLUMNAS = 8
+const lecturaVieja = (p: Proyeccion, hoy: string) =>
+  p.equipo.horometro != null && !!p.equipo.ultima_lectura && diasEntre(p.equipo.ultima_lectura, hoy) > DIAS_SIN_LECTURA
 
 export function TabProximas({ proyecciones, zona, datos, hoy, puedeEditar, onHorometro }: {
   proyecciones: Proyeccion[]; zona: FiltroZona; datos: DatosPreventivo; hoy: string; puedeEditar: boolean
@@ -60,6 +63,8 @@ export function TabProximas({ proyecciones, zona, datos, hoy, puedeEditar, onHor
             <thead className="bg-gray-50 text-left text-xs text-gray-600">
               <tr>
                 <th className="px-3 py-2">Equipo</th>
+                <th className="px-3 py-2 text-right">Horómetro</th>
+                <th className="px-3 py-2 text-right">h/día</th>
                 <th className="px-3 py-2">Última mantención</th>
                 <th className="px-3 py-2">Próxima</th>
                 <th className="px-3 py-2">Qué se le hace</th>
@@ -68,8 +73,8 @@ export function TabProximas({ proyecciones, zona, datos, hoy, puedeEditar, onHor
               </tr>
             </thead>
             <tbody>
-              {porZona(filas, (f) => f.p.equipo.zona).map((g) => (<Fragment key={g.zona}>
-              <FilaZona zona={g.zona} n={g.filas.length} columnas={6} />
+              {porUrgenciaYZona(filas, (f) => f.p.situacion, (f) => f.p.equipo.zona).map((g) => (<Fragment key={`${g.grupo}|${g.zona}`}>
+              <FilaGrupo grupo={g.grupo} zona={g.zona} n={g.filas.length} columnas={COLUMNAS} />
               {g.filas.map(({ p, falta }) => {
                 const id = p.equipo.activo_id
                 const open = abierto === id
@@ -82,6 +87,11 @@ export function TabProximas({ proyecciones, zona, datos, hoy, puedeEditar, onHor
                         <div className="text-xs text-gray-500">{p.equipo.modelo}</div>
                         <div className="text-xs text-gray-500">{p.equipo.faena}</div>
                       </td>
+                      <td className="whitespace-nowrap px-3 py-2 text-right tabular-nums text-gray-900">
+                        {p.equipo.horometro == null ? '—' : `${n0(p.equipo.horometro)} h`}
+                        {lecturaVieja(p, hoy) && <div className="text-xs text-amber-700">al {fecha(p.equipo.ultima_lectura)}</div>}
+                      </td>
+                      <td className="px-3 py-2 text-right tabular-nums text-gray-900">{n1(p.equipo.horas_por_dia)}</td>
                       <td className="whitespace-nowrap px-3 py-2 text-gray-700">
                         {p.equipo.ultima_horas
                           ? <>{fecha(p.equipo.ultima_fecha)}<div className="text-xs text-gray-500">{n0(p.equipo.ultima_horas)} h{p.fechaEstimada && ' · fecha estimada'}</div></>
@@ -101,7 +111,7 @@ export function TabProximas({ proyecciones, zona, datos, hoy, puedeEditar, onHor
                     </tr>
                     {open && (
                       <tr>
-                        <td colSpan={6} className="bg-gray-50 px-3 py-3 md:px-4">
+                        <td colSpan={COLUMNAS} className="bg-gray-50 px-3 py-3 md:px-4">
                           {/* En el teléfono la tabla se desliza; el detalle queda a la vista. */}
                           <div className="sticky left-3 max-w-[calc(100vw-5.75rem)] md:static md:max-w-none">
                             <DetalleProyeccion p={p} puedeEditar={puedeEditar} onHorometro={() => onHorometro(id)}
@@ -114,7 +124,7 @@ export function TabProximas({ proyecciones, zona, datos, hoy, puedeEditar, onHor
                 )
               })}
               </Fragment>))}
-              {filas.length === 0 && <tr><td colSpan={6} className="p-8 text-center text-gray-500">Sin equipos para este filtro.</td></tr>}
+              {filas.length === 0 && <tr><td colSpan={COLUMNAS} className="p-8 text-center text-gray-500">Sin equipos para este filtro.</td></tr>}
             </tbody>
           </table>
         </CardContent>
@@ -140,7 +150,7 @@ function Cuando({ p, hoy }: { p: Proyeccion; hoy: string }) {
         {vencida ? `Venció ${enDias(p.vence, hoy)}` : `${fecha(p.vence)} · ${enDias(p.vence, hoy)}`}
       </div>
       <div className="text-xs text-gray-500">
-        {p.criterio === 'meses' ? `por tiempo (${p.equipo.meses_max ?? 12} meses)` : `${horas} · ${n1(p.equipo.horas_por_dia)} h/día`}
+        {p.criterio === 'meses' ? `por tiempo (${p.equipo.meses_max ?? 12} meses)` : horas}
       </div>
     </div>
   )

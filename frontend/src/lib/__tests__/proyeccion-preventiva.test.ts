@@ -167,13 +167,13 @@ describe('horómetro congelado', () => {
 })
 
 describe('orden de la lista', () => {
-  it('parte por lo más próximo a vencer, luego lo vencido, lo al día y lo detenido', () => {
+  it('parte por todo lo vencido, luego lo próximo a vencer, lo al día y lo detenido', () => {
     const e = (patente: string, x: Partial<EquipoPrev>) => eq({ activo_id: patente, patente, ...x })
     const ps = proyectarFlota(datos({ equipos: [
       e('DETENIDO', { horas_por_dia: 0 }), e('ALDIA', { horas_faltan: 300 }), e('VENCIDA', { horas_faltan: -30 }),
       e('EN20', { horas_faltan: 100 }), e('EN2', { horas_faltan: 10 }),
     ] }), [op('aceite', 1)], [], HOY)
-    expect(ps.map((p) => p.equipo.patente)).toEqual(['EN2', 'EN20', 'VENCIDA', 'ALDIA', 'DETENIDO'])
+    expect(ps.map((p) => p.equipo.patente)).toEqual(['VENCIDA', 'EN2', 'EN20', 'ALDIA', 'DETENIDO'])
   })
   it('si le quedan pocas horas y toca hoy, todavía no está vencido', () => {
     const s = (horas_faltan: number) => proyectarEquipo(eq({ horas_faltan }), [op('aceite', 1)], [], datos(), HOY).situacion
@@ -215,6 +215,12 @@ describe('compras', () => {
     expect(de('Coquimbo')).toMatchObject({ visitas: 1, lineas: [{ necesita: 1, comprar: 0, paraOtros: 0 }] })
     expect(de('Calama')).toMatchObject({ visitas: 1, lineas: [{ necesita: 1, comprar: 1, paraOtros: 1 }] })
     expect(de('Calama').lineas[0].usos.map((u) => u.patente)).toEqual(['AAAA-11'])
+  })
+  it('primero lo que espera un camión vencido, aunque otro repuesto demore más', () => {
+    const ops2 = [op('aceite', 1), op('correa', 1, { modelo_id: 'otro' })]
+    const r = [rep('aceite', 'RAPIDO', { dias_entrega: 7 }), rep('correa', 'LENTO', { dias_entrega: 60, modelo_id: 'otro' })]
+    const ps = proyectarFlota(datos({ equipos: [eq({ horas_faltan: -5 }), eq({ activo_id: 'a2', modelo_id: 'otro', horas_faltan: 10 })] }), ops2, r, HOY)
+    expect(planDeCompras(ps, [], HOY, 30).lineas.map((l) => [l.rep.cod_softland, l.paraVencida])).toEqual([['RAPIDO', true], ['LENTO', false]])
   })
   it('una zona sin camiones que ocupen el repuesto no lo lista', () => {
     const ps = proyectarFlota(datos({ equipos: [eq({ zona: 'Calama' })] }), ops, [rep('aceite', 'REPX')], HOY)

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 vi.mock('@/lib/supabase', () => ({ supabase: {} }))
-import { esFlota, lugarDe, porZona, zonaDe, type FichaFlota } from '../flota-zona'
+import { esFlota, lugarDe, porUrgenciaYZona, porZona, zonaDe, type FichaFlota } from '../flota-zona'
 
 const ficha = (x: Partial<FichaFlota> = {}): FichaFlota =>
   ({ id: 'a', tipo: 'camion', operacion: 'Calama', es_externo: false, estado_comercial: 'arrendado', ...x })
@@ -37,6 +37,13 @@ describe('dónde está', () => {
 describe('zonas', () => {
   it('lo que no es Calama ni Coquimbo queda a la vista como «Sin zona»', () => {
     expect([zonaDe('Calama'), zonaDe('Coquimbo'), zonaDe(null)]).toEqual(['Calama', 'Coquimbo', 'Sin zona'])
+  })
+  it('todo lo vencido va antes que lo próximo, en las dos zonas', () => {
+    const f = (n: number, s: string | null, z: string) => ({ n, s, z })
+    const filas = [f(1, 'vencida', 'Coquimbo'), f(2, 'vencida', 'Calama'), f(3, 'proxima', 'Calama'), f(4, 'al_dia', 'Calama'), f(5, null, 'Calama')]
+    expect(porUrgenciaYZona(filas, (x) => x.s, (x) => x.z).map((g) => [g.grupo, g.zona, g.filas.map((x) => x.n)])).toEqual([
+      ['Vencidas', 'Calama', [2]], ['Vencidas', 'Coquimbo', [1]], ['Próximas a vencer', 'Calama', [3]], ['Resto de la flota', 'Calama', [4, 5]],
+    ])
   })
   it('separa sin perder el orden ni filas, y omite zonas vacías', () => {
     const filas = [{ n: 1, z: 'Coquimbo' }, { n: 2, z: undefined }, { n: 3, z: 'Coquimbo' }]
