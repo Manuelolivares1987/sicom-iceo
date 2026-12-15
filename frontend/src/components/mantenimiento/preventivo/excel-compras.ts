@@ -2,6 +2,7 @@ import type { Worksheet } from 'exceljs'
 import type { PlanCompras } from '@/lib/compras-preventivas'
 import type { FiltroZona } from '@/lib/flota-zona'
 import { diasEntre, type Proyeccion } from '@/lib/proyeccion-preventiva'
+import { descargarExcel } from './descargar-excel'
 
 // Excel para comprar: la lista completa, lo que falta confirmar y el
 // calendario de mantenciones. Filtrable por proveedor y por fecha límite.
@@ -71,9 +72,5 @@ export async function exportarCompras({ plan, proyecciones, hoy, horizonte, prec
     }))
   encabezar(wm)
 
-  const url = URL.createObjectURL(new Blob([await wb.xlsx.writeBuffer()], {
-    type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }))
-  const a = document.createElement('a')
-  a.href = url; a.download = `compras-preventivo-${zona === 'todas' ? '' : `${zona.toLowerCase()}-`}${hoy}-${horizonte}-dias.xlsx`; a.click()
-  URL.revokeObjectURL(url)
+  await descargarExcel(wb, `compras-preventivo-${zona === 'todas' ? '' : `${zona.toLowerCase()}-`}${hoy}-${horizonte}-dias.xlsx`)
 }
