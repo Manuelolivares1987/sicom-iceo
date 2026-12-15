@@ -56,6 +56,14 @@ export function estadoRepuesto({ rep, estado, motivo }: RepuestoVisita): { texto
   if (stock >= rep.cantidad) return { texto: `En bodega: ${n1(stock)} ${rep.unidad}`, clase: 'bg-green-100 text-green-800' }
   return { texto: stock > 0 ? `Solo hay ${n1(stock)} ${rep.unidad}` : 'Sin stock', clase: 'bg-red-100 text-red-800' }
 }
+/** Lo que conviene saber además del estado: hay un equivalente, va según indicador. */
+export function notasRepuesto(r: RepuestoVisita): string[] {
+  const equivalente = Number(r.rep.stock_equivalente ?? 0)
+  return [
+    equivalente > 0 && stockRepuesto(r.rep) < r.rep.cantidad && `hay ${n1(equivalente)} de un equivalente`,
+    r.estado === 'comprar' && r.motivo,
+  ].filter((x): x is string => !!x)
+}
 export const stockRepuesto = (rep: RepuestoPrev) => Number(rep.stock_total ?? 0) * (Number(rep.contenido_envase) || 1)
 
 /** «2 envases de 19 L» o «3 un». */
