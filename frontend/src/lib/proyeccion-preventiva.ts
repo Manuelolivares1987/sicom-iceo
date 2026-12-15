@@ -22,6 +22,8 @@ export type EquipoPrev = {
   ultima_lectura: string | null; plan_id: string | null; proxima_pauta: string | null
   horas_faltan: number | null; estado_preventiva: string; ot_abierta: string | null
   ultima_fecha: string | null; ultima_horas: number | null
+  /** Calama o Coquimbo (lib/flota-zona). */
+  zona?: string
 }
 /** Último cambio de un código para una patente. `o`: de dónde sale el dato. */
 export type Cambio = { a: string; c: string; o: 'bodega' | 'compra'; f: string; q: number }
@@ -85,6 +87,8 @@ const DIA = 86_400_000
 const MES = 30.4375
 /** Uso menor a esto es un camión detenido: no se proyecta ni se le compra. */
 const RITMO_PARADO = 0.05
+/** Días sin lectura del horómetro desde los que se estima el uso. */
+const DIAS_SIN_LECTURA = 3
 /** Fuera de servicio en la ficha, pero con uso sobre esto: en la práctica está trabajando. */
 const RITMO_TRABAJANDO = 1
 /** Días desde los que la próxima visita se destaca. */
@@ -257,14 +261,25 @@ export function proyectarEquipo(
   const ots = datos.ots.filter((o) => o.activo_id === e.activo_id)
   const avisos: string[] = []
 
+  // Sin lecturas recientes el horómetro quedó congelado: se suma el uso probable
+  // desde la última, o el camión aparecería con más holgura de la que tiene.
+  const desde = e.ultima_lectura && e.ultima_fecha && e.ultima_fecha > e.ultima_lectura ? e.ultima_fecha : e.ultima_lectura
+  const sinLectura = desde ? diasEntre(desde, hoy) : 0
+  const extra = e.horometro != null && e.horas_por_dia && sinLectura > DIAS_SIN_LECTURA
+    && e.horas_por_dia >= RITMO_PARADO && e.estado !== 'fuera_servicio' ? e.horas_por_dia * sinLectura : 0
+  const horometro = e.horometro == null ? null : e.horometro + extra
+  if (extra >= 1 && e.ultima_lectura) {
+    avisos.push(`El GPS no manda el horómetro desde el ${fechaCorta(e.ultima_lectura)}: se sumaron ${Math.round(extra)} h según su uso. Conviene anotar el real.`)
+  }
+
   const sinUltima = !e.ultima_horas
   const nuevo = sinUltima && e.horometro != null && e.horometro < e.intervalo * 4
     && e.anio != null && e.anio >= Number(hoy.slice(0, 4)) - 1
   // Horas conocidas sin fecha: se deduce del uso para poder contar los meses.
   const ritmo = e.horas_por_dia
   const conFecha: EquipoPrev = e.ultima_fecha || sinUltima || !ritmo || ritmo < RITMO_PARADO || e.horometro == null
-    ? e
-    : { ...e, ultima_fecha: sumarDias(hoy, -(e.horometro - (e.ultima_horas ?? 0)) / ritmo) }
+    || horometro == null ? e
+    : { ...e, ultima_fecha: sumarDias(hoy, -(horometro - (e.ultima_horas ?? 0)) / ritmo) }
   if (conFecha !== e) avisos.push('La última mantención no tiene fecha: se estimó por el uso.')
 
   if (!e.plan_id && e.ultima_horas) {
@@ -288,8 +303,8 @@ export function proyectarEquipo(
   }
   if (nuevo) avisos.push('Camión nuevo sin primera mantención registrada: se cuenta desde 0 h.')
 
-  const faltan = e.horas_faltan != null && !nuevo ? e.horas_faltan
-    : e.horometro != null ? (e.ultima_horas ?? 0) + e.intervalo - e.horometro : null
+  const faltan = e.horas_faltan != null && !nuevo ? e.horas_faltan - extra
+    : horometro != null ? (e.ultima_horas ?? 0) + e.intervalo - horometro : null
   const fueraServicio = e.estado === 'fuera_servicio'
   const parado = (ritmo != null && ritmo < RITMO_PARADO) || (fueraServicio && (ritmo ?? 0) < RITMO_TRABAJANDO)
   if (parado) {
@@ -318,9 +333,9 @@ export function proyectarEquipo(
   let estado = operaciones
   let fecha = vence > hoy ? vence : hoy
   // Sin ritmo medido no se sabe qué marcará el horómetro: queda en blanco.
-  let horas = e.horometro == null || !ritmo ? null
-    : criterio === 'horas' ? e.horometro + Math.max(0, faltan ?? 0)
-    : e.horometro + (ritmo ?? 0) * diasEntre(hoy, fecha)
+  let horas = horometro == null || !ritmo ? null
+    : criterio === 'horas' ? horometro + Math.max(0, faltan ?? 0)
+    : horometro + (ritmo ?? 0) * diasEntre(hoy, fecha)
   const limite = sumarDias(hoy, horizonteDias)
   for (let n = 1; n <= MAX_VISITAS && (n === 1 || fecha <= limite); n++) {
     const v = { fecha, horas }
@@ -337,14 +352,17 @@ export function proyectarEquipo(
   }
 
   const dias = diasEntre(hoy, vence)
-  const situacion: SituacionEquipo = dias <= 0 ? 'vencida' : dias <= DIAS_PROXIMA ? 'proxima' : 'al_dia'
+  // «Toca hoy» con horas por delante todavía no está vencida.
+  const vencida = dias < 0 || (dias === 0 && (criterio === 'meses' || (faltan ?? 0) <= 0))
+  const situacion: SituacionEquipo = vencida ? 'vencida' : dias <= DIAS_PROXIMA ? 'proxima' : 'al_dia'
   return { ...base, situacion, horasFaltan: faltan, vence, criterio, visitas, operaciones, avisos }
 }
 
 export function proyectarFlota(
   datos: DatosPreventivo, ops: OperacionPrev[], reps: RepuestoPrev[], hoy: string, horizonteDias = 365,
 ): Proyeccion[] {
-  const orden: Record<SituacionEquipo, number> = { vencida: 0, proxima: 1, al_dia: 2, sin_base: 3, parado: 4 }
+  // Parte con lo que está por vencer, que es lo que todavía se alcanza a preparar.
+  const orden: Record<SituacionEquipo, number> = { proxima: 0, vencida: 1, al_dia: 2, sin_base: 3, parado: 4 }
   return datos.equipos
     .map((e) => proyectarEquipo(e, ops, reps, datos, hoy, horizonteDias))
     .sort((a, b) => orden[a.situacion] - orden[b.situacion] || (a.vence ?? '9').localeCompare(b.vence ?? '9'))

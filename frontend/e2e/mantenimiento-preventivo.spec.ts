@@ -32,12 +32,20 @@ function preparar(fake: FakeSupabase) {
     repuesto('op-aceite', 'REPFILTRO', 'Filtro de aceite', { stock_total: 1 }),
     repuesto('op-secador', 'REPSECADOR', 'Cartucho secador'),
   ]
+  const ficha = (id: string, operacion: string, tipo = 'camion') => ({ id, tipo, operacion, es_externo: false, estado_comercial: 'arrendado',
+    ubicacion_actual: 'Mina Real', cliente_actual: 'Cliente Uno', gps_estado_actual: null })
+  fake.tablas.activos = [ficha('eq-1', 'Calama'), ficha('eq-2', 'Calama'), ficha('eq-3', 'Coquimbo'), ficha('eq-4', 'Calama', 'bomba'), ficha('eq-5', 'Coquimbo')]
+  fake.tablas.ordenes_trabajo = [{ id: 'ot-5', activo_id: 'eq-5', folio: 'OT-TEST-5', estado: 'creada', plan_mantenimiento_id: 'pl', fecha_programada: dia(3) }]
+  fake.tablas.v_equipo_horas = [1, 2, 3, 4, 5].map((n) => ({ ...equipo(n, {}), horas_ayer: 5, horas_7d: 40, estado_preventiva: 'sin_plan', proxima_pauta: null }))
   fake.rpcs.fn_programa_servicio_puede_editar = () => true
   fake.rpcs.rpc_preventivo_datos = () => ({
     equipos: [
       equipo(1, { horas_faltan: -20 }),                                        // vencido, secador recién cambiado
       equipo(2, {}),                                                           // en 10 días, secador viejo
       equipo(3, { horas_por_dia: 0 }),                                         // detenido
+      equipo(4, {}),                                                           // una bomba: no es flota
+      // nuevo, sin mantenciones: el plan no lo reconoce, la proyección sí
+      equipo(5, { intervalo: 500, horometro: 480, anio: new Date().getFullYear(), plan_id: null, horas_faltan: null, estado_preventiva: 'sin_plan', ultima_fecha: null, ultima_horas: null }),
     ],
     cambios: [
       { a: 'eq-1', c: 'REPSECADOR', o: 'bodega', f: dia(-30), q: 1 },
@@ -55,11 +63,24 @@ test('Mantenimiento preventivo: cuándo toca, qué se hace y qué falta comprar'
   await page.goto(RUTA)
   await expect(page.getByRole('heading', { name: 'Mantenimiento preventivo' })).toBeVisible()
 
-  // Lo vencido arriba; el detenido no pide repuestos.
+  // Separado por zona; parte lo próximo a vencer y sigue lo vencido. La bomba no aparece.
   const filas = page.locator('tbody > tr')
-  await expect(filas.nth(0)).toContainText('TEST-01')
-  await expect(filas.nth(0)).toContainText('Venció hace 2 días')
-  await expect(filas.nth(2)).toContainText('Detenido')
+  await expect(filas.nth(0)).toContainText('Calama · 2 equipos')
+  await expect(filas.nth(1)).toContainText('TEST-02')
+  await expect(filas.nth(2)).toContainText('TEST-01')
+  await expect(filas.nth(2)).toContainText('Venció hace 2 días')
+  await expect(filas.nth(3)).toContainText('Coquimbo · 2 equipos')
+  await expect(filas.nth(4)).toContainText('TEST-05')
+  await expect(filas.nth(4)).toContainText('Mina Real · Cliente Uno')
+  await expect(filas.nth(4)).toContainText('OT-TEST-5')
+  await expect(filas.nth(5)).toContainText('Detenido')
+  await expect(page.getByText('TEST-04')).toHaveCount(0)
+
+  const zona = page.getByRole('group', { name: 'Zona' })
+  await zona.getByRole('button', { name: /Coquimbo/ }).click()
+  await expect(filas).toHaveCount(3)
+  await zona.getByRole('button', { name: /Calama/ }).click()
+  await expect(filas).toHaveCount(3)
 
   // En el teléfono la página no se ensancha (solo la tabla se desliza).
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(393)
@@ -90,7 +111,15 @@ test('Mantenimiento preventivo: cuándo toca, qué se hace y qué falta comprar'
 
   const descarga = page.waitForEvent('download')
   await page.getByRole('button', { name: 'Excel' }).click()
-  expect((await descarga).suggestedFilename()).toContain('compras-preventivo-')
+  expect((await descarga).suggestedFilename()).toContain('compras-preventivo-calama-')
+
+  // Horas y uso: misma regla y mismo orden; el camión nuevo no queda «sin plan».
+  await page.getByRole('button', { name: 'Horas y uso' }).click()
+  await zona.getByRole('button', { name: /Coquimbo/ }).click()
+  await expect(filas.nth(1)).toContainText('TEST-05')
+  await expect(filas.nth(1)).toContainText('Servicio cada 500 h (primero)')
+  await expect(filas.nth(1)).toContainText('20 h')
+  if (CAPT) await page.screenshot({ path: `${CAPT}/preventivo-horas.png`, fullPage: true })
 
   await sinPantallaDeError(page)
   expect(erroresJs).toEqual([])
