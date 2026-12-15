@@ -1,70 +1,27 @@
 // ============================================================================
-// [MIG647] Programa de servicio por modelo
+// [MIG647, MIG779] Programa de mantenimiento por modelo
 // ----------------------------------------------------------------------------
-// El servicio va cada intervalo_horas del modelo (Volvo 400 h, MIG652); lo que se hace en cada uno sigue
-// la pauta del fabricante contada en servicios: una operación «cada 3» toca en
-// los servicios 3, 6, 9… El kit de repuestos del servicio N° n es la suma de
-// los repuestos de las operaciones que tocan en n.
-// La escalera (Horas por equipo) dice CUÁNDO; el programa dice QUÉ.
+// Qué se le hace a cada modelo, cada cuántos servicios o meses, y con qué
+// repuestos. El cuándo y el qué de cada equipo se calculan en
+// lib/proyeccion-preventiva.ts con lo que devuelve rpc_preventivo_datos.
 // ============================================================================
 
 import { supabase } from '@/lib/supabase'
+import type { DatosPreventivo, OperacionPrev, RepuestoPrev } from '@/lib/proyeccion-preventiva'
 
 export type AccionOperacion = 'sustituir' | 'lubricar' | 'ajustar' | 'inspeccionar' | 'otro'
 
 export type ProgramaModelo = {
   modelo_id: string
   intervalo_horas: number
+  meses_max: number | null
   fuente: string | null
   notas: string | null
   modelo: { nombre: string; marca: { nombre: string } | null } | null
 }
 
-export type Operacion = {
-  id: string
-  modelo_id: string
-  orden: number
-  operacion: string
-  accion: AccionOperacion
-  cada_servicios: number
-  nota: string | null
-}
-
-export type Repuesto = {
-  id: string
-  operacion_id: string
-  modelo_id: string
-  orden: number
-  n_parte: string | null
-  descripcion: string
-  cantidad: number
-  unidad: string
-  producto_id: string | null
-  producto_codigo: string | null
-  producto_nombre: string | null
-  costo_unitario_actual: number | null
-  stock_total: number | null
-}
-
-export type ServicioProyectado = {
-  activo_id: string
-  patente: string | null
-  codigo: string | null
-  nombre: string | null
-  faena: string | null
-  modelo_id: string
-  modelo: string
-  intervalo: number
-  horometro: number | null
-  horas_por_dia: number | null
-  ot_abierta: string | null
-  pauta_escalera: string | null
-  orden: number
-  n_servicio: number
-  horas_servicio: number
-  horas_faltan: number
-  fecha_estimada: string | null
-}
+export type Operacion = OperacionPrev & { accion: AccionOperacion }
+export type Repuesto = RepuestoPrev
 
 export type RepuestoInput = {
   n_parte: string | null
@@ -72,16 +29,23 @@ export type RepuestoInput = {
   cantidad: number
   unidad: string
   producto_id?: string | null
-}
+} & Partial<Pick<Repuesto, 'cod_softland' | 'cods_equivalentes' | 'condicion' | 'solo_patentes' | 'confirmar_aplica'
+  | 'confirmar_parte' | 'segun_indicador' | 'dias_entrega' | 'contenido_envase' | 'nota'>>
 
 /** ¿Toca esta operación en el servicio N° n? */
 export const tocaEnServicio = (op: Pick<Operacion, 'cada_servicios'>, n: number) =>
-  n > 0 && n % op.cada_servicios === 0
+  op.cada_servicios != null && n > 0 && n % op.cada_servicios === 0
+
+/** «3 servicios o 12 meses» */
+export const cadencia = (op: Pick<Operacion, 'cada_servicios' | 'cada_meses'>) => [
+  op.cada_servicios && `${op.cada_servicios} servicio${op.cada_servicios > 1 ? 's' : ''}`,
+  op.cada_meses && `${op.cada_meses} meses`,
+].filter(Boolean).join(' o ')
 
 export async function getProgramas(): Promise<ProgramaModelo[]> {
   const { data, error } = await supabase
     .from('programa_servicio')
-    .select('modelo_id, intervalo_horas, fuente, notas, modelo:modelos(nombre, marca:marcas(nombre))')
+    .select('modelo_id, intervalo_horas, meses_max, fuente, notas, modelo:modelos(nombre, marca:marcas(nombre))')
   if (error) throw new Error(error.message)
   return (data ?? []) as unknown as ProgramaModelo[]
 }
@@ -97,7 +61,7 @@ export async function getModelos(): Promise<{ id: string; nombre: string; marca:
 export async function getOperaciones(): Promise<Operacion[]> {
   const { data, error } = await supabase
     .from('programa_servicio_operacion')
-    .select('id, modelo_id, orden, operacion, accion, cada_servicios, nota')
+    .select('id, modelo_id, orden, operacion, accion, cada_servicios, cada_meses, sistema, nota')
     .eq('activo', true)
     .order('cada_servicios').order('orden')
   if (error) throw new Error(error.message)
@@ -110,12 +74,25 @@ export async function getRepuestos(): Promise<Repuesto[]> {
   return (data ?? []) as Repuesto[]
 }
 
-export async function getServiciosProyectados(): Promise<ServicioProyectado[]> {
-  const { data, error } = await supabase
-    .from('v_servicios_proyectados').select('*')
-    .order('fecha_estimada', { ascending: true, nullsFirst: false })
+/** Equipos, últimos cambios por patente, OT cerradas, registros y última compra: una sola lectura. */
+export async function getDatosPreventivo(): Promise<DatosPreventivo> {
+  const { data, error } = await supabase.rpc('rpc_preventivo_datos')
   if (error) throw new Error(error.message)
-  return (data ?? []) as ServicioProyectado[]
+  return data as DatosPreventivo
+}
+
+export async function registrarOperacionHecha(p: {
+  activoId: string; operacionId: string; fecha: string; horas: number | null; nota: string | null
+}) {
+  const { error } = await supabase.rpc('rpc_preventiva_operacion_registrar', {
+    p_activo_id: p.activoId, p_operacion_id: p.operacionId, p_fecha: p.fecha, p_horas: p.horas, p_nota: p.nota,
+  })
+  if (error) throw new Error(error.message)
+}
+
+export async function anularOperacionHecha(id: string) {
+  const { error } = await supabase.rpc('rpc_preventiva_operacion_anular', { p_id: id })
+  if (error) throw new Error(error.message)
 }
 
 export async function puedeEditarPrograma(): Promise<boolean> {
@@ -126,11 +103,11 @@ export async function puedeEditarPrograma(): Promise<boolean> {
 
 export async function guardarOperacion(p: {
   id: string | null; modeloId: string; operacion: string; accion: AccionOperacion
-  cada: number; nota: string | null; orden: number | null
+  cada: number | null; meses: number | null; nota: string | null; orden: number | null
 }) {
   const { data, error } = await supabase.rpc('rpc_programa_operacion_guardar', {
     p_id: p.id, p_modelo_id: p.modeloId, p_operacion: p.operacion, p_accion: p.accion,
-    p_cada: p.cada, p_nota: p.nota, p_orden: p.orden,
+    p_cada: p.cada, p_meses: p.meses, p_nota: p.nota, p_orden: p.orden,
   })
   if (error) throw new Error(error.message)
   return data as string
@@ -141,8 +118,10 @@ export async function quitarOperacion(id: string) {
   if (error) throw new Error(error.message)
 }
 
-export async function fijarIntervalo(modeloId: string, horas: number) {
-  const { error } = await supabase.rpc('rpc_programa_intervalo', { p_modelo_id: modeloId, p_horas: horas })
+export async function fijarIntervalo(modeloId: string, horas: number, mesesMax: number) {
+  const { error } = await supabase.rpc('rpc_programa_intervalo', {
+    p_modelo_id: modeloId, p_horas: horas, p_meses_max: mesesMax,
+  })
   if (error) throw new Error(error.message)
 }
 
@@ -171,14 +150,3 @@ export function parsearRepuestosPegados(texto: string): RepuestoInput[] {
   }
   return filas
 }
-
-/** Repuestos que pide el servicio N° n de un modelo. */
-export function kitDelServicio(n: number, ops: Operacion[], reps: Repuesto[]) {
-  const tocan = ops.filter((o) => tocaEnServicio(o, n))
-  const ids = new Set(tocan.map((o) => o.id))
-  return { operaciones: tocan, repuestos: reps.filter((r) => ids.has(r.operacion_id)) }
-}
-
-/** Clave para sumar el mismo repuesto entre servicios y modelos. */
-export const claveRepuesto = (r: Pick<Repuesto, 'producto_id' | 'n_parte' | 'descripcion' | 'unidad'>) =>
-  r.producto_id ?? (r.n_parte ? `np:${r.n_parte.toUpperCase()}` : `d:${r.descripcion.toLowerCase()}|${r.unidad}`)

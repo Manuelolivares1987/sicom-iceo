@@ -6,7 +6,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis,
 } from 'recharts'
-import { AlertTriangle, CheckCircle2, ClipboardList, Clock, Gauge, HelpCircle, Package, Search, ShoppingCart, Wrench } from 'lucide-react'
+import { AlertTriangle, CalendarClock, CheckCircle2, ClipboardList, Clock, Gauge, HelpCircle, Search, ShoppingCart, Wrench } from 'lucide-react'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Button } from '@/components/ui/button'
@@ -14,7 +14,10 @@ import { Spinner } from '@/components/ui/spinner'
 import { Modal } from '@/components/ui/modal'
 import { useRequireAuth } from '@/hooks/use-require-auth'
 import { useToast } from '@/hooks/use-toast'
-import { RepuestosServicio, type VistaRepuestos } from '@/components/mantenimiento/repuestos-servicio'
+import { ProgramaPorModelo } from '@/components/mantenimiento/programa-modelo'
+import { useProyeccion } from '@/components/mantenimiento/preventivo/comun'
+import { TabProximas } from '@/components/mantenimiento/preventivo/tab-proximas'
+import { TabComprasPreventivas } from '@/components/mantenimiento/preventivo/tab-compras'
 import { limiteProxima, reprogramarEscalera, secuenciaEscalera } from '@/lib/escalera-mantencion'
 import {
   getConsumoDia, getEquiposHoras, getHorasDia, getPautasEquipo, registrarPreventivaRealizada, leerHorometro, corregirHorometro, reprogramarEscaleraEquipo,
@@ -22,9 +25,11 @@ import {
 } from '@/lib/services/horas-equipos'
 
 // ============================================================================
-// Horas por equipo (MIG597)
+// Mantenimiento preventivo (MIG597, MIG647, MIG779)
 // ----------------------------------------------------------------------------
-// Una fila por equipo: cuánto trabajó (GPS), a qué ritmo, y cuándo le toca el
+// Cuándo le toca a cada camión, qué se le hace según lo último que se le hizo y
+// qué repuestos comprar antes (lib/proyeccion-preventiva.ts). En «Horas y uso»,
+// una fila por equipo: cuánto trabajó (GPS), a qué ritmo, y cuándo le toca el
 // próximo preventivo por horas. Ordenada por lo que falta: lo vencido arriba.
 // El ritmo es el de los últimos 30 días medidos, no el promedio desde la última
 // mantención (un equipo parado meses daba fechas absurdas).
@@ -47,9 +52,9 @@ const fecha = (iso: string | null | undefined) =>
   iso ? new Date(iso.slice(0, 10) + 'T12:00:00').toLocaleDateString('es-CL', { day: '2-digit', month: 'short', year: '2-digit' }) : '—'
 
 const VISTAS = [
-  ['horas', 'Horas y próximo preventivo', Gauge],
-  ['servicios', 'Qué se hace y repuestos', Package],
-  ['compras', 'Compras', ShoppingCart],
+  ['proximas', 'Próximas mantenciones', CalendarClock],
+  ['compras', 'Repuestos a comprar', ShoppingCart],
+  ['horas', 'Horas y uso', Gauge],
   ['programa', 'Programa por modelo', ClipboardList],
 ] as const
 
@@ -57,8 +62,9 @@ export default function HorasEquiposPage() {
   useRequireAuth()
   const [filtro, setFiltro] = useState<EstadoPreventiva | 'todos'>('todos')
   const [texto, setTexto] = useState('')
-  const [abierto, setAbierto] = useState<EquipoHoras | null>(null)
-  const [vista, setVista] = useState<'horas' | VistaRepuestos>('horas')
+  const [abierto, setAbierto] = useState<string | null>(null)
+  const [vista, setVista] = useState<(typeof VISTAS)[number][0]>('proximas')
+  const proyeccion = useProyeccion()
 
   // [MIG656] Operaciones Calama ve solo los equipos de Calama.
   const activosVisibles = useActivosVisibles()
@@ -87,23 +93,22 @@ export default function HorasEquiposPage() {
         || (a.horas_faltan ?? 1e9) - (b.horas_faltan ?? 1e9))
   }, [data, filtro, texto])
 
+  const equipoAbierto = abierto ? data?.find((e) => e.activo_id === abierto) : undefined
+
   return (
     <div className="space-y-5 p-4 md:p-6">
       <div>
         <h1 className="flex items-center gap-2 text-2xl font-bold text-gray-900">
-          <Gauge className="h-6 w-6 text-pillado-green-600" /> Horas por equipo
+          <CalendarClock className="h-6 w-6 text-pillado-green-600" /> Mantenimiento preventivo
         </h1>
         <p className="text-sm text-gray-500">
-          Horómetro del GPS, uso real de los últimos 30 días y próximo preventivo por horas.
-          La campanita avisa al jefe de mantenimiento y a planificación cuando faltan 50 h o menos.
+          Cuándo le toca a cada camión, qué se le hace según lo último que se le hizo y qué repuestos hay que pedir antes.
         </p>
       </div>
 
-      {/* [MIG647] Todo el preventivo en un solo lugar: horas, qué se hace en
-          cada servicio, qué repuestos comprar y el programa del fabricante. */}
       <div className="flex flex-wrap gap-2 border-b pb-2">
         {VISTAS.map(([id, label, Icon]) => (
-          <button key={id} type="button" onClick={() => setVista(id)}
+          <button key={id} type="button" aria-pressed={vista === id} onClick={() => setVista(id)}
             className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-medium ${
               vista === id ? 'bg-gray-900 text-white' : 'bg-white text-gray-700 ring-1 ring-gray-200 hover:bg-gray-50'}`}>
             <Icon className="h-4 w-4" /> {label}
@@ -111,7 +116,15 @@ export default function HorasEquiposPage() {
         ))}
       </div>
 
-      {vista !== 'horas' && <RepuestosServicio vista={vista} />}
+      {vista === 'programa' && <ProgramaPorModelo />}
+      {(vista === 'proximas' || vista === 'compras') && (
+        proyeccion.error ? <Card><CardContent className="p-6 text-sm text-red-700">{proyeccion.error.message}</CardContent></Card>
+          : !proyeccion.proyecciones || !proyeccion.datos ? <div className="flex justify-center py-16"><Spinner /></div>
+          : vista === 'compras'
+            ? <TabComprasPreventivas proyecciones={proyeccion.proyecciones} datos={proyeccion.datos} hoy={proyeccion.hoy} />
+            : <TabProximas proyecciones={proyeccion.proyecciones} datos={proyeccion.datos} hoy={proyeccion.hoy}
+                           puedeEditar={proyeccion.puedeEditar} onHorometro={setAbierto} />
+      )}
 
       {vista === 'horas' && (<>
       {/* Contadores = filtros */}
@@ -156,7 +169,7 @@ export default function HorasEquiposPage() {
                   const Icon = est.icon
                   return (
                     <tr key={e.activo_id} className="cursor-pointer border-t hover:bg-gray-50"
-                        onClick={() => setAbierto(e)}>
+                        onClick={() => setAbierto(e.activo_id)}>
                       <td className="px-3 py-1.5">
                         <div className="font-medium">{e.patente ?? e.codigo}</div>
                         <div className="text-xs text-gray-500">{e.faena ?? '—'}</div>
@@ -204,10 +217,7 @@ export default function HorasEquiposPage() {
       )}
       </>)}
 
-      {abierto && (
-        <DetalleEquipo equipo={data?.find((e) => e.activo_id === abierto.activo_id) ?? abierto}
-                       onClose={() => setAbierto(null)} />
-      )}
+      {equipoAbierto && <DetalleEquipo equipo={equipoAbierto} onClose={() => setAbierto(null)} />}
     </div>
   )
 }
