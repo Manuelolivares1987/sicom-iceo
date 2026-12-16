@@ -455,6 +455,9 @@ const navGroups: NavGroup[] = [
         tooltip: 'Vales del taller por despachar (con fotos), solicitudes de material e historial' },
       { label: 'Comprar repuestos', href: '/dashboard/bodega/seguimiento-repuestos', icon: ShoppingCart, extendedModule: 'bodega',
         tooltip: 'Repuestos sin stock: solicitar la orden de compra (la emite Softland), en qué va cada compra y cuándo llega' },
+      // [MIG780] Los demás cargos lo tienen en Taller (o en Flota, los de Calama).
+      { label: 'Mantenimiento preventivo', href: '/dashboard/mantenimiento/horas-equipos', icon: Gauge, roles: ['bodeguero'],
+        tooltip: 'Qué mantenciones vienen y qué repuestos hay que tener antes de cada una' },
       // [MIG712] Coquimbo despacha a la faena; la faena confirma lo que llegó.
       { label: 'Enviar a faena', href: '/dashboard/bodega/envios', icon: Truck, extendedModule: 'bodega',
         tooltip: 'Armar el envío a Franke (con lo que le falta para 30 días de consumo); sale de Coquimbo y la faena confirma la recepción' },
