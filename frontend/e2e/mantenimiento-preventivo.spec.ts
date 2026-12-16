@@ -37,6 +37,8 @@ function preparar(fake: FakeSupabase) {
   fake.tablas.activos = [ficha('eq-1', 'Calama'), ficha('eq-2', 'Calama'), ficha('eq-3', 'Coquimbo'), ficha('eq-4', 'Calama', 'bomba'), ficha('eq-5', 'Coquimbo')]
   fake.tablas.ordenes_trabajo = [{ id: 'ot-5', activo_id: 'eq-5', folio: 'OT-TEST-5', estado: 'creada', plan_mantenimiento_id: 'pl', fecha_programada: dia(3) }]
   fake.tablas.v_equipo_horas = [1, 2, 3, 4, 5].map((n) => ({ ...equipo(n, {}), horas_ayer: 5, horas_7d: 40, estado_preventiva: 'sin_plan', proxima_pauta: null }))
+  fake.tablas.planes_mantenimiento = [{ id: 'pl', activo_id: 'eq-2', nombre: 'Servicio 400', frecuencia_horas: 400, activo_plan: true,
+    ultima_ejecucion_fecha: dia(-30), ultima_ejecucion_horas: 1700, ultima_ejecucion_km: null }]
   fake.rpcs.fn_programa_servicio_puede_editar = () => true
   fake.rpcs.rpc_preventivo_datos = () => ({
     equipos: [
@@ -56,6 +58,31 @@ function preparar(fake: FakeSupabase) {
   })
   fake.rpcs.rpc_preventiva_operacion_registrar = () => 'reg-1'
 }
+
+// [MIG780] Bodega entra desde su menú: ve qué comprar y a qué precio, pero no edita.
+test('Mantenimiento preventivo: bodega lo ve sin poder editar', async ({ page, conSesion, fake, erroresJs }) => {
+  preparar(fake)
+  fake.comoPerfil({ rol: 'bodeguero', nombre_completo: 'Bodega Prueba', solo_su_faena: false }, null)
+  fake.rpcs.fn_programa_servicio_puede_editar = () => false
+  await conSesion()
+  await page.goto('/dashboard/bodega/mi-bodega/')
+  await page.getByRole('button', { name: 'Abrir menú' }).click()
+  await page.getByRole('link', { name: 'Mantenimiento preventivo' }).click()
+  await expect(page.getByRole('heading', { name: 'Mantenimiento preventivo' })).toBeVisible()
+
+  await page.getByRole('button', { name: 'Detalle de TEST-02' }).click()
+  await expect(page.getByRole('button', { name: 'Descargar pauta en Excel' })).toBeVisible()
+  await page.getByRole('button', { name: 'Horas y mantenciones' }).click()
+  await expect(page.getByRole('cell', { name: 'Servicio 400' })).toBeVisible()
+  await expect(page.getByRole('button', { name: /Corregir horómetro|Cambiar próxima|Registrar/ })).toHaveCount(0)
+  await page.keyboard.press('Escape')
+
+  await page.getByRole('button', { name: 'Repuestos a comprar' }).click()
+  await expect(page.getByRole('row', { name: /Aceite de motor/ })).toContainText('Proveedor Uno')
+
+  await sinPantallaDeError(page)
+  expect(erroresJs).toEqual([])
+})
 
 test('Mantenimiento preventivo: cuándo toca, qué se hace y qué falta comprar', async ({ page, conSesion, fake, erroresJs }) => {
   preparar(fake)
@@ -101,6 +128,11 @@ test('Mantenimiento preventivo: cuándo toca, qué se hace y qué falta comprar'
   const pauta = page.waitForEvent('download')
   await page.getByRole('button', { name: 'Descargar pauta en Excel' }).click()
   expect((await pauta).suggestedFilename()).toMatch(/^pauta-TEST-02-.*\.xlsx$/)
+
+  // Quien edita sí tiene las acciones que bodega no ve.
+  await page.getByRole('button', { name: 'Registrar mantención / horómetro' }).click()
+  for (const name of ['Corregir horómetro', 'Cambiar próxima mantención', 'Registrar hecha']) await expect(page.getByRole('button', { name })).toBeVisible()
+  await page.keyboard.press('Escape')
 
   // Anotar cuándo se hizo un trabajo.
   await page.getByRole('button', { name: 'Qué se le ha hecho' }).click()

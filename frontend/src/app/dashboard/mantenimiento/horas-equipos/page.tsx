@@ -130,12 +130,12 @@ export default function HorasEquiposPage() {
           : <TabHoras equipos={data} zona={zona} onAbrir={setAbierto} />
       )}
 
-      {equipoAbierto && <DetalleEquipo equipo={equipoAbierto} onClose={() => setAbierto(null)} />}
+      {equipoAbierto && <DetalleEquipo equipo={equipoAbierto} puedeEditar={proyeccion.puedeEditar} onClose={() => setAbierto(null)} />}
     </div>
   )
 }
 
-function DetalleEquipo({ equipo, onClose }: { equipo: EquipoHoras; onClose: () => void }) {
+function DetalleEquipo({ equipo, puedeEditar, onClose }: { equipo: EquipoHoras; puedeEditar: boolean; onClose: () => void }) {
   const desde = useMemo(() => {
     const d = new Date(); d.setDate(d.getDate() - 60)
     return d.toISOString().slice(0, 10)
@@ -180,9 +180,9 @@ function DetalleEquipo({ equipo, onClose }: { equipo: EquipoHoras; onClose: () =
           </p>
         </CardContent>
       </Card>
-      <CorregirHorometro equipo={equipo} />
-      <CambiarProximaEquipo equipo={equipo} />
-      <PautasEquipo equipo={equipo} horasDia={data ?? []} />
+      {puedeEditar && <CorregirHorometro equipo={equipo} />}
+      {puedeEditar && <CambiarProximaEquipo equipo={equipo} />}
+      <PautasEquipo equipo={equipo} horasDia={data ?? []} puedeEditar={puedeEditar} />
       <ConsumoEquipo activoId={equipo.activo_id} desde={desde} />
     </Modal>
   )
@@ -477,7 +477,7 @@ function CambiarProxima({ equipo, pautas }: { equipo: EquipoHoras; pautas: Pauta
   )
 }
 
-function PautasEquipo({ equipo, horasDia }: { equipo: EquipoHoras; horasDia: HorasDia[] }) {
+function PautasEquipo({ equipo, horasDia, puedeEditar }: { equipo: EquipoHoras; horasDia: HorasDia[]; puedeEditar: boolean }) {
   const qc = useQueryClient()
   const toast = useToast()
   const [sel, setSel] = useState<PautaEquipo | null>(null)
@@ -557,7 +557,7 @@ function PautasEquipo({ equipo, horasDia }: { equipo: EquipoHoras; horasDia: Hor
                           {faltan == null ? '—' : `${n0(faltan)} h`}
                         </td>
                         <td className="py-1.5 text-right">
-                          <Button size="sm" variant="ghost" onClick={() => abrir(p)}>Registrar hecha</Button>
+                          {puedeEditar && <Button size="sm" variant="ghost" onClick={() => abrir(p)}>Registrar hecha</Button>}
                         </td>
                       </tr>
                     )

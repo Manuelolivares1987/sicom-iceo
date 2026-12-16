@@ -63,7 +63,7 @@ export function DetalleProyeccion({ p, registros, puedeEditar, onHorometro }: {
           <Download className="h-3.5 w-3.5" aria-hidden /> {enPantalla ? 'Descargar pauta en Excel' : 'Descargar programa en Excel'}
         </Button>
         <Button size="sm" variant="ghost" onClick={onHorometro}>
-          <Wrench className="h-3.5 w-3.5" aria-hidden /> Registrar mantención / horómetro
+          <Wrench className="h-3.5 w-3.5" aria-hidden /> {puedeEditar ? 'Registrar mantención / horómetro' : 'Horas y mantenciones'}
         </Button>
       </div>
 
