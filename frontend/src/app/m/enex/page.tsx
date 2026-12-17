@@ -29,8 +29,13 @@ import { enviarRetirosPendientes } from '@/components/enex/inicio-seguro'
 import { enviarCierresFrenados } from '@/lib/offline/enex-cierre-frenado'
 import { soyAprobador } from '@/lib/services/inicio-seguro'
 import { resumenAtrasados } from '@/lib/enex-atrasados'
+import { recogerFirmados } from '@/lib/offline/enex-firma-espera'
+import { despacharCorreosEnex } from '@/lib/offline/enex-correo'
+import { useToast } from '@/contexts/toast-context'
 
 const MUNDO_KEY = 'enex-mundo-supervisor'
+// Lista vacía fija: una nueva en cada render repetiría los efectos que la miran.
+const SIN_PENDIENTES: EnexPendiente[] = []
 
 const hoy = () => { const d = new Date(); return { anio: d.getFullYear(), mes: d.getMonth() + 1 } }
 const hoyISOf = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` }
@@ -217,7 +222,7 @@ export default function EnexTerrenoHome() {
     const [a, m] = hoyISO.split('-').map(Number)
     return m === 1 ? { anio: a - 1, mes: 12 } : { anio: a, mes: m - 1 }
   }, [hoyISO])
-  const { data: pendAnterior = [] } = useQuery({
+  const { data: pendAnterior = SIN_PENDIENTES } = useQuery({
     queryKey: ['enex-terreno', mesAnterior.anio, mesAnterior.mes],
     queryFn: () => getPendientesOffline(mesAnterior.anio, mesAnterior.mes),
     networkMode: 'always', staleTime: 5 * 60_000, enabled: !!hoyISO && vista === 'hoy',
@@ -241,6 +246,16 @@ export default function EnexTerrenoHome() {
     combustible: pend.filter((p) => mundoDeLinea(p.linea) === 'combustible' && !p.cumplida).length,
     lubricante: pend.filter((p) => mundoDeLinea(p.linea) === 'lubricante' && !p.cumplida).length,
   }), [pend])
+
+  // Lo que se mandó a firmar y ENEX ya firmó desde su enlace.
+  const toast = useToast()
+  useEffect(() => {
+    void recogerFirmados([...pendAnterior, ...pend]).then((firmados) => {
+      if (firmados.length === 0) return
+      for (const s of firmados) toast.success(`${s.instalacion} ya tiene la firma de ENEX: el servicio quedó cumplido`)
+      void despacharCorreosEnex().catch(() => 0)
+    }).catch(() => undefined)
+  }, [pend, pendAnterior, toast])
 
   // Primer render (SSR/hidratación) sin fecha: contenido determinista.
   if (sinSesionOffline) return <SinSesionOffline />
@@ -508,6 +523,9 @@ export default function EnexTerrenoHome() {
                   )}
                   {p.origen === 'terreno' && (
                     <div className="mt-1 text-[10px] text-orange-700">Fuera de plan · cambio de programa en terreno{p.local ? ' (por enviar)' : ''}</div>
+                  )}
+                  {p.estado === 'ejecutada' && !p.cumplida && (
+                    <div className="mt-1 text-xs font-semibold text-blue-700">Toca para enviarlo a ENEX a firmar</div>
                   )}
                   {p.por_reprogramar_motivo && !p.ejecucion_id && (
                     <div className="mt-1 text-[10px] text-orange-700">{p.por_reprogramar_motivo} — queda por reprogramar</div>
