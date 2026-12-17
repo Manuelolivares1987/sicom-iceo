@@ -320,6 +320,43 @@ export async function duplicarPeriodo(anioOrigen: number, mesOrigen: number, ani
   return data as { success: boolean; copiadas: number }
 }
 
+/** Sube el certificado de calibración firmado (PDF) y devuelve su URL pública. */
+export async function subirCertificadoFirmado(pdf: Blob, programacionId: string, fecha: string): Promise<string> {
+  const path = `enex-informes/${fecha.slice(0, 4)}/certificado-firmado_${fecha}_${programacionId}_${Date.now()}.pdf`
+  const { error } = await supabase.storage.from('documentos').upload(path, pdf, { contentType: 'application/pdf', upsert: false })
+  if (error) throw error
+  return supabase.storage.from('documentos').getPublicUrl(path).data.publicUrl
+}
+
+/**
+ * Cierra la calibración con el certificado firmado: queda cumplida, con su
+ * número, y ese PDF es el informe oficial. Si el servicio ya estaba registrado
+ * se completa el mismo. Repetirla con la misma URL no cambia nada.
+ */
+export async function cerrarConCertificado(p: {
+  programacionId: string; url: string; fecha: string; firmante: string; ejecutor?: string | null; reemplazar?: boolean
+  /** Archivos anteriores de este mismo teléfono que este viene a corregir. */
+  previas?: string[]
+}): Promise<void> {
+  const leer = () => supabase.from('enex_ejecuciones').select('id, firma_mandante_url')
+    .eq('programacion_id', p.programacionId).maybeSingle()
+  const { data: antes, error: e1 } = await leer()
+  if (e1) throw e1
+  const actual = antes?.firma_mandante_url as string | null | undefined
+  if (actual && actual !== p.url && !p.reemplazar && !p.previas?.includes(actual)) {
+    throw new Error('Esta calibración ya está firmada en el sistema: puedes descartar este envío')
+  }
+  await registrarEjecucion({
+    programacionId: p.programacionId, fecha: p.fecha, ejecutor: p.ejecutor?.trim() || null,
+    firmaMandanteUrl: p.url, firmanteMandante: p.firmante.trim(),
+  })
+  const { data: ej, error: e2 } = await leer()
+  if (e2) throw e2
+  if (!ej) throw new Error('La calibración no quedó registrada: reintenta')
+  const { error: e3 } = await supabase.rpc('rpc_enex_guardar_informe_pdf', { p_ejecucion_id: ej.id, p_url: p.url })
+  if (e3) throw e3
+}
+
 // Firma del mandante / evidencias → buckets públicos existentes
 export async function subirFirmaMandante(dataUrl: string): Promise<string> {
   const bin = dataUrl.split(',')[1]
@@ -1100,6 +1137,7 @@ export type EnexReporte = {
   firma_mandante_url: string | null
   firmante_mandante_nombre: string | null
   firmante_mandante_at: string | null
+  informe_pdf_url?: string | null
   // [MIG265] Tiempo real medido por la app de terreno.
   inicio_at: string | null
   fin_at: string | null

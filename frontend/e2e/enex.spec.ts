@@ -185,6 +185,110 @@ test('ENEX: calibración en papel — sin foto de la hoja no cierra; con foto su
   expect(erroresJs).toEqual([])
 })
 
+// 17-12-2026: ESM devuelve la hoja firmada en PDF, a veces días después. Antes no
+// había dónde subirla: la app solo aceptaba fotos.
+test('ENEX: subir el certificado firmado en PDF sin señal → queda cumplida y sube una vez', async ({ page, modoAvion, conSesion, fake, erroresJs }) => {
+  servidorEnex(fake)
+  // Sin inicio seguro: el trabajo ya se hizo, solo falta el papel.
+  fake.rpcs.rpc_inicio_seguro_estado = () => null
+  Object.assign(fake.tablas.v_enex_terreno_pendientes[0], { tipo_servicio: 'calibracion', instalacion: 'EESS Encuentro', faena: 'Centinela', instalacion_tipo: 'eess' })
+  fake.tablas.enex_ejecuciones = []
+  fake.rpcs.rpc_enex_registrar_ejecucion = (a, db) => {
+    const ya = db.tablas.enex_ejecuciones.find((x) => x.programacion_id === a.p_programacion_id)
+    const fila = { programacion_id: a.p_programacion_id, firma_mandante_url: a.p_firma_mandante_url, firmante: a.p_firmante_mandante, fecha: a.p_fecha }
+    if (ya) Object.assign(ya, fila); else db.tablas.enex_ejecuciones.push({ id: 'ej-cert', ...fila })
+    return { success: true, estado: 'cumplida', cumplida: true }
+  }
+  fake.rpcs.rpc_enex_guardar_informe_pdf = (a, db) => {
+    Object.assign(db.tablas.enex_ejecuciones.find((x) => x.id === a.p_ejecucion_id)!, { informe_pdf_url: a.p_url })
+    return { success: true }
+  }
+  await conSesion()
+  await prepararSinSenal(page, '/m/enex/')
+  await expect(page.getByText(/disponibles sin internet|listo para trabajar sin señal/)).toBeVisible({ timeout: 30_000 })
+
+  await modoAvion(true)
+  await page.goto(`/m/enex/servicio/?id=${PROG}`)
+  await page.getByRole('button', { name: /Subir certificado firmado/ }).click()
+  const modal = page.getByTestId('certificado-firmado')
+  await modal.getByRole('button', { name: 'Guardar' }).click()
+  await expect(modal.getByRole('alert')).toContainText('Elige el PDF o la foto')
+  // Un archivo cualquiera renombrado a .pdf no pasa.
+  await page.getByTestId('certificado-archivo').setInputFiles({ name: 'malo.pdf', mimeType: 'application/pdf', buffer: Buffer.from('hola') })
+  await expect(modal.getByRole('alert')).toContainText('no es un PDF válido')
+  await page.getByTestId('certificado-archivo').setInputFiles({ name: 'Cert firmado.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4 firmado') })
+  await expect(modal.getByText('Cert firmado.pdf')).toBeVisible()
+  await modal.getByRole('button', { name: 'Guardar' }).click()
+  await expect(modal.getByRole('alert')).toContainText('quien firmó por ESM')
+  await modal.getByLabel('¿Quién firmó por ESM?').fill('Encargado ESM')
+  // En un teléfono chico nada se sale de la pantalla.
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
+  await page.screenshot({ path: 'test-results/certificado-firmado.png' })
+  await modal.getByRole('button', { name: 'Guardar' }).click()
+  await expect(page.getByText(/Guardado en el teléfono/).first()).toBeVisible()
+  await expect(page.getByText('Por enviar (1)')).toBeVisible()
+  expect(fake.tablas.enex_ejecuciones).toHaveLength(0)
+
+  await modoAvion(false)
+  await expect.poll(() => fake.tablas.enex_ejecuciones[0]?.informe_pdf_url, { timeout: 40_000 }).toContain('certificado-firmado_')
+  const e = fake.tablas.enex_ejecuciones[0]
+  expect(fake.tablas.enex_ejecuciones).toHaveLength(1)
+  expect(e.firmante).toBe('Encargado ESM')
+  expect(e.firma_mandante_url).toBe(e.informe_pdf_url)
+  const certs = (fake.tablas.__storage ?? []).map((x) => String(x.path)).filter((x) => x.includes('certificado-firmado_'))
+  expect(certs).toHaveLength(1)
+  await expect(page.getByText(/Por enviar/)).toHaveCount(0, { timeout: 20_000 })
+  await sinPantallaDeError(page)
+  expect(erroresJs).toEqual([])
+})
+
+test('ENEX: desde el panel se sube la foto del certificado de un camión por asignar', async ({ page, conSesion, fake }) => {
+  const hoy = new Date()
+  const dia = `${hoy.getFullYear()}-${String(hoy.getMonth() + 1).padStart(2, '0')}-01`
+  fake.comoPerfil({ rol: 'administrador', app_terreno: null, nombre_completo: 'Oficina' }, null)
+  const inst = { id: 'i-cam', faena_id: 'f-cen', nombre: 'Camión por asignar', tipo: 'camion', patente: null, linea: 'combustible', activo: true, es_comodin: true }
+  fake.tablas.enex_faenas = [{ id: 'f-cen', codigo: 'CENTINELA', nombre: 'Centinela', activo: true, trimestre_ancla: 1 }]
+  fake.tablas.enex_instalaciones = [inst]
+  fake.tablas.v_enex_kpi_mensual = []
+  fake.tablas.v_enex_panel_mensual = [{
+    programacion_id: PROG, periodo_anio: hoy.getFullYear(), periodo_mes: hoy.getMonth() + 1, tipo_servicio: 'calibracion',
+    fecha_programada: dia, instalacion_id: 'i-cam', instalacion: 'Camión por asignar', instalacion_tipo: 'camion', patente: null,
+    faena_id: 'f-cen', faena_codigo: 'CENTINELA', faena: 'Centinela', ejecucion_id: null, estado: null, cumplida: false,
+    es_comodin: true, evidencia_urls: null, firma_mandante_url: null, informe_pdf_url: null,
+  }]
+  fake.tablas.enex_ejecuciones = []
+  const pasos: string[] = []
+  fake.rpcs.rpc_enex_terreno_camion = (a) => { pasos.push(`patente ${a.p_patente}`); return { success: true } }
+  fake.rpcs.rpc_enex_registrar_ejecucion = (a, db) => {
+    pasos.push('registro')
+    db.tablas.enex_ejecuciones.push({ id: 'ej-1', programacion_id: a.p_programacion_id, firma_mandante_url: a.p_firma_mandante_url })
+    return { success: true, estado: 'cumplida', cumplida: true }
+  }
+  fake.rpcs.rpc_enex_guardar_informe_pdf = (a) => { pasos.push(`informe ${String(a.p_url).split('.').pop()}`); return { success: true } }
+  await conSesion()
+  await page.goto('/dashboard/enex/')
+  await page.getByRole('button', { name: /Prog\./ }).first().click({ timeout: 30_000 })
+  await page.getByRole('button', { name: /Subir certificado firmado/ }).click()
+  const modal = page.getByTestId('certificado-firmado')
+  await page.getByTestId('certificado-archivo').setInputFiles(FOTO)
+  await expect(modal.getByText('Hoja 1')).toBeVisible()
+  await modal.getByLabel('¿Quién firmó por ESM?').fill('Encargado ESM')
+  await modal.getByRole('button', { name: 'Guardar' }).click()
+  await expect(modal.getByRole('alert')).toContainText('Falta la patente')
+  await modal.getByLabel('Patente del camión calibrado').fill('tbgj-72')
+  await modal.getByRole('button', { name: 'Guardar' }).click()
+  await expect(page.getByText(/Certificado guardado/).first()).toBeVisible({ timeout: 20_000 })
+  expect(pasos).toEqual(['patente TBGJ72', 'registro', 'informe pdf'])
+})
+
+test('ENEX: en una mantención no se ofrece subir certificado', async ({ page, conSesion, fake }) => {
+  servidorEnex(fake)
+  await conSesion()
+  await page.goto(`/m/enex/servicio/?id=${PROG}`)
+  await expect(page.getByText('Estanque LB-01').first()).toBeVisible({ timeout: 20_000 })
+  await expect(page.getByRole('button', { name: /Subir certificado firmado/ })).toHaveCount(0)
+})
+
 // 16-12-2026: «Hoy» decía «No tienes tareas» con 23 servicios vencidos sin cerrar.
 test('ENEX: «Hoy» avisa lo atrasado y lleva a la agenda', async ({ page, conSesion, fake }) => {
   servidorEnex(fake)
