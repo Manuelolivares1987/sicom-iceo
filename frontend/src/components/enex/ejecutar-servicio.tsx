@@ -30,6 +30,9 @@ import type { EnexRepuesto } from '@/lib/offline/enex-db'
 import { ObservacionesYRepuestos } from '@/components/enex/observaciones-repuestos'
 import { CertificadoFirmadoModal, type DatosCertificado } from '@/components/enex/certificado-firmado'
 import { puedeSubirCertificado } from '@/lib/enex-certificado'
+import { faltantesCierre, type FaltanteCierre } from '@/lib/enex-cierre'
+import { anotarCierreFrenado, enviarCierresFrenados } from '@/lib/offline/enex-cierre-frenado'
+import { FaltaParaCerrar } from '@/components/enex/falta-para-cerrar'
 import { compressImage } from '@/lib/image/compress'
 import {
   getPendienteOffline, getPautaItemsOffline, getEjecucionItemsOffline, queueEjecucion,
@@ -476,10 +479,47 @@ export function EjecutarServicio({ progId }: { progId: string }) {
 
   /** Lleva al ítem que falta: abre su bloque, lo despliega y baja hasta él. */
   const irAlItem = (it: EnexPautaItem) => {
+    // Puede estar fuera de las actividades del plan de hoy: se muestra la pauta entera.
+    if (filtroActivo && !esDatoServicio(it) && !codigosPlan.includes((it.codigo ?? '').trim())) setSoloPlan(false)
     setBloques((b) => ({ ...b, [it.bloque]: true }))
     setAbiertos((a) => ({ ...a, [it.id]: true }))
     // El ítem no está en pantalla hasta que el bloque se abre.
     setTimeout(() => document.getElementById(`item-${it.id}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 80)
+  }
+
+  // Todo lo que falta para cerrar, junto: el botón nunca queda mudo (17-12-2026).
+  const [verFaltantes, setVerFaltantes] = useState(false)
+  // Las fotos del retiro viven en el teléfono: este contador hace que se relean.
+  const [, releerRetiro] = useState(0)
+  const faltaRetiro = inicio?.estado === 'aprobado' && inicio.bloqueos.length > 0 && !retiroCapturado(inicio)
+  const faltantes = faltantesCierre({
+    faltaPatente,
+    faltaHojaPapel: !!itemPapel && hojasPapel.length === 0,
+    actividadesTrabajadas: trabajadas.filter((it) => !esDatoServicio(it)).length,
+    actividades: trabajadas.map((it) => {
+      const st = estado[it.id] ?? vacio()
+      const sinFotos = !itemListo(it, st)
+      const sinDato = faltaDato(it, st)
+      return {
+        id: it.id, descripcion: it.descripcion,
+        faltaAntes: sinFotos && !esRegistroPapel(it) && st.antes.length === 0, faltaDespues: sinFotos && st.despues.length === 0,
+        faltaDato: sinDato, faltaDetalle: sinDato && esHallazgo(st),
+      }
+    }),
+    faltaRetiro,
+    faltaFirma: !firmaMand,
+  })
+
+  const irAlFaltante = (f: FaltanteCierre) => {
+    setVerFaltantes(false)
+    const item = f.itemId ? items.find((x) => x.id === f.itemId) : undefined
+    if (item) { irAlItem(item); return }
+    const destino: Partial<Record<FaltanteCierre['codigo'], string>> = {
+      patente: 'patente-camion', hoja_papel: 'calibracion-papel', sin_actividad: 'pauta-actividades',
+      retiro_bloqueos: 'retiro-bloqueos', firma_mandante: 'firma-mandante',
+    }
+    const id = destino[f.codigo]
+    if (id) document.querySelector(`[data-testid="${id}"]`)?.scrollIntoView({ behavior: 'smooth', block: f.codigo === 'sin_actividad' ? 'start' : 'center' })
   }
 
   // El certificado se sube cuando ESM devuelve la hoja firmada, a veces días
@@ -491,7 +531,7 @@ export function EjecutarServicio({ progId }: { progId: string }) {
       toast.error('Primero anota la patente del camión calibrado')
       return
     }
-    if (inicio?.estado === 'aprobado' && inicio.bloqueos.length > 0 && !retiroCapturado(inicio)) {
+    if (faltaRetiro) {
       toast.error('Falta la foto del retiro de bloqueos antes de cerrar')
       document.querySelector('[data-testid="retiro-bloqueos"]')?.scrollIntoView({ behavior: 'smooth', block: 'center' })
       return
@@ -517,43 +557,13 @@ export function EjecutarServicio({ progId }: { progId: string }) {
 
   async function guardar(conFirmaMandante: boolean) {
     if (!prog) return
-    if (conFirmaMandante && !firmaMand) { toast.error('Falta la firma del mandante'); return }
-    if (conFirmaMandante && inicio?.estado === 'aprobado' && inicio.bloqueos.length > 0 && !retiroCapturado(inicio)) {
-      toast.error('Falta la foto del retiro de bloqueos antes de cerrar')
-      document.querySelector('[data-testid="retiro-bloqueos"]')?.scrollIntoView({ behavior: 'smooth', block: 'center' })
-      return
-    }
-    if (conFirmaMandante && faltaPatente) {
-      toast.error('Falta la patente del camión calibrado: anótala arriba antes de cerrar')
-      window.scrollTo({ top: 0, behavior: 'smooth' })
-      return
-    }
-    if (conFirmaMandante && itemPapel && hojasPapel.length === 0) {
-      toast.error('Falta la foto de la hoja de calibración en papel: es el registro que exige el mandante')
-      document.querySelector('[data-testid="calibracion-papel"]')?.scrollIntoView({ behavior: 'smooth', block: 'center' })
-      return
-    }
     // La evidencia se exige en lo que SE TRABAJÓ. Lo no intervenido no bloquea:
-    // en terreno la pauta se ataca por partes.
-    if (conFirmaMandante && faltanFotos.length > 0) {
-      toast.error(`Faltan fotos de antes/después en ${faltanFotos.length} actividad(es) trabajada(s). ` +
-                  `La primera: ${faltanFotos[0].descripcion.slice(0, 40)}…`)
-      irAlItem(faltanFotos[0])
-      return
-    }
-    if (conFirmaMandante && faltanDato.length > 0) {
-      const st0 = estado[faltanDato[0].id] ?? vacio()
-      toast.error(esHallazgo(st0) && !st0.obs?.trim()
-        ? `Describe qué encontraste en «${faltanDato[0].descripcion.slice(0, 40)}»: un NO OK sin detalle sale en blanco en el informe`
-        : `${faltanDato.length} actividad(es) con evidencia pero sin marcar. ` +
-          `La primera: ${faltanDato[0].descripcion.slice(0, 40)}…`)
-      irAlItem(faltanDato[0])
-      return
-    }
-    // Llenar el encabezado no es haber trabajado: para cerrar tiene que haber
-    // al menos una actividad de la pauta hecha.
-    if (conFirmaMandante && trabajadas.filter((it) => !esDatoServicio(it)).length === 0) {
-      toast.error('No hay ninguna actividad de la pauta trabajada para cerrar el servicio')
+    // en terreno la pauta se ataca por partes. Llenar el encabezado no es haber
+    // trabajado: para cerrar tiene que haber al menos una actividad hecha.
+    if (conFirmaMandante && faltantes.length > 0) {
+      setVerFaltantes(true)
+      anotarCierreFrenado(prog, faltantes)
+      void enviarCierresFrenados()
       return
     }
     const repMal = repuestos.find((r) => r.descripcion.trim() && !(r.cantidad > 0))
@@ -642,7 +652,7 @@ export function EjecutarServicio({ progId }: { progId: string }) {
   )
 
   return (
-    <div className="p-3 space-y-3 pb-28">
+    <div className="p-3 space-y-3 pb-36">
       <div className="flex items-center justify-between">
         <Link href="/m/enex" className="inline-flex items-center gap-1 text-sm text-gray-500"><ArrowLeft className="h-4 w-4" /> Servicios</Link>
         <div className="flex items-center gap-1 rounded-full bg-gray-900 px-2.5 py-1 text-xs font-bold text-white tabular-nums">
@@ -690,7 +700,7 @@ export function EjecutarServicio({ progId }: { progId: string }) {
       </div>
 
       {prog.instalacion_tipo === 'camion' && !prog.cumplida && (
-        <div className={`rounded-xl border-2 p-3 ${faltaPatente ? 'border-amber-400 bg-amber-50' : 'border-gray-200 bg-white'}`}>
+        <div data-testid="patente-camion" className={`rounded-xl border-2 p-3 ${faltaPatente ? 'border-amber-400 bg-amber-50' : 'border-gray-200 bg-white'}`}>
           <p className="text-xs font-bold text-gray-800">
             {faltaPatente ? '¿Qué camión estás calibrando?' : `Camión ${prog.patente}`}
           </p>
@@ -779,6 +789,7 @@ export function EjecutarServicio({ progId }: { progId: string }) {
       <input value={otNumero} onChange={(e) => setOtNumero(e.target.value)} placeholder="N° OT (mandante)"
              className="w-full rounded-lg border border-gray-200 px-3 py-2 text-sm" />
 
+      <div data-testid="pauta-actividades" className="scroll-mt-2" />
       {isLoading ? <div className="flex justify-center py-8"><Spinner /></div> : itemPapel ? (
         <div data-testid="calibracion-papel"
              className={`rounded-xl border-2 bg-white p-3 ${hojasPapel.length ? 'border-green-400' : 'border-amber-400'}`}>
@@ -1039,12 +1050,12 @@ export function EjecutarServicio({ progId }: { progId: string }) {
         setRepuestos={(r) => { setRepuestos(r); setRepuestosListos(true) }}
       />
 
-      {requiereInicio && inicio?.estado === 'aprobado' && <RetiroBloqueos inicio={inicio} onCambio={refrescarInicio} />}
+      {requiereInicio && inicio?.estado === 'aprobado' && <RetiroBloqueos inicio={inicio} onCambio={refrescarInicio} onFotos={() => releerRetiro((n) => n + 1)} />}
 
       {/* Firmas */}
       <div className="rounded-xl border border-gray-200 bg-white p-3 space-y-3">
         <SignaturePad label="Firma del técnico" onCapture={setFirmaTec} />
-        <div className="border-t pt-2">
+        <div className="border-t pt-2" data-testid="firma-mandante">
           <input value={firmante} onChange={(e) => setFirmante(e.target.value)} placeholder="Nombre de quien firma (ESM/ENEX)"
                  className="mb-1.5 w-full rounded-lg border border-gray-200 px-3 py-2 text-sm" />
           <SignaturePad label="Firma del mandante (para cumplir el KPI)" onCapture={setFirmaMand} />
@@ -1053,16 +1064,12 @@ export function EjecutarServicio({ progId }: { progId: string }) {
 
       {/* Barra de acción */}
       <div className="fixed inset-x-0 bottom-0 mx-auto max-w-[480px] border-t bg-white p-3">
-        {faltanFotos.length > 0 && (
-          <p className="mb-1.5 text-center text-[11px] text-amber-700">
-            {faltanFotos.length} actividad(es) trabajada(s) sin antes/después
-          </p>
-        )}
+        <FaltaParaCerrar faltantes={faltantes} abierto={verFaltantes} onAbrir={setVerFaltantes} onIr={irAlFaltante} />
         <div className="flex gap-2">
           <Button variant="outline" className="flex-1" disabled={guardando} onClick={() => guardar(false)}>
             {guardando ? <Loader2 className="h-4 w-4 mr-1 animate-spin" /> : null} Guardar avance
           </Button>
-          <Button className="flex-1" disabled={guardando || !firmaMand} onClick={() => guardar(true)}>
+          <Button className="flex-1" disabled={guardando || isLoading} onClick={() => guardar(true)}>
             <CheckCircle2 className="h-4 w-4 mr-1" /> Cerrar (cumplida)
           </Button>
         </div>

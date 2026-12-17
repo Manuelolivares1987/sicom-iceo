@@ -545,22 +545,25 @@ export function BarraDetener({ inicio, onCambio }: { inicio: InicioSeguro; onCam
 }
 
 /** Retiro de bloqueos con foto, antes del cierre. Se guarda local y se envía cuando hay señal. */
-export function RetiroBloqueos({ inicio, onCambio }: { inicio: InicioSeguro; onCambio: () => void }) {
+export function RetiroBloqueos({ inicio, onCambio, onFotos }: { inicio: InicioSeguro; onCambio: () => void; onFotos?: () => void }) {
   const toast = useToast()
   const online = useNetworkStatus()
   const qc = useQueryClient()
   const clave = `inicio-seguro-retiro:${inicio.id}`
   const [fotos, setFotos] = useState<Record<number, string>>(() => leer<RetiroLocal>(clave)?.fotos ?? {})
+  const [registrado, setRegistrado] = useState(() => retiroRegistrado(inicio.id))
   const [enviando, setEnviando] = useState(false)
   const completo = inicio.bloqueos.every((_, i) => fotos[i])
   const guardar = (n: Record<number, string>) => {
     setFotos(n); escribir(clave, { id: inicio.id, puntos: inicio.bloqueos.map((x) => x.punto), fotos: n } satisfies RetiroLocal)
+    onFotos?.()
   }
 
   const enviar = useCallback(async () => {
     setEnviando(true)
     try {
       await enviarRetiro({ id: inicio.id, puntos: inicio.bloqueos.map((x) => x.punto), fotos })
+      setRegistrado(true)
       qc.invalidateQueries({ queryKey: ['inicio-seguro', inicio.programacion_id] })
       toast.success('Bloqueos retirados y registrados')
       onCambio()
@@ -568,6 +571,11 @@ export function RetiroBloqueos({ inicio, onCambio }: { inicio: InicioSeguro; onC
   }, [inicio, fotos, qc, toast, onCambio])
 
   if (inicio.bloqueos.length === 0) return null
+  if (registrado) return (
+    <p className="flex items-center gap-1.5 rounded-xl border border-green-300 bg-green-50 p-3 text-sm font-semibold text-green-800" data-testid="retiro-bloqueos" role="status">
+      <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" /> Retiro de bloqueos registrado
+    </p>
+  )
   return (
     <section className="rounded-xl border-2 border-gray-300 bg-white p-3" data-testid="retiro-bloqueos">
       <h2 className="flex items-center gap-1.5 text-sm font-bold text-gray-900"><LockOpen className="h-4 w-4" aria-hidden="true" /> Retiro de bloqueos</h2>
@@ -593,6 +601,12 @@ export function RetiroBloqueos({ inicio, onCambio }: { inicio: InicioSeguro; onC
 
 type RetiroLocal = { id: string; puntos: string[]; fotos: Record<number, string> }
 
+// El servidor ya recibió el retiro. Se anota en el teléfono porque, si la señal
+// se corta justo después, el estado guardado sigue diciendo «aprobado» y la app
+// volvía a pedir una foto ya enviada (17-12-2026).
+const claveRegistrado = (id: string) => `inicio-seguro-retirado:${id}`
+const retiroRegistrado = (id: string): boolean => leer<boolean>(claveRegistrado(id)) === true
+
 async function enviarRetiro(r: RetiroLocal): Promise<void> {
   const retiro = await Promise.all(r.puntos.map(async (punto, i) => {
     const blob = r.fotos[i] ? await getFotoLocal(r.fotos[i]) : null
@@ -600,11 +614,13 @@ async function enviarRetiro(r: RetiroLocal): Promise<void> {
     return { punto, foto_retiro: await subirFotoInicio(blob) }
   }))
   await cerrarInicio(r.id, retiro)
+  escribir(claveRegistrado(r.id), true)
   borrar(`inicio-seguro-retiro:${r.id}`)
 }
 
-/** ¿Están las fotos del retiro (aunque falte enviarlas)? Deja cerrar el servicio sin señal. */
+/** ¿Están las fotos del retiro (aunque falte enviarlas) o ya se registró? Deja cerrar el servicio sin señal. */
 export function retiroCapturado(inicio: InicioSeguro): boolean {
+  if (retiroRegistrado(inicio.id)) return true
   const f = leer<RetiroLocal>(`inicio-seguro-retiro:${inicio.id}`)?.fotos ?? {}
   return inicio.bloqueos.every((_, i) => f[i])
 }
