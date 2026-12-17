@@ -13,6 +13,7 @@ import {
   getEjecucionReporte, MESES,
   type EnexReporte, type EnexReporteItem, type EnexRequerimiento,
 } from '@/lib/services/enex'
+import { esCertificadoPdf } from '@/lib/enex-certificado'
 
 const RESULTADO_LABEL: Record<string, { txt: string; cls: string }> = {
   ok: { txt: 'OK', cls: 'bg-green-100 text-green-700' },
@@ -364,11 +365,11 @@ export default function EnexReportePage() {
         )}
 
         {/* Evidencias generales + observación */}
-        {(reporte.evidencia_urls?.length ?? 0) > 0 && (
+        {(reporte.evidencia_urls ?? []).some((u) => !esCertificadoPdf(u)) && (
           <>
             <h2 className="mt-5 border-b border-gray-300 pb-1 text-sm font-bold uppercase tracking-wide">Evidencias</h2>
             <div className="mt-2 flex flex-wrap gap-2">
-              {(reporte.evidencia_urls ?? []).map((url, i) => (
+              {(reporte.evidencia_urls ?? []).filter((u) => !esCertificadoPdf(u)).map((url, i) => (
                 // eslint-disable-next-line @next/next/no-img-element
                 <img key={i} src={url} alt={`evidencia ${i + 1}`} className="h-24 w-24 rounded border object-cover print:h-20 print:w-20" />
               ))}
@@ -396,7 +397,10 @@ export default function EnexReportePage() {
             </div>
           </div>
           <div className="text-center">
-            {reporte.firma_mandante_url && (
+            {esCertificadoPdf(reporte.firma_mandante_url) ? (
+              <a href={reporte.firma_mandante_url!} target="_blank" rel="noreferrer"
+                 className="mb-3 inline-block text-sm font-semibold text-blue-700 underline">Firmado en papel: ver certificado</a>
+            ) : reporte.firma_mandante_url && (
               // eslint-disable-next-line @next/next/no-img-element
               <img src={reporte.firma_mandante_url} alt="firma mandante" className="mx-auto h-16 object-contain" />
             )}

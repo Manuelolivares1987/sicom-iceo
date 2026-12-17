@@ -8,9 +8,12 @@
 import { useMemo, useState } from 'react'
 import { useQuery, useQueryClient, useMutation } from '@tanstack/react-query'
 import {
+  FileUp,
   Building2, ChevronLeft, ChevronRight, Copy, Plus, CheckCircle2, Clock, X, AlertTriangle, Loader2, Camera,
   Printer, FileSpreadsheet, CalendarDays, CalendarRange, CalendarClock,
 } from 'lucide-react'
+import { CertificadoFirmadoPanel } from '@/components/enex/certificado-firmado-panel'
+import { esCertificadoPdf } from '@/lib/enex-certificado'
 import { Card, CardContent } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -402,6 +405,7 @@ function CeldaModal({ anio, mes, inst, servicio, row, onClose, onDone }: {
   const [evid, setEvid] = useState<File[]>([])
   const [modo, setModo] = useState<'ver' | 'ejecutar'>(row?.estado === 'ejecutada' || !row?.ejecucion_id ? 'ejecutar' : 'ver')
   const [reprogOpen, setReprogOpen] = useState(false)
+  const [certOpen, setCertOpen] = useState(false)
 
   async function doProgramar() {
     setBusy(true)
@@ -500,11 +504,11 @@ function CeldaModal({ anio, mes, inst, servicio, row, onClose, onDone }: {
             {row.ejec_observacion && <p className="text-gray-600">{row.ejec_observacion}</p>}
             <p><b>Firmó (mandante):</b> {row.firmante_mandante_nombre ?? '—'}</p>
             <div className="flex flex-wrap gap-2">
-              {(row.evidencia_urls ?? []).map((u, i) => (
+              {(row.evidencia_urls ?? []).filter((u) => !esCertificadoPdf(u)).map((u, i) => (
                 // eslint-disable-next-line @next/next/no-img-element
                 <a key={i} href={u} target="_blank" rel="noreferrer"><img src={u} alt="ev" className="h-16 w-16 rounded border object-cover" /></a>
               ))}
-              {row.firma_mandante_url && (
+              {row.firma_mandante_url && !esCertificadoPdf(row.firma_mandante_url) && (
                 // eslint-disable-next-line @next/next/no-img-element
                 <img src={row.firma_mandante_url} alt="firma" className="h-16 rounded border bg-white object-contain px-2" />
               )}
@@ -526,11 +530,23 @@ function CeldaModal({ anio, mes, inst, servicio, row, onClose, onDone }: {
                   <Printer className="h-4 w-4 mr-1" /> Vista imprimible
                 </Button>
               )}
-              <Button variant="outline" size="sm" onClick={() => setModo('ejecutar')}>Editar registro</Button>
+              {/* Cerrada con el papel firmado: se corrige cambiando ese archivo. */}
+              {esCertificadoPdf(row.firma_mandante_url)
+                ? <Button variant="outline" size="sm" onClick={() => setCertOpen(true)}><FileUp className="h-4 w-4 mr-1" /> Reemplazar certificado</Button>
+                : <Button variant="outline" size="sm" onClick={() => setModo('ejecutar')}>Editar registro</Button>}
             </div>
           </div>
         ) : (
           <div className="space-y-2">
+            {servicio === 'calibracion' && !row.cumplida && (
+              <button type="button" onClick={() => setCertOpen(true)}
+                      className="flex min-h-[48px] w-full items-center gap-2.5 rounded-lg border-2 border-blue-300 bg-blue-50 px-3 py-2 text-left">
+                <FileUp className="h-5 w-5 flex-shrink-0 text-blue-700" aria-hidden="true" />
+                <span className="text-sm font-bold text-blue-900">Subir certificado firmado
+                  <span className="block text-xs font-normal text-blue-800">PDF o foto de la hoja que firmó ESM. La deja cumplida con su número.</span>
+                </span>
+              </button>
+            )}
             <div className="grid grid-cols-2 gap-2">
               <div><label className="text-xs font-medium">Fecha ejecución</label><Input type="date" value={ejecFecha} onChange={(e) => setEjecFecha(e.target.value)} /></div>
               <div><label className="text-xs font-medium">N° OT (mandante)</label><Input value={otNumero} onChange={(e) => setOtNumero(e.target.value)} placeholder="ej 249827871" /></div>
@@ -576,6 +592,7 @@ function CeldaModal({ anio, mes, inst, servicio, row, onClose, onDone }: {
         )}
       </ModalFooter>
     </Modal>
+    {certOpen && <CertificadoFirmadoPanel row={row} onClose={() => setCertOpen(false)} onDone={() => { setCertOpen(false); onDone() }} />}
     {reprogOpen && (
       <ReprogramacionModal row={row} nombre={inst.nombre} onClose={() => setReprogOpen(false)} onDone={() => { setReprogOpen(false); onDone() }} />
     )}

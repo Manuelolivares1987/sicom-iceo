@@ -13,6 +13,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
 import { useRouter, useSearchParams } from 'next/navigation'
 import {
+  FileUp,
   ArrowLeft, Camera, Check, X, Minus, CheckCircle2, Loader2, Ruler, AlertTriangle, Repeat,
   ChevronDown, ChevronRight, Timer, Plus, Trash2, WifiOff, Save, ClipboardList,
 } from 'lucide-react'
@@ -27,11 +28,14 @@ import { supabase } from '@/lib/supabase'
 import { withTimeout } from '@/lib/upload/with-timeout'
 import type { EnexRepuesto } from '@/lib/offline/enex-db'
 import { ObservacionesYRepuestos } from '@/components/enex/observaciones-repuestos'
+import { CertificadoFirmadoModal, type DatosCertificado } from '@/components/enex/certificado-firmado'
+import { puedeSubirCertificado } from '@/lib/enex-certificado'
 import { compressImage } from '@/lib/image/compress'
 import {
   getPendienteOffline, getPautaItemsOffline, getEjecucionItemsOffline, queueEjecucion,
   guardarFotoLocal, getFotoLocalInfo, guardarDraft, getDraft, borrarDraft,
   asignarPatenteTerreno, getPuntosOffline,
+  queueCertificado,
 } from '@/lib/offline/enex-offline'
 import { useNetworkStatus } from '@/hooks/use-calama-offline'
 import { useExigirSesion } from '@/hooks/use-exigir-sesion'
@@ -137,6 +141,7 @@ export function EjecutarServicio({ progId }: { progId: string }) {
   const qc = useQueryClient()
   const online = useNetworkStatus()
   const { perfil } = useAuth()
+  const [certAbierto, setCertAbierto] = useState(false)
   const { verificando, sinSesionOffline } = useExigirSesion()
 
   // El servicio se busca por su id, no dentro del mes en curso: un trabajo de
@@ -477,6 +482,39 @@ export function EjecutarServicio({ progId }: { progId: string }) {
     setTimeout(() => document.getElementById(`item-${it.id}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 80)
   }
 
+  // El certificado se sube cuando ESM devuelve la hoja firmada, a veces días
+  // después: no pasa por el inicio seguro, que es para salir a trabajar.
+  const ofrecerCertificado = prog?.tipo_servicio === 'calibracion' && !prog.cumplida && puedeSubirCertificado(perfil?.rol)
+
+  function abrirCertificado() {
+    if (faltaPatente) {
+      toast.error('Primero anota la patente del camión calibrado')
+      return
+    }
+    if (inicio?.estado === 'aprobado' && inicio.bloqueos.length > 0 && !retiroCapturado(inicio)) {
+      toast.error('Falta la foto del retiro de bloqueos antes de cerrar')
+      document.querySelector('[data-testid="retiro-bloqueos"]')?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+      return
+    }
+    setCertAbierto(true)
+  }
+
+  async function guardarCertificado(d: DatosCertificado) {
+    if (!prog) return
+    const r = await queueCertificado({ prog, archivos: d.archivos, fecha: d.fecha, firmante: d.firmante, ejecutor: d.ejecutor })
+    // El borrador se conserva hasta que el certificado llega de verdad.
+    if (r.synced) {
+      await borrarDraft(prog.programacion_id).catch(() => undefined)
+      try { localStorage.removeItem(claveTimer) } catch { /* no-op */ }
+    }
+    for (const k of [['enex-terreno'], ['enex-servicio', progId], ['enex-pending-count'], ['enex-bandeja']]) qc.invalidateQueries({ queryKey: k })
+    if (r.synced) toast.success('Certificado subido: la calibración quedó cumplida')
+    else if (r.error) toast.warning(`Guardado en el teléfono. No se pudo enviar (${r.error}); revisa «Por enviar»`)
+    else toast.success('Guardado en el teléfono — se envía solo cuando haya señal')
+    if (r.synced) void despacharCorreosEnex().catch(() => 0)
+    router.push('/m/enex')
+  }
+
   async function guardar(conFirmaMandante: boolean) {
     if (!prog) return
     if (conFirmaMandante && !firmaMand) { toast.error('Falta la firma del mandante'); return }
@@ -674,6 +712,21 @@ export function EjecutarServicio({ progId }: { progId: string }) {
             </button>
           </div>
         </div>
+      )}
+
+      {ofrecerCertificado && (
+        <button type="button" onClick={abrirCertificado}
+                className="flex min-h-[52px] w-full items-center gap-2.5 rounded-xl border-2 border-blue-300 bg-blue-50 px-3 py-2 text-left">
+          <FileUp className="h-5 w-5 flex-shrink-0 text-blue-700" aria-hidden="true" />
+          <span className="text-sm font-bold text-blue-900">Subir certificado firmado
+            <span className="block text-xs font-normal text-blue-800">¿Ya está hecha y ESM la firmó? Sube el PDF o la foto y queda cumplida.</span>
+          </span>
+        </button>
+      )}
+      {certAbierto && (
+        <CertificadoFirmadoModal titulo={`${prog.instalacion}${prog.patente ? ` · ${prog.patente}` : ''}`}
+                                 fechaInicial={prog.fecha_programada} onGuardar={guardarCertificado}
+                                 onClose={() => setCertAbierto(false)} />
       )}
 
       {prog.es_recobro && !prog.cumplida && (

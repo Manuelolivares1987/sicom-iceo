@@ -9,6 +9,7 @@
 // documentos/enex-informes y su URL queda en enex_ejecuciones.informe_pdf_url.
 
 import { Document, Page, Text, View, StyleSheet, Image, pdf } from '@react-pdf/renderer'
+import { esCertificadoPdf } from '@/lib/enex-certificado'
 import { supabase } from '@/lib/supabase'
 import {
   getEjecucionReporte,
@@ -866,6 +867,17 @@ export async function generarYGuardarInformeEnex(
 ): Promise<string> {
   const { reporte, items, requerimientos, seguridad } = await getEjecucionReporte(ejecucionId)
   if (!reporte) throw new Error('Ejecución no encontrada')
+
+  // Cerrado con el certificado en papel firmado: ese PDF es el informe oficial.
+  // Rehacerlo dejaría un certificado digital vacío en lugar del que firmó ESM.
+  if (esCertificadoPdf(reporte.firma_mandante_url)) {
+    const firmado = reporte.firma_mandante_url!
+    if (reporte.informe_pdf_url !== firmado) {
+      const { error } = await supabase.rpc('rpc_enex_guardar_informe_pdf', { p_ejecucion_id: ejecucionId, p_url: firmado })
+      if (error) throw error
+    }
+    return firmado
+  }
 
   // Pre-cargar imágenes como data URLs (logo, firmas, fotos de ítems, evidencias)
   const logoUrl = await aDataUrl(`${window.location.origin}/images/logo_empresa_2.png`)

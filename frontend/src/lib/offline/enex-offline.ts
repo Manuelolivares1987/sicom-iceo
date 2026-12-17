@@ -6,12 +6,13 @@
 import { haySesionServidor } from '@/lib/supabase'
 import {
   getTerrenoPendientes, getPautaItems, ejecutarPauta, getEjecucionItems, getPendientePorId,
-  subirEvidenciaEnex, subirFirmaEnex, getPlanTareasDia, guardarRepuestosEnex,
+  subirEvidenciaEnex, subirFirmaEnex, getPlanTareasDia, guardarRepuestosEnex, subirCertificadoFirmado, cerrarConCertificado,
   terrenoCamion, terrenoServicio, porReprogramar, zonaTerreno, getTerrenoInstalaciones, getLugarItemsTodas,
   type EnexPendiente, type EnexPautaItem, type EnexItemResultado, type EnexPlanTarea,
   type EnexTerrenoInstalacion, type EnexLugarItem, type TipoServicio,
 } from '@/lib/services/enex'
 import { withTimeout } from '@/lib/upload/with-timeout'
+import { esPdf, fotosAPdf } from '@/lib/enex-certificado'
 import { enexDB, newId, type EnexPending, type EnexPendItem, type EnexDraft, type EnexRepuesto } from './enex-db'
 
 const isOnline = () => (typeof navigator === 'undefined' ? true : navigator.onLine)
@@ -55,6 +56,7 @@ export async function getPendientesOffline(anio: number, mes: number): Promise<E
   if (pend.length === 0) return base
   const porProg = new Map(pend.map((p) => [p.programacion_id, p]))
   return base.map((r) => {
+    if (r.cumplida) return r
     const p = porProg.get(r.programacion_id)
     if (!p) return r
     return { ...r, estado: p.con_mandante ? 'cumplida' : 'ejecutada', cumplida: r.cumplida || p.con_mandante }
@@ -515,7 +517,9 @@ async function enviarCola(): Promise<SyncResult> {
       })
     }
   }
-  return { ok, failed }
+  // Al final: el certificado firmado cierra lo que ya subió (patente, avance).
+  const cert = await enviarCertificados()
+  return { ok: ok + cert.ok, failed: failed + cert.failed }
 }
 
 /** El motivo, en palabras de terreno. */
@@ -537,6 +541,7 @@ async function limpiarBlobsSubidos(): Promise<void> {
   const db = enexDB()
   const usados = new Set<string>()
   for (const p of await db.pending.toArray()) blobIdsDe(p).forEach((id) => usados.add(id))
+  for (const c of await db.cache.where('key').startsWith('op:').toArray()) ((c.value as EnexOp).blob_ids ?? []).forEach((id) => usados.add(id))
   for (const d of await db.drafts.toArray()) {
     for (const di of Object.values(d.items ?? {})) {
       for (const f of [...(di.antes ?? []), ...(di.despues ?? [])]) if (f.blob_id) usados.add(f.blob_id)
@@ -591,7 +596,14 @@ export async function descartarEnex(localId: string): Promise<void> {
     return
   }
   const ops = await db.cache.where('key').startsWith('op:').toArray()
-  for (const c of ops) if ((c.value as EnexOp).id === localId) await db.cache.delete(c.key)
+  for (const c of ops) {
+    const o = c.value as EnexOp
+    if (o.id !== localId) continue
+    for (const b of o.blob_ids ?? []) await db.blobs.delete(b).catch(() => undefined)
+    await db.cache.delete(c.key)
+    // Descartado el certificado, el servicio deja de verse cumplido.
+    if (o.tipo === 'certificado' && o.programacion_id) await quitarCierreLocal(o.programacion_id)
+  }
 }
 
 export async function getBandejaEnex(): Promise<EnexBandejaRow[]> {
@@ -682,7 +694,7 @@ export async function pantallasDisponiblesOffline(): Promise<boolean> {
 
 export type EnexOp = {
   id: string
-  tipo: 'camion' | 'servicio' | 'por_reprogramar' | 'zona'
+  tipo: 'camion' | 'servicio' | 'por_reprogramar' | 'zona' | 'certificado'
   titulo: string
   programacion_id?: string
   patente?: string
@@ -693,6 +705,14 @@ export type EnexOp = {
   motivo?: string | null
   lugar_id?: string
   hacer?: boolean
+  // Certificado firmado en papel: un PDF, o las fotos de las hojas.
+  blob_ids?: string[]
+  /** Ya subido: si se corta después, el reintento no lo vuelve a subir. */
+  url?: string | null
+  /** Archivos de este teléfono que este reemplaza (pudieron alcanzar a llegar). */
+  urls_previas?: string[]
+  firmante?: string
+  ejecutor?: string | null
   created_at: string
   intentos?: number
   error?: string | null
@@ -700,12 +720,13 @@ export type EnexOp = {
 
 const ETIQUETA_OP: Record<EnexOp['tipo'], string> = {
   camion: 'Patente', servicio: 'Servicio nuevo', por_reprogramar: 'No se hizo', zona: 'Zona',
+  certificado: 'Certificado',
 }
 const keyLocal = (progId: string) => `local:${progId}`
 const keyPatch = (progId: string) => `patch:${progId}`
 const keyZonasDia = (fecha: string) => `zonasdia:${fecha}`
 
-type PatchTerreno = Partial<Pick<EnexPendiente, 'patente' | 'instalacion' | 'por_reprogramar_motivo' | 'por_reprogramar_at' | 'es_comodin'>>
+type PatchTerreno = Partial<Pick<EnexPendiente, 'patente' | 'instalacion' | 'por_reprogramar_motivo' | 'por_reprogramar_at' | 'es_comodin' | 'estado' | 'cumplida'>>
 
 async function encolarOp(op: Omit<EnexOp, 'id' | 'created_at'>): Promise<void> {
   const created_at = new Date().toISOString()
@@ -746,7 +767,8 @@ async function aplicarCambiosTerreno(base: EnexPendiente[], periodo?: { anio: nu
 
 async function enviarCambiosTerreno(): Promise<SyncResult> {
   const db = enexDB()
-  const ops = (await db.cache.where('key').startsWith('op:').toArray()).sort((a, b) => a.key.localeCompare(b.key))
+  const ops = (await db.cache.where('key').startsWith('op:').toArray())
+    .filter((r) => (r.value as EnexOp).tipo !== 'certificado').sort((a, b) => a.key.localeCompare(b.key))
   let ok = 0, failed = 0
   for (const row of ops) {
     if (!isOnline()) break
@@ -775,6 +797,103 @@ async function enviarCambiosTerreno(): Promise<SyncResult> {
     } catch (e) {
       failed++
       await db.cache.put({ ...row, value: { ...o, intentos: (o.intentos ?? 0) + 1, error: mensajeError(e) } })
+    }
+  }
+  return { ok, failed }
+}
+
+// ── Certificado firmado en papel ────────────────────────────────────────────
+
+/** Un PDF de 15 MB con poca señal necesita más que una foto. */
+export const SUBIDA_CERTIFICADO_MS = 240_000
+
+async function quitarCierreLocal(progId: string): Promise<void> {
+  const row = await enexDB().cache.get(keyPatch(progId))
+  if (!row) return
+  const { estado: _e, cumplida: _c, ...resto } = row.value as PatchTerreno
+  if (Object.keys(resto).length === 0) await enexDB().cache.delete(row.key)
+  else await enexDB().cache.put({ ...row, value: resto })
+}
+
+/**
+ * Deja el certificado en el teléfono y lo manda por la misma cola. Nunca espera
+ * a la red más que «Guardar» (ESPERA_GUARDAR_MS).
+ */
+export async function queueCertificado(p: {
+  prog: EnexPendiente; archivos: Blob[]; fecha: string; firmante: string; ejecutor?: string | null
+}): Promise<{ synced: boolean; error?: string | null }> {
+  const db = enexDB()
+  const progId = p.prog.programacion_id
+  // El último manda: se cambia el archivo equivocado sin subir los dos.
+  const urls_previas: string[] = []
+  for (const c of await db.cache.where('key').startsWith('op:').toArray()) {
+    const o = c.value as EnexOp
+    if (o.tipo !== 'certificado' || o.programacion_id !== progId) continue
+    urls_previas.push(...(o.urls_previas ?? []), ...(o.url ? [o.url] : []))
+    await descartarEnex(o.id)
+  }
+  const blob_ids: string[] = []
+  for (const a of p.archivos) blob_ids.push(await guardarFotoLocal(a))
+  const id = newId()
+  const created_at = new Date().toISOString()
+  const key = `op:${created_at}:${id}`
+  const op: EnexOp = { id, created_at, tipo: 'certificado', titulo: `${p.prog.instalacion} · ${p.prog.faena}`,
+    programacion_id: progId, blob_ids, urls_previas, fecha: p.fecha, firmante: p.firmante, ejecutor: p.ejecutor ?? null }
+  await parchar(progId, { estado: 'cumplida', cumplida: true })
+  await db.cache.put({ key, value: op, updated_at: created_at })
+  if (!isOnline()) return { synced: false }
+  await Promise.race([
+    syncEnexPending().catch(() => undefined),
+    new Promise((r) => setTimeout(r, ESPERA_GUARDAR_MS)),
+  ])
+  const queda = await db.cache.get(key)
+  return queda ? { synced: false, error: (queda.value as EnexOp).error ?? null } : { synced: true }
+}
+
+async function enviarCertificados(): Promise<SyncResult> {
+  const db = enexDB()
+  const ops = (await db.cache.where('key').startsWith('op:').toArray()).sort((a, b) => a.key.localeCompare(b.key))
+  const pendientes = new Set((await db.pending.toArray()).map((p) => p.programacion_id))
+  let ok = 0, failed = 0
+  for (const row of ops) {
+    if ((row.value as EnexOp).tipo !== 'certificado') continue
+    if (!isOnline()) break
+    // Se relee: mientras salía otro envío pudieron descartarlo o cambiarlo.
+    const sigueEnCola = async () => !!(await db.cache.get(row.key))
+    const vigente = await db.cache.get(row.key)
+    if (!vigente) continue
+    let o = vigente.value as EnexOp
+    const progId = o.programacion_id!
+    // Espera su turno: la patente, el servicio nuevo o el avance van primero.
+    if (pendientes.has(progId) || ops.some((r) => {
+      const x = r.value as EnexOp
+      return x.tipo !== 'certificado' && x.programacion_id === progId
+    })) continue
+    try {
+      if (!o.url) {
+        const filas = (await db.blobs.bulkGet(o.blob_ids ?? [])).filter((b) => !!b)
+        if (filas.length === 0) throw new Error('El archivo ya no está en el teléfono: súbelo de nuevo')
+        const blobs = filas.map((b) => b!.blob)
+        const pdf = blobs.length === 1 && esPdf({ type: filas[0]!.mime }) ? blobs[0] : await fotosAPdf(blobs)
+        const url = await withTimeout(subirCertificadoFirmado(pdf, progId, o.fecha!), SUBIDA_CERTIFICADO_MS, 'certificado')
+        o = { ...o, url }
+        if (!(await sigueEnCola())) continue
+        await db.cache.put({ ...row, value: o })
+      }
+      await withTimeout(cerrarConCertificado({ programacionId: progId, url: o.url!, fecha: o.fecha!,
+        firmante: o.firmante!, ejecutor: o.ejecutor, previas: o.urls_previas }), REGISTRO_MS, 'registro')
+      await db.cache.put({ key: `correo:${progId}`, value: { programacion_id: progId, cierre: true, intentos: 0 },
+        updated_at: new Date().toISOString() })
+      // Si lo cambiaron mientras se registraba, el cierre en pantalla es del nuevo.
+      if (await sigueEnCola()) await db.cache.delete(keyPatch(progId))
+      await db.cache.delete(row.key)
+      for (const b of o.blob_ids ?? []) await db.blobs.delete(b)
+      ok++
+    } catch (e) {
+      failed++
+      if (await sigueEnCola()) {
+        await db.cache.put({ ...row, value: { ...o, intentos: (o.intentos ?? 0) + 1, error: mensajeError(e) } })
+      }
     }
   }
   return { ok, failed }
