@@ -70,7 +70,7 @@ function BotonZip({ filas, nombre, token }: { filas: ServicioEsm[]; nombre: stri
         (n, total) => setTexto(`Bajando ${n} de ${total}…`),
         (f) => (f.cumplida ? 'Firmado' : 'Falta su firma'),
       )
-      setTexto(r.fallidos.length ? `No se pudieron bajar ${r.fallidos.length}: ${r.fallidos.join(', ')}` : `Listo: ${r.incluidos} informes.`)
+      setTexto(r.fallidos.length ? `No se pudieron bajar ${r.fallidos.length}: ${r.fallidos.join(', ')}` : `Listo: ${r.incluidos} ${r.incluidos === 1 ? 'informe' : 'informes'}.`)
       void registrarDescargaEsm(token, `ZIP con ${r.incluidos} informes`)
     } catch {
       setTexto('No se pudo armar el ZIP. Revise su conexión e intente de nuevo.')

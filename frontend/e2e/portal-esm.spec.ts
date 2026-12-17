@@ -77,3 +77,44 @@ test('Portal ESM: cuenta de otro portal o sesión vencida vuelve al ingreso dici
   await expect(page.getByText(/no tiene acceso a este portal/)).toBeVisible()
   await expect(page.getByRole('button', { name: 'Ingresar' })).toBeVisible()
 })
+
+test('Admin crea la cuenta ESM: clave temporal una sola vez y mensaje listo con el enlace', async ({ page, conSesion, fake }) => {
+  fake.comoPerfil({ rol: 'administrador', nombre_completo: 'Admin Prueba' }, null)
+  const cuentas: Record<string, unknown>[] = []
+  fake.rpcs.rpc_admin_portal_flota_listar = () => []
+  fake.rpcs.rpc_admin_portal_esm_listar = () => [...cuentas]
+  fake.rpcs.rpc_admin_portal_esm_crear = (a) => {
+    cuentas.push({ id: 'c-1', email: a.p_email, nombre: a.p_nombre, activo: true, debe_cambiar: true, bloqueado: false,
+      ultimo_acceso_at: null, n_ingresos: 0, n_descargas: 0, clave: a.p_password })
+    return 'c-1'
+  }
+  await conSesion()
+  await page.goto('/dashboard/admin/portal-usuarios/')
+  await expect(page.getByText('ESM todavía no tiene cuenta.', { exact: false })).toBeVisible()
+  await page.getByRole('button', { name: 'Crear cuenta ESM' }).click()
+  await page.getByLabel(/Correo \(será el usuario\)/).fill('esm@prueba.cl')
+  await page.getByRole('button', { name: 'Crear cuenta', exact: true }).click()
+  const mensaje = page.getByText(/Contraseña temporal:/)
+  await expect(mensaje).toContainText('/portal-esm/')
+  await expect(mensaje).toContainText(String(cuentas[0].clave))
+  await page.getByRole('button', { name: 'Listo' }).click()
+  await expect(page.getByText('Nunca ha ingresado', { exact: false })).toBeVisible()
+})
+
+test('Portal ESM: ZIP de lo filtrado con índice', async ({ page, fake }) => {
+  fake.rpcs.rpc_portal_esm_registrar_descarga = () => null
+  fake.rpcs.rpc_portal_esm_datos = () => ({
+    cuenta: { nombre: 'ESM', empresa: 'ESM', email: 'x@x.cl', debe_cambiar: false }, generado_at: new Date().toISOString(),
+    servicios: [servicio(1), servicio(2, { faena: 'Spence' })], agenda: [],
+  })
+  await page.route('**/i/*.pdf', (r) => r.fulfill({ contentType: 'application/pdf', headers: { 'access-control-allow-origin': '*' }, body: '%PDF-1.4' }))
+  await page.addInitScript(() => localStorage.setItem('portal-esm-sesion', JSON.stringify({
+    token: 'pf_x', expira_at: new Date(Date.now() + 3_600_000).toISOString(), nombre: 'ESM', empresa: 'ESM', email: 'x@x.cl', debe_cambiar: false })))
+  await page.goto('/portal-esm/')
+  await page.getByRole('button', { name: 'Informes', exact: true }).click()
+  await page.getByLabel('Faena', { exact: true }).selectOption('Spence')
+  const bajada = page.waitForEvent('download')
+  await page.getByRole('button', { name: 'Descargar 1 en ZIP' }).click()
+  expect((await bajada).suggestedFilename()).toBe('Informes ESM Spence.zip')
+  await expect(page.getByText('Listo: 1 informe.')).toBeVisible()
+})
