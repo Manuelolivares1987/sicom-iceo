@@ -615,6 +615,12 @@ export function EjecutarServicio({ progId }: { progId: string }) {
       <div className="rounded-xl border border-gray-200 bg-white p-3">
         <div className="text-sm font-bold text-gray-900">{prog.instalacion}{prog.patente ? ` · ${prog.patente}` : ''}</div>
         <div className="text-xs text-gray-500">{prog.faena} · {labelServicio(prog.tipo_servicio)}</div>
+        {/* [MIG777] Número único del servicio: lo asigna el servidor cuando el
+            servicio sube por primera vez (sin señal todavía no existe). */}
+        {prog.numero_servicio && (
+          <div className="mt-0.5 inline-block rounded bg-gray-900 px-1.5 py-0.5 font-mono text-[11px] font-bold text-white"
+               data-testid="numero-servicio">N° {prog.numero_servicio}</div>
+        )}
         <div className="mt-1 text-[11px] text-gray-500">{prog.pauta_nombre}{prog.pauta_borrador ? ' (borrador)' : ''}</div>
         {itemPapel ? (
           <div className="mt-2 flex items-center justify-between text-[11px] text-gray-500">

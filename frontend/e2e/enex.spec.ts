@@ -19,6 +19,7 @@ function servidorEnex(fake: FakeSupabase) {
     instalacion_tipo: 'estanque', patente: null, linea: null, faena_id: 'f-lb', faena_codigo: 'LB', faena: 'Lomas Bayas',
     pauta_id: PAUTA, pauta_nombre: 'Mantención estanque', pauta_borrador: false, pauta_items: 1,
     ejecucion_id: null, estado: 'pendiente', cumplida: false, es_recobro: false, es_comodin: false, origen: 'plan',
+    numero_servicio: 'MAN-100007',
   }]
   fake.tablas.enex_pauta_items = [{
     id: ITEM, pauta_id: PAUTA, bloque: 'Estanque', bloque_orden: 1, orden: 1, codigo: 'E-01',
@@ -87,6 +88,8 @@ test('ENEX: servicio completo en modo avión (fotos antes/después + firma) y su
   await page.getByRole('button', { name: /Agenda del mes/ }).click()
   await page.getByText('Estanque LB-01').first().click()
   await expect(page).toHaveURL(new RegExp(`/m/enex/servicio/\\?id=${PROG}`))
+  // [MIG777] El número único del servicio se ve en la cabecera (también sin señal).
+  await expect(page.getByTestId('numero-servicio')).toHaveText('N° MAN-100007')
   await marcarOk(page)
   const fotos = page.locator('input[type="file"]')
   await fotos.nth(0).setInputFiles(FOTO)                                       // antes

@@ -495,7 +495,7 @@ function CeldaModal({ anio, mes, inst, servicio, row, onClose, onDone }: {
 
         {modo === 'ver' && row.cumplida ? (
           <div className="space-y-2 text-sm">
-            <p><b>OT:</b> {row.ot_numero ?? '—'} · <b>Fecha:</b> {row.fecha_ejecucion ?? '—'}</p>
+            <p><b>N° servicio:</b> <span className="font-mono">{row.numero_servicio ?? '—'}</span> · <b>OT:</b> {row.ot_numero ?? '—'} · <b>Fecha:</b> {row.fecha_ejecucion ?? '—'}</p>
             <p><b>Ejecutor:</b> {row.ejecutor ?? '—'}</p>
             {row.ejec_observacion && <p className="text-gray-600">{row.ejec_observacion}</p>}
             <p><b>Firmó (mandante):</b> {row.firmante_mandante_nombre ?? '—'}</p>

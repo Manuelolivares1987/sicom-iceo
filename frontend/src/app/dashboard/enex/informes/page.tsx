@@ -89,7 +89,7 @@ export default function EnexInformesPage() {
       .filter((r) => !tipoSel || r.tipo_servicio === tipoSel)
       .filter((r) => !dia || (r.fecha_ejecucion ?? '').slice(0, 10) === dia)
       .filter((r) => !q || r.instalacion.toLowerCase().includes(q) ||
-        (r.ot_numero ?? '').toLowerCase().includes(q) || (r.ejecutor ?? '').toLowerCase().includes(q))
+        (r.ot_numero ?? '').toLowerCase().includes(q) || (r.numero_servicio ?? '').toLowerCase().includes(q) || (r.ejecutor ?? '').toLowerCase().includes(q))
   }, [informes, tipoSel, dia, buscar])
 
   const conPdf = filtrados.filter((r) => r.informe_pdf_url).length
@@ -399,6 +399,7 @@ export default function EnexInformesPage() {
               <table className="w-full text-sm">
                 <thead>
                   <tr className="border-b text-xs text-gray-500">
+                    <th className="p-2 text-left">N° servicio</th>
                     <th className="p-2 text-left">Fecha ejec.</th>
                     <th className="p-2 text-left">Instalación</th>
                     <th className="p-2 text-left">Faena</th>
@@ -412,6 +413,7 @@ export default function EnexInformesPage() {
                 <tbody>
                   {filtrados.map((r) => (
                     <tr key={r.programacion_id} className="border-b hover:bg-gray-50/50">
+                      <td className="p-2 whitespace-nowrap font-mono text-xs font-semibold">{r.numero_servicio ?? '—'}</td>
                       <td className="p-2 whitespace-nowrap">{fmtFecha(r.fecha_ejecucion)}</td>
                       <td className="p-2 font-medium">{r.instalacion}{r.patente ? ` · ${r.patente}` : ''}</td>
                       <td className="p-2 text-gray-500">{r.faena}</td>
