@@ -111,3 +111,89 @@ test('Inicio seguro: sin visto bueno no se ve la pauta; con visto bueno aparece 
   await sinPantallaDeError(page)
   expect(erroresJs).toEqual([])
 })
+
+// Faena 16-12-2026: dos bloqueos con sus 4 fotos y la app insistía en «faltan
+// los bloqueos con sus 2 fotos». Faltaba el punto, pero su campo se veía como un
+// cuadrito en blanco al lado del basurero (que sale recién con el 2.º bloqueo).
+test('Inicio seguro: dos bloqueos en teléfono angosto — el punto se ve, dice qué falta y envía los dos', async ({ page, conSesion, fake, erroresJs }) => {
+  test.slow()
+  const srv = servidor(fake)
+  await page.route('**/api/inicio-seguro/correo/**', (r) => r.fulfill({ json: { ok: true } }))
+  await page.setViewportSize({ width: 360, height: 760 })
+  await conSesion()
+  await page.goto(`/m/enex/servicio/?id=${PROG}`)
+  await expect(page.getByTestId('inicio-seguro')).toBeVisible({ timeout: 30_000 })
+
+  await page.getByPlaceholder(/Cambio de filtro/).fill('Cambio de contactor en tablero')
+  await page.getByText('Técnico Uno', { exact: true }).click()
+  await page.getByText('Interacción con Energía Hidráulica').click()
+  const si = page.getByRole('radio', { name: 'Sí' })
+  for (let i = 0; i < await si.count(); i++) await si.nth(i).click()
+  await page.getByPlaceholder(/Pasos de la tarea/).fill('1. Cortar y bloquear el tablero. 2. Medir energía cero. 3. Cambiar el contactor.')
+  await page.locator('section', { hasText: 'Leyó y entendió la ART' }).getByRole('checkbox', { name: 'Técnico Uno' }).check()
+
+  await page.getByRole('button', { name: /Otro punto de bloqueo/ }).click()
+  const puntos = page.getByLabel(/Punto de bloqueo/)
+  await expect(puntos).toHaveCount(2)
+  for (const i of [0, 1]) expect((await puntos.nth(i).boundingBox())!.width).toBeGreaterThan(200)
+  // Al poner una foto su selector desaparece: el siguiente pasa a ser el primero.
+  for (const n of [1, 2]) {
+    await page.getByLabel('Candado y tarjeta desde la galería').first().setInputFiles(FOTO)
+    await expect(page.getByAltText('Candado y tarjeta')).toHaveCount(n)
+    await page.getByLabel('Energía cero (medición) desde la galería').first().setInputFiles(FOTO)
+    await expect(page.getByAltText('Energía cero (medición)')).toHaveCount(n)
+  }
+
+  const pedir = page.getByRole('button', { name: /Pedir visto bueno/ })
+  await pedir.click()
+  await expect(page.getByText(/falta: bloqueo 1: escribir dónde está el bloqueo · bloqueo 2: escribir dónde está el bloqueo$/i).first()).toBeVisible()
+  await expect(page.getByText(/sus 2 fotos|Falta esta foto/)).toHaveCount(0)
+  await expect(puntos.nth(0)).toBeFocused()
+  await expect(puntos.nth(0)).toHaveAttribute('aria-invalid', 'true')
+  await page.screenshot({ path: 'test-results/capturas-inicio-seguro/09-dos-bloqueos-sin-punto.png' })
+  expect(srv.fila()).toBeFalsy()
+
+  await puntos.nth(0).fill('Tablero TG-1, automático 3')
+  await expect(page.getByText('Escribe dónde está puesto el candado.')).toHaveCount(1)
+  // Cambiar una foto y escribir mientras se guarda: no se pierde lo escrito.
+  await page.getByRole('button', { name: 'Quitar foto Candado y tarjeta' }).nth(1).click()
+  await page.getByLabel('Candado y tarjeta desde la galería').setInputFiles(FOTO)
+  await puntos.nth(1).fill('Tablero TG-2, general')
+  await expect(page.getByAltText('Candado y tarjeta')).toHaveCount(2)
+  await expect(puntos.nth(1)).toHaveValue('Tablero TG-2, general')
+
+  await pedir.click()
+  await expect(page.getByTestId('inicio-seguro-esperando')).toBeVisible()
+  const enviados = srv.fila()!.bloqueos as { punto: string; foto_bloqueo: string; foto_energia_cero: string }[]
+  expect(enviados.map((x) => x.punto)).toEqual(['Tablero TG-1, automático 3', 'Tablero TG-2, general'])
+  expect(enviados.every((x) => x.foto_bloqueo && x.foto_energia_cero)).toBe(true)
+  expect(erroresJs).toEqual([])
+})
+
+test('Inicio seguro: quitar un bloqueo mientras se guarda la foto de otro no la deja en el equivocado', async ({ page, conSesion, fake }) => {
+  servidor(fake)
+  await conSesion()
+  await page.goto(`/m/enex/servicio/?id=${PROG}`)
+  await expect(page.getByTestId('inicio-seguro')).toBeVisible({ timeout: 30_000 })
+  const otro = page.getByRole('button', { name: /Otro punto de bloqueo/ })
+  await otro.click()
+  await otro.click()
+  const puntos = page.getByLabel(/Punto de bloqueo/)
+  for (const [i, t] of ['A', 'B', 'C'].entries()) await puntos.nth(i).fill(`Tablero ${t}`)
+
+  // Foto para B y quitar A en el mismo instante: la foto todavía se está guardando.
+  await page.evaluate((b64) => {
+    const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0))
+    const dt = new DataTransfer()
+    dt.items.add(new File([bytes], 'candado.jpg', { type: 'image/jpeg' }))
+    const entrada = document.querySelectorAll<HTMLInputElement>('input[aria-label="Candado y tarjeta desde la galería"]')[1]
+    entrada.files = dt.files
+    entrada.dispatchEvent(new Event('change', { bubbles: true }))
+    document.querySelector<HTMLButtonElement>('button[aria-label="Quitar bloqueo 1"]')!.click()
+  }, FOTO.buffer.toString('base64'))
+
+  await expect(puntos).toHaveCount(2)
+  await expect(page.locator('#bloqueo-0-fotoBloqueo').getByAltText('Candado y tarjeta')).toBeVisible()
+  await expect(puntos.nth(0)).toHaveValue('Tablero B')
+  await expect(page.locator('#bloqueo-1-fotoBloqueo').getByAltText('Candado y tarjeta')).toHaveCount(0)
+})
