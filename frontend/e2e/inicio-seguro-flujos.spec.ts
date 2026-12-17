@@ -241,3 +241,52 @@ test('Escalamiento: a los 10 min sin respuesta se pide el correo a la jefatura, 
   await captura(page, '09-escalado')
   expect(tipos.filter((t) => t === 'escalamiento')).toHaveLength(1)
 })
+
+// 17-12-2026: en faena «la app no deja cerrar». El botón estaba gris sin decir por qué.
+test('Cierre: «Cerrar» siempre responde, muestra todo lo que falta, lleva a cada punto y lo deja registrado', async ({ page, conSesion, fake, erroresJs }) => {
+  const st = servidor(fake)
+  fake.rpcs.rpc_registrar_error_cliente = () => null
+  st.fila = aprobado()
+  await page.route('**/inicio-seguro/foto.jpg', (r) => r.fulfill({ body: FOTO.buffer, contentType: 'image/jpeg' }))
+  await conSesion()
+  await page.goto(`/m/enex/servicio/?id=${PROG}`)
+  const cerrar = page.getByRole('button', { name: /Cerrar \(cumplida\)/ })
+  await expect(cerrar).toBeEnabled({ timeout: 30_000 })
+  await cerrar.click()
+
+  const lista = page.getByTestId('falta-para-cerrar')
+  await expect(lista.getByText('Faltan 3 cosas para cerrar')).toBeVisible()
+  await expect(lista.getByText(/No hay ninguna actividad de la pauta marcada/)).toBeVisible()
+  await expect(lista.getByText(/Falta la foto del retiro de bloqueos/)).toBeVisible()
+  await captura(page, '10-falta-para-cerrar')
+  expect(fake.tablas.ejecuciones_enex).toHaveLength(0)
+
+  await expect.poll(() => fake.rpcLlamadas('rpc_registrar_error_cliente').filter((c) => JSON.stringify(c).includes('cierre_enex')).length).toBe(1)
+
+  await lista.getByText(/Falta la firma del mandante/).click()
+  await expect(page.getByPlaceholder('Nombre de quien firma (ESM/ENEX)')).toBeInViewport()
+  await expect(lista.getByRole('list')).toHaveCount(0)
+  expect(erroresJs).toEqual([])
+})
+
+test('Cierre: un retiro de bloqueos ya registrado no se vuelve a pedir aunque el estado guardado esté atrasado', async ({ page, conSesion, fake }) => {
+  const st = servidor(fake)
+  fake.rpcs.rpc_registrar_error_cliente = () => null
+  st.fila = aprobado()
+  // El servidor recibe el retiro, pero el teléfono sigue viendo «aprobado».
+  fake.rpcs.rpc_inicio_seguro_cerrar = () => null
+  await page.route('**/inicio-seguro/foto.jpg', (r) => r.fulfill({ body: FOTO.buffer, contentType: 'image/jpeg' }))
+  await conSesion()
+  await page.goto(`/m/enex/servicio/?id=${PROG}`)
+  const retiro = page.getByTestId('retiro-bloqueos')
+  await retiro.getByLabel('Bloqueo retirado desde la galería').setInputFiles(FOTO, { timeout: 30_000 })
+  await retiro.getByRole('button', { name: /Registrar/ }).click()
+  await expect(page.getByText('Retiro de bloqueos registrado')).toBeVisible()
+
+  await page.reload()
+  await expect(page.getByText('Retiro de bloqueos registrado')).toBeVisible({ timeout: 30_000 })
+  await page.getByRole('button', { name: /Cerrar \(cumplida\)/ }).click()
+  const lista = page.getByTestId('falta-para-cerrar')
+  await expect(lista.getByText(/Falta la firma del mandante/)).toBeVisible()
+  await expect(lista.getByText(/retiro de bloqueos/)).toHaveCount(0)
+})

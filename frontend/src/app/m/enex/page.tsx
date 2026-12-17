@@ -26,6 +26,7 @@ import { SinSesionOffline } from '@/components/enex/sin-sesion-offline'
 import { BandejaPorEnviar } from '@/components/enex/bandeja-por-enviar'
 import { ListoSinSenal } from '@/components/enex/listo-sin-senal'
 import { enviarRetirosPendientes } from '@/components/enex/inicio-seguro'
+import { enviarCierresFrenados } from '@/lib/offline/enex-cierre-frenado'
 import { soyAprobador } from '@/lib/services/inicio-seguro'
 import { resumenAtrasados } from '@/lib/enex-atrasados'
 
@@ -58,7 +59,7 @@ export default function EnexTerrenoHome() {
   const mes = periodo?.mes ?? 1
   const online = useNetworkStatus()
   // [MIG735] Retiros de bloqueo fotografiados sin señal: se mandan al volver la señal.
-  useEffect(() => { if (online) void enviarRetirosPendientes() }, [online])
+  useEffect(() => { if (online) { void enviarRetirosPendientes(); void enviarCierresFrenados() } }, [online])
   const { data: aprobador = false } = useQuery({ queryKey: ['inicio-seguro-aprobador'], queryFn: soyAprobador, enabled: online, staleTime: 30 * 60_000 })
   const [descargaMsg, setDescargaMsg] = useState('')
 
