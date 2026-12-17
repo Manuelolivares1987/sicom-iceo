@@ -11,11 +11,16 @@ function limpiar(s: string): string {
   return s.replace(/[\\/:*?"<>|]+/g, '-').replace(/\s+/g, ' ').trim().slice(0, 120)
 }
 
-function servicio(r: EnexPanelRow): string {
+/** Lo que usa el ZIP: también lo arma el portal ESM, que no recibe la fila completa. */
+export type FilaInformeZip = Pick<EnexPanelRow,
+  'numero_servicio' | 'fecha_ejecucion' | 'faena' | 'instalacion' | 'patente' | 'tipo_servicio' | 'ot_numero' |
+  'ejecutor' | 'cumplida' | 'firma_tecnico_lista' | 'informe_pdf_url'>
+
+function servicio(r: FilaInformeZip): string {
   return labelServicio(r.tipo_servicio)
 }
 
-function estadoFirmas(r: EnexPanelRow): string {
+function estadoFirmas(r: FilaInformeZip): string {
   if (r.cumplida) return r.firma_tecnico_lista ? 'Cumplida' : 'Cumplida (falta firma técnico)'
   return r.firma_tecnico_lista ? 'Falta firma ESM' : 'Faltan las 2 firmas'
 }
@@ -26,16 +31,17 @@ function csv(v: string | null | undefined): string {
 }
 
 export async function descargarInformesZip(
-  filas: EnexPanelRow[],
+  filas: FilaInformeZip[],
   nombreZip: string,
   onProgreso?: (hechos: number, total: number) => void,
+  estado: (r: FilaInformeZip) => string = estadoFirmas,
 ): Promise<{ incluidos: number; sinPdf: number; fallidos: string[] }> {
   const JSZip = (await import('jszip')).default
   const zip = new JSZip()
   const usados = new Set<string>()
   const fallidos: string[] = []
   const conPdf = filas.filter((r) => r.informe_pdf_url)
-  const archivoDe = new Map<EnexPanelRow, string>()
+  const archivoDe = new Map<FilaInformeZip, string>()
 
   // Nombres primero (secuencial, para resolver duplicados sin carreras).
   for (const r of conPdf) {
@@ -78,7 +84,7 @@ export async function descargarInformesZip(
       (a.fecha_ejecucion ?? '').localeCompare(b.fecha_ejecucion ?? ''))
     .map((r) => [
       r.numero_servicio ?? '', (r.fecha_ejecucion ?? '').slice(0, 10), r.faena, r.instalacion, r.patente, servicio(r),
-      r.ot_numero, r.ejecutor, estadoFirmas(r),
+      r.ot_numero, r.ejecutor, estado(r),
       archivoDe.get(r) ?? (r.informe_pdf_url ? 'NO SE PUDO DESCARGAR' : 'SIN PDF GENERADO'),
     ].map(csv).join(';'))
   zip.file('Índice.csv', '﻿' + [cab.join(';'), ...lineas].join('\r\n'))

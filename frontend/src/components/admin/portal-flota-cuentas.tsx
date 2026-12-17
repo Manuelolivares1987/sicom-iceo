@@ -23,18 +23,19 @@ import {
 const URL_PORTAL = 'https://pilladoiceo.netlify.app/portal-flota/'
 
 // El texto que se le manda al cliente, listo para pegar en un correo.
-const mensajeAcceso = (nombre: string, email: string, password: string) =>
+const mensajeFlota = (nombre: string, email: string, password: string) =>
   `Estimado/a ${nombre}:\n\n` +
   `Le damos acceso al Portal de Flota de Pillado Empresas, donde puede revisar y descargar ` +
   `la documentación de nuestros equipos y su registro de mantenciones.\n\n` +
   `Ingreso: ${URL_PORTAL}\nUsuario: ${email}\nContraseña temporal: ${password}\n\n` +
   `Al primer ingreso el portal le pedirá definir una contraseña propia.`
 
-function Credencial({ nombre, email, password, onCerrar }: {
+export function Credencial({ nombre, email, password, onCerrar, mensaje = mensajeFlota }: {
   nombre: string; email: string; password: string; onCerrar: () => void
+  mensaje?: (nombre: string, email: string, password: string) => string
 }) {
   const [copiado, setCopiado] = useState(false)
-  const texto = mensajeAcceso(nombre, email, password)
+  const texto = mensaje(nombre, email, password)
   return (
     <div className="space-y-3">
       <p className="text-sm text-gray-700">

@@ -89,13 +89,13 @@ export type FichaEquipoPortal = {
 }
 
 // ── Sesión en el navegador ─────────────────────────────────────────────────
-export function leerSesion(): SesionPortalFlota | null {
+export function leerSesion(clave = CLAVE_SESION): SesionPortalFlota | null {
   try {
-    const raw = localStorage.getItem(CLAVE_SESION)
+    const raw = localStorage.getItem(clave)
     if (!raw) return null
     const s = JSON.parse(raw) as SesionPortalFlota
     if (!s.token || new Date(s.expira_at).getTime() <= Date.now()) {
-      localStorage.removeItem(CLAVE_SESION)
+      localStorage.removeItem(clave)
       return null
     }
     return s
@@ -104,10 +104,10 @@ export function leerSesion(): SesionPortalFlota | null {
   }
 }
 
-export function guardarSesion(s: SesionPortalFlota | null) {
+export function guardarSesion(s: SesionPortalFlota | null, clave = CLAVE_SESION) {
   try {
-    if (s) localStorage.setItem(CLAVE_SESION, JSON.stringify(s))
-    else localStorage.removeItem(CLAVE_SESION)
+    if (s) localStorage.setItem(clave, JSON.stringify(s))
+    else localStorage.removeItem(clave)
   } catch {
     /* modo privado: la sesión vive sólo en memoria */
   }

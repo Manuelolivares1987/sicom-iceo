@@ -617,6 +617,8 @@ const navGroups: NavGroup[] = [
     items: [
       { label: 'Portal del cliente', href: '/portal/login', icon: Briefcase,
         tooltip: 'Donde entra el arrendatario con su cuenta' },
+      { label: 'Portal ESM (contrato ENEX)', href: '/portal-esm', icon: Building2,
+        tooltip: 'Informes y agenda que ve ESM con su cuenta' },
       { label: 'Reporte de flota', href: '/reporte-flota', icon: Share2,
         tooltip: 'Reporte público, sin cuenta' },
       { label: 'Reporte de fiabilidad', href: '/reporte-fiabilidad', icon: BarChart3,
