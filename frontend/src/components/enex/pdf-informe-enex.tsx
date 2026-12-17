@@ -274,6 +274,7 @@ export function CertificadoCalibracion({ reporte, items, logoUrl, reqs = [] }: D
             <Text style={S.subtitle}>PN.OM.DM.MN.F.01 Movimientos Internos en Minería</Text>
           </View>
           <View style={S.metaBox}>
+            <View style={S.metaRow}><Text style={[S.metaCell, { width: 45, fontWeight: 'bold' }]}>N° Cert.</Text><Text style={[S.metaCell, { fontWeight: 'bold' }]}>{reporte.numero_servicio || '—'}</Text></View>
             <View style={S.metaRow}><Text style={[S.metaCell, { width: 45, fontWeight: 'bold' }]}>Versión</Text><Text style={S.metaCell}>1</Text></View>
             <View style={S.metaRow}><Text style={[S.metaCell, { width: 45, fontWeight: 'bold' }]}>Fecha</Text><Text style={S.metaCell}>{fmtFecha(reporte.fecha_ejecucion)}</Text></View>
             <View style={S.metaRow}><Text style={[S.metaCell, { width: 45, fontWeight: 'bold' }]}>Faena</Text><Text style={S.metaCell}>{inst?.faena?.nombre ?? ''}</Text></View>
@@ -543,6 +544,7 @@ export function OtMantenimiento({ reporte, items, logoUrl, reqs = [], seguridad 
           </View>
           <View style={S.metaBox}>
             <View style={S.metaRow}><Text style={[S.metaCell, { width: 45, fontWeight: 'bold' }]}>Fecha</Text><Text style={S.metaCell}>{fmtFecha(reporte.fecha_ejecucion)}</Text></View>
+            <View style={S.metaRow}><Text style={[S.metaCell, { width: 45, fontWeight: 'bold' }]}>N° Serv.</Text><Text style={[S.metaCell, { fontWeight: 'bold' }]}>{reporte.numero_servicio || '—'}</Text></View>
             <View style={S.metaRow}><Text style={[S.metaCell, { width: 45, fontWeight: 'bold' }]}>N° OT</Text><Text style={S.metaCell}>{reporte.ot_numero || 'No informada'}</Text></View>
             <View style={S.metaRow}><Text style={[S.metaCell, { width: 45, fontWeight: 'bold' }]}>Doc.</Text><Text style={S.metaCell}>{docId}</Text></View>
           </View>
@@ -918,7 +920,8 @@ export async function generarYGuardarInformeEnex(
   const nombre = esCalibracion ? 'certificado-calibracion' : 'ot-mantenimiento'
   // Nombre único por generación (sin upsert: el x-upsert de Storage exige
   // políticas extra y falla con RLS; además así queda histórico de versiones).
-  const path = `enex-informes/${fecha.slice(0, 4)}/${nombre}_${fecha}_${ejecucionId}_${Date.now()}.pdf`
+  const num = reporte.numero_servicio ? `${reporte.numero_servicio}_` : ''
+  const path = `enex-informes/${fecha.slice(0, 4)}/${num}${nombre}_${fecha}_${ejecucionId}_${Date.now()}.pdf`
   const { error } = await supabase.storage.from('documentos').upload(path, blob, {
     contentType: 'application/pdf', upsert: false,
   })

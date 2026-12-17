@@ -95,6 +95,8 @@ export type EnexPanelRow = {
   estado: 'ejecutada' | 'cumplida' | 'no_realizada' | null
   fecha_ejecucion: string | null
   ot_numero: string | null
+  /** [MIG777] Número único correlativo del servicio: CAL-100001 / MAN-100001 / OC-100001. */
+  numero_servicio?: string | null
   ejecutor: string | null
   ejec_observacion: string | null
   evidencia_urls: string[] | null
@@ -424,6 +426,8 @@ export async function eliminarPautaItem(itemId: string) {
 
 // ── Ejecución en terreno (MIG208) ─────────────────────────────────────────
 export type EnexPendiente = {
+  /** [MIG777] Lo asigna el servidor al crearse la ejecución (null hasta que sube). */
+  numero_servicio?: string | null
   programacion_id: string
   periodo_anio: number
   periodo_mes: number
@@ -1087,6 +1091,7 @@ export type EnexReporte = {
   estado: string
   fecha_ejecucion: string | null
   ot_numero: string | null
+  numero_servicio?: string | null
   ejecutor: string | null
   observacion: string | null
   evidencia_urls: string[] | null

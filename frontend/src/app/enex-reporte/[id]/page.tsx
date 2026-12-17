@@ -156,6 +156,7 @@ export default function EnexReportePage() {
           <div className="text-right">
             <h1 className="text-lg font-black tracking-tight text-[#0b2a4a] print:text-base">{titulo}</h1>
             <p className="text-xs text-gray-600">Contrato ENEX / ESM — {periodo}</p>
+            {reporte.numero_servicio && <p className="font-mono text-sm font-bold">N° {reporte.numero_servicio}</p>}
             {reporte.ot_numero && <p className="font-mono text-sm font-bold">OT {reporte.ot_numero}</p>}
           </div>
         </div>
