@@ -28,6 +28,8 @@ export function VolverAlPanel() {
   // [19-11-2026] El mecánico de una faena con app (Franke) tampoco tiene panel:
   // el panel lo devuelve a su app, así que el botón no llevaba a ningún lado.
   if (perfil?.rol === 'tecnico_mantenimiento' && perfil?.faena?.app_movil) return null
+  // [MIG648] Igual para quien tiene su app asignada: /dashboard lo trae de vuelta acá.
+  if (perfil?.app_terreno) return null
 
   return (
     <Link

@@ -184,3 +184,22 @@ test('ENEX: calibración en papel — sin foto de la hoja no cierra; con foto su
   await sinPantallaDeError(page)
   expect(erroresJs).toEqual([])
 })
+
+// 16-12-2026: «Hoy» decía «No tienes tareas» con 23 servicios vencidos sin cerrar.
+test('ENEX: «Hoy» avisa lo atrasado y lleva a la agenda', async ({ page, conSesion, fake }) => {
+  servidorEnex(fake)
+  const iso = (dias: number) => new Date(Date.now() + dias * 86_400_000).toLocaleDateString('sv-SE', { timeZone: 'America/Santiago' })
+  const base = fake.tablas.v_enex_terreno_pendientes[0]
+  fake.tablas.v_enex_terreno_pendientes = [
+    { ...base, instalacion: 'Semimóvil atrasado', fecha_programada: iso(-3) },
+    { ...base, programacion_id: PROG.replace('e1', 'e2'), instalacion: 'Rack por firmar', fecha_programada: iso(-1), ejecucion_id: 'ej-2', estado: 'ejecutada' },
+    { ...base, programacion_id: PROG.replace('e1', 'e3'), instalacion: 'Por reprogramar', fecha_programada: iso(-2), por_reprogramar_motivo: 'Lo pidió ESM' },
+  ]
+  await conSesion()
+  await page.goto('/m/enex/')
+  const tarjeta = page.getByTestId('enex-atrasados')
+  await expect(tarjeta).toContainText('1 servicio atrasado · 1 espera firma')
+  await tarjeta.click()
+  await expect(page.getByText('Semimóvil atrasado').first()).toBeVisible()
+  await expect(page.getByText('ATRASADO', { exact: true }).first()).toBeVisible()
+})

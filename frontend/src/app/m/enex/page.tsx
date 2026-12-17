@@ -27,6 +27,7 @@ import { BandejaPorEnviar } from '@/components/enex/bandeja-por-enviar'
 import { ListoSinSenal } from '@/components/enex/listo-sin-senal'
 import { enviarRetirosPendientes } from '@/components/enex/inicio-seguro'
 import { soyAprobador } from '@/lib/services/inicio-seguro'
+import { resumenAtrasados } from '@/lib/enex-atrasados'
 
 const MUNDO_KEY = 'enex-mundo-supervisor'
 
@@ -208,6 +209,26 @@ export default function EnexTerrenoHome() {
     () => pendMundo.filter((p) => !p.cumplida && !p.por_reprogramar_motivo && p.fecha_programada?.slice(0, 10) === hoyISO).length,
     [pendMundo, hoyISO])
   const pendMes = pendMundo.filter((p) => !p.cumplida && !p.por_reprogramar_motivo).length
+  // Lo que quedó de días anteriores: «Hoy» mostraba «No tienes tareas» con 23
+  // servicios vencidos sin cerrar (16-12-2026).
+  // También el mes anterior: si no, el día 1 desaparecía todo lo vencido.
+  const mesAnterior = useMemo(() => {
+    const [a, m] = hoyISO.split('-').map(Number)
+    return m === 1 ? { anio: a - 1, mes: 12 } : { anio: a, mes: m - 1 }
+  }, [hoyISO])
+  const { data: pendAnterior = [] } = useQuery({
+    queryKey: ['enex-terreno', mesAnterior.anio, mesAnterior.mes],
+    queryFn: () => getPendientesOffline(mesAnterior.anio, mesAnterior.mes),
+    networkMode: 'always', staleTime: 5 * 60_000, enabled: !!hoyISO && vista === 'hoy',
+  })
+  const atrasadosMes = useMemo(() => resumenAtrasados(pendMundo, hoyISO), [pendMundo, hoyISO])
+  const atrasados = useMemo(
+    () => resumenAtrasados([...pendAnterior.filter((p) => !mundo || mundoDeLinea(p.linea) === mundo), ...pendMundo], hoyISO),
+    [pendAnterior, pendMundo, mundo, hoyISO])
+  const verAtrasados = () => {
+    if (atrasadosMes.total === 0) setPeriodo(mesAnterior)
+    setVista('mes')
+  }
   // Lo de hoy en el OTRO mundo: con el selector recordado del día anterior se
   // veía «No tienes tareas para hoy» teniendo trabajo al lado.
   const otroMundo: Mundo = mundo === 'lubricante' ? 'combustible' : 'lubricante'
@@ -226,7 +247,8 @@ export default function EnexTerrenoHome() {
   if (!periodo) return <div className="flex justify-center py-10"><Spinner /></div>
 
   return (
-    <div className="p-3 space-y-3">
+    // pb-24: los botones flotantes no tapan lo último de la lista.
+    <div className="p-3 pb-24 space-y-3">
       {/* [26-11-2026] Con quién está conectado y cómo salir: en Calama un
           supervisor no podía cambiar de cuenta en el teléfono. */}
       <div className="flex items-center gap-2">
@@ -301,7 +323,7 @@ export default function EnexTerrenoHome() {
 
       {/* Vista: Hoy vs Agenda del mes */}
       <div className="grid grid-cols-2 gap-2">
-        <button onClick={() => setVista('hoy')}
+        <button onClick={() => { setVista('hoy'); setPeriodo(hoy()) }}
           className={`flex items-center justify-center gap-1.5 rounded-lg border-2 py-2 text-sm font-semibold ${vista === 'hoy' ? 'border-blue-500 bg-blue-600 text-white' : 'border-gray-200 bg-white text-gray-600'}`}>
           <Sun className="h-4 w-4" /> Hoy
           {pendHoy > 0 && <span className={`rounded-full px-1.5 text-[11px] ${vista === 'hoy' ? 'bg-white/25' : 'bg-blue-100 text-blue-700'}`}>{pendHoy}</span>}
@@ -320,6 +342,21 @@ export default function EnexTerrenoHome() {
           <span className="min-w-[120px] text-center text-sm font-semibold">{MESES[mes - 1]} {anio}</span>
           <button onClick={() => cambiarMes(1)} className="rounded-lg border bg-white px-2 py-1.5"><ChevronRight className="h-4 w-4" /></button>
         </div>
+      )}
+
+      {vista === 'hoy' && atrasados.total > 0 && (
+        <button onClick={verAtrasados} data-testid="enex-atrasados"
+                className="flex min-h-11 w-full items-center gap-2 rounded-xl border-2 border-red-300 bg-red-50 p-2.5 text-left active:bg-red-100">
+          <AlertTriangle className="h-5 w-5 shrink-0 text-red-600" aria-hidden="true" />
+          <span className="flex-1">
+            <span className="block text-sm font-bold text-red-900">{atrasados.titulo}</span>
+            <span className="block text-xs text-red-800">
+              El más antiguo: {fmtDiaLargo(atrasados.masAntigua!).toLowerCase()}.{atrasadosMes.total > 0 && atrasados.total > atrasadosMes.total &&
+                ` Incluye ${atrasados.total - atrasadosMes.total} del mes anterior (flecha ‹ en la agenda).`} Toca para verlos.
+            </span>
+          </span>
+          <ChevronRight className="h-4 w-4 shrink-0 text-red-600" aria-hidden="true" />
+        </button>
       )}
 
       {/* [MIG651] ESM pidió otra cosa al llegar */}
@@ -428,15 +465,17 @@ export default function EnexTerrenoHome() {
         </div>
       ) : diasVisibles.map((dia) => {
         const esHoy = dia.fecha === hoyISO
+        const vencido = dia.fecha !== 'sin' && resumenAtrasados(dia.items, hoyISO).total > 0
         const porEjecutar = dia.items.filter((p) => !p.cumplida && !p.por_reprogramar_motivo).length
         return (
           <div key={dia.fecha}>
             {/* Cabecera del día */}
-            <div className={`sticky top-0 z-10 flex items-center gap-2 rounded-lg px-3 py-1.5 ${esHoy ? 'bg-blue-600 text-white' : 'bg-gray-100 text-gray-700'}`}>
+            <div className={`sticky top-0 z-10 flex items-center gap-2 rounded-lg px-3 py-1.5 ${esHoy ? 'bg-blue-600 text-white' : vencido ? 'bg-red-100 text-red-900' : 'bg-gray-100 text-gray-700'}`}>
               <CalendarDays className="h-3.5 w-3.5" />
               <span className="text-xs font-bold">{dia.fecha === 'sin' ? 'Sin fecha asignada' : fmtDiaLargo(dia.fecha)}</span>
               {esHoy && <span className="rounded-full bg-white/25 px-1.5 py-0.5 text-[10px] font-bold">HOY</span>}
-              <span className={`ml-auto text-[11px] ${esHoy ? 'text-blue-100' : 'text-gray-500'}`}>
+              {vencido && <span className="rounded-full bg-red-700 px-1.5 py-0.5 text-[10px] font-bold text-white">ATRASADO</span>}
+              <span className={`ml-auto text-[11px] ${esHoy ? 'text-blue-100' : vencido ? 'text-red-900' : 'text-gray-500'}`}>
                 {porEjecutar > 0 ? `${porEjecutar} por ejecutar` : 'todo listo'}
               </span>
             </div>
