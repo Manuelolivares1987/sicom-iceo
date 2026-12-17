@@ -18,6 +18,7 @@ import {
   type PerfilPortalAdmin,
 } from '@/lib/services/portal-cliente'
 import { cargarContratosActivos, type ContratoOption } from '@/lib/services/geocercas'
+import { PortalEsmCuentas } from '@/components/admin/portal-esm-cuentas'
 import { PortalFlotaCuentas } from '@/components/admin/portal-flota-cuentas'
 
 export default function PortalUsuariosAdminPage() {
@@ -84,6 +85,8 @@ export default function PortalUsuariosAdminPage() {
           </Button>
         </div>
       </div>
+
+      <PortalEsmCuentas />
 
       <PortalFlotaCuentas contratos={contratos} />
 
