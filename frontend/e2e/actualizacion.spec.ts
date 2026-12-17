@@ -12,6 +12,8 @@ const MARCA = ";self.addEventListener('message', (e) => { if (e.data === 'e2e-ve
 // El sw.js limpio (sin marca, aunque una corrida anterior se haya cortado).
 const limpio = () => fs.readFileSync(SW, 'utf8').split(`\n${MARCA}\n`)[0]
 let original = ''
+// Las dos cambian el mismo sw.js: una después de la otra.
+test.describe.configure({ mode: 'serial' })
 test.beforeAll(() => { original = limpio(); fs.writeFileSync(SW, original) })
 // afterEach corre aunque la prueba se pase de tiempo (un finally no).
 test.afterEach(() => { fs.writeFileSync(SW, original) })
@@ -75,4 +77,41 @@ test('versión nueva con pendientes en el teléfono: se actualiza sin perder nad
     await page.goto('/m/franke/pendientes/')
     await expect(page.getByText(/Todo subido/)).toBeVisible({ timeout: 40_000 })
   }
+})
+
+// 16-12-2026 (faena ENEX): el aviso iba fijo abajo y tapaba «Guardar avance», y
+// «Actualizar» no hacía nada si otra pestaña ya había aplicado la versión.
+test('el aviso no aparece en pleno trabajo, en la portada no tapa nada y «Actualizar» siempre recarga', async ({ page, conSesion }) => {
+  await conSesion()
+  await prepararSinSenal(page)
+  await page.goto('/m/franke/')
+  const trabajo = page.getByRole('link', { name: /Bodega/ }).first()
+  await trabajo.click()
+  await page.waitForURL(/\/m\/franke\/bodega/)
+  await page.evaluate(() => { (window as unknown as { e2eMarca?: boolean }).e2eMarca = true })
+  // Pasado el arranque: la versión que llega ahora ya no se aplica sola.
+  await page.waitForTimeout(4500)
+  fs.writeFileSync(SW, `${original}\n${MARCA}\n`)
+  await page.evaluate(async () => { await (await navigator.serviceWorker.getRegistration())?.update() })
+  await expect.poll(() => page.evaluate(async () => !!(await navigator.serviceWorker.getRegistration())?.waiting), { timeout: 45_000 }).toBe(true)
+
+  const aviso = page.getByText('Hay una versión nueva lista.')
+  await expect(aviso).toBeHidden()
+
+  await page.goBack()
+  await page.waitForURL(/\/m\/franke\/?$/)
+  await expect(aviso).toBeVisible()
+  expect(await aviso.locator('xpath=..').evaluate((e) => getComputedStyle(e).position)).toBe('static')
+
+  // Otra pestaña aplica la versión: ya no queda nada esperando.
+  await page.evaluate(async () => {
+    const reg = await navigator.serviceWorker.getRegistration()
+    const cambio = new Promise<void>((ok) => navigator.serviceWorker.addEventListener('controllerchange', () => ok(), { once: true }))
+    reg?.waiting?.postMessage({ type: 'SKIP_WAITING' })
+    await cambio
+  })
+  await page.getByRole('button', { name: 'Actualizar', exact: true }).click()
+  await expect.poll(() => page.evaluate(() => !(window as unknown as { e2eMarca?: boolean }).e2eMarca).catch(() => false)).toBe(true)
+  await expect(page.getByRole('link', { name: /Bodega/ }).first()).toBeVisible()
+  await expect(aviso).toBeHidden()
 })
