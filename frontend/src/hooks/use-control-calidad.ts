@@ -1,5 +1,6 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { supabase } from '@/lib/supabase'
+import type { MedicionNeumatico } from '@/lib/calidad-neumaticos'
 
 // ============================================================================
 // Control de Calidad — Gate 1 (chequeo cruzado), Gate 2 (auditoria), diferidos.
@@ -35,6 +36,8 @@ export type AuditoriaItem = {
   requiere_foto: boolean
   /** false = no corresponde al tipo de este equipo; se carga igual. MIG260. */
   aplica_tipo: boolean
+  /** [MIG778] Mediciones digitadas (neumáticos: presión, banda, torque por posición). */
+  mediciones?: MedicionNeumatico[] | null
 }
 
 // ── Queries ──────────────────────────────────────────────────────────────
@@ -223,6 +226,7 @@ export type AvanceItemPatch = {
   resultado?: string
   observacion?: string | null
   foto_url?: string | null
+  mediciones?: MedicionNeumatico[]
 }
 
 /**
@@ -244,6 +248,7 @@ export function aplicarAvanceEnItems(
       resultado: (p.resultado ?? it.resultado) as AuditoriaItem['resultado'],
       observacion: p.observacion !== undefined ? p.observacion : it.observacion,
       foto_url: p.foto_url !== undefined ? p.foto_url : it.foto_url,
+      mediciones: p.mediciones !== undefined ? p.mediciones : it.mediciones,
     }
   })
 }
@@ -257,7 +262,7 @@ export function useGuardarAvanceAuditoria() {
   return useMutation({
     mutationFn: async (args: {
       auditoria_id: string
-      items: Array<{ id: string; resultado?: string; observacion?: string | null; foto_url?: string | null }>
+      items: AvanceItemPatch[]
     }) => {
       const { data, error } = await supabase.rpc('rpc_guardar_avance_auditoria', {
         p_auditoria_id: args.auditoria_id,

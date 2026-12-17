@@ -287,8 +287,8 @@ const navGroups: NavGroup[] = [
           // [MIG399] Los tres tramos del trabajo medidos con los relojes que el
           // sistema ya guardaba: checklist, repuesto y no conformidad.
           // [MIG597] Horómetro GPS por equipo y próximo preventivo por horas.
-          { label: 'Horas por equipo', href: '/dashboard/mantenimiento/horas-equipos', icon: Gauge, module: 'mantenimiento',
-            tooltip: 'Horas trabajadas, próximo preventivo, qué se hace en cada servicio y repuestos a comprar' },
+          { label: 'Mantenimiento preventivo', href: '/dashboard/mantenimiento/horas-equipos', icon: Gauge, module: 'mantenimiento',
+            tooltip: 'Cuándo le toca a cada camión, qué se le hace y qué repuestos hay que comprar' },
           { label: 'Cuánto nos demoramos', href: '/dashboard/mantenimiento/tiempos', icon: Clock, module: 'mantenimiento',
             tooltip: 'Cuánto toma el checklist, conseguir un repuesto y resolver una NC' },
           // [MIG543] El copiloto de diagnóstico: qué pregunta el taller, si las
@@ -407,8 +407,8 @@ const navGroups: NavGroup[] = [
       { label: 'Check-List Entrega', href: '/dashboard/flota/checklist-salida', icon: ClipboardCheck, module: 'flota', badge: 'V02' },
       { label: 'Estado Flota', href: '/dashboard/flota/estado-flota', icon: ShieldCheck, module: 'flota', badge: 'Nuevo' },
       // [MIG656] Operaciones Calama no ve el grupo Taller: sus preventivas le
-      // llegan por acá (el resto las tiene en Taller → Horas por equipo).
-      { label: 'Mantenciones preventivas', href: '/dashboard/mantenimiento/horas-equipos', icon: Gauge, module: 'mantenimiento',
+      // llegan por acá (el resto las tiene en Taller → Mantenimiento preventivo).
+      { label: 'Mantenimiento preventivo', href: '/dashboard/mantenimiento/horas-equipos', icon: Gauge, module: 'mantenimiento',
         ambitos: ['calama'], tooltip: 'Cuándo le toca la próxima mantención a cada equipo de Calama' },
       { label: 'Equipos y Bitácora (QR)', href: '/dashboard/activos', icon: QrCode, module: 'activos',
         // Al prevencionista este mismo destino le llega por Prevención, con el
@@ -455,6 +455,9 @@ const navGroups: NavGroup[] = [
         tooltip: 'Vales del taller por despachar (con fotos), solicitudes de material e historial' },
       { label: 'Comprar repuestos', href: '/dashboard/bodega/seguimiento-repuestos', icon: ShoppingCart, extendedModule: 'bodega',
         tooltip: 'Repuestos sin stock: solicitar la orden de compra (la emite Softland), en qué va cada compra y cuándo llega' },
+      // [MIG780] Los demás cargos lo tienen en Taller (o en Flota, los de Calama).
+      { label: 'Mantenimiento preventivo', href: '/dashboard/mantenimiento/horas-equipos', icon: Gauge, roles: ['bodeguero'],
+        tooltip: 'Qué mantenciones vienen y qué repuestos hay que tener antes de cada una' },
       // [MIG712] Coquimbo despacha a la faena; la faena confirma lo que llegó.
       { label: 'Enviar a faena', href: '/dashboard/bodega/envios', icon: Truck, extendedModule: 'bodega',
         tooltip: 'Armar el envío a Franke (con lo que le falta para 30 días de consumo); sale de Coquimbo y la faena confirma la recepción' },

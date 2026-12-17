@@ -38,6 +38,10 @@ import { subirEvidencia } from '@/lib/image/evidencia'
 import { subirFotoItemAuditoria, getInformesSalida } from '@/lib/services/informe-salida'
 import { supabase } from '@/lib/supabase'
 import { cn, todayISO } from '@/lib/utils'
+import {
+  posicionesNeumatico, medicionesDe, parseMedida, bandaBajoUmbral, fueraDeRango, fmt,
+  CAMPOS_NEUMATICO, UMBRAL_BANDA_MM, type MedicionNeumatico, type CampoMedicion,
+} from '@/lib/calidad-neumaticos'
 import { etiquetaEstadoActivo } from '@/lib/alertas-labels'
 import { useConfirm } from '@/contexts/confirm-context'
 
@@ -843,7 +847,7 @@ function AuditoriaDetalle({ sel, puedeAuditar, terreno = false, onDone }: {
   const [subiendo, setSubiendo] = useState<string | null>(null)
   const [folioEmitido, setFolioEmitido] = useState<string | null>(null)
 
-  const persistir = (items: Array<{ id: string; resultado?: string; observacion?: string | null; foto_url?: string }>) => {
+  const persistir = (items: Array<{ id: string; resultado?: string; observacion?: string | null; foto_url?: string; mediciones?: MedicionNeumatico[] }>) => {
     if (!puedeMarcar || items.length === 0) return
     guardarAvance.mutate({ auditoria_id: sel.auditoria_id, items }, {
       onSuccess: () => {
@@ -875,6 +879,29 @@ function AuditoriaDetalle({ sel, puedeAuditar, terreno = false, onDone }: {
       clearTimeout(obsTimers.current[it.id])
       obsTimers.current[it.id] = setTimeout(() => persistir([{ id: it.id, observacion: patch.observacion ?? '' }]), 800)
     }
+  }
+
+  // [MIG778] Mediciones de neumáticos: se graban cuando el inspector deja de
+  // escribir. Lo que quedó en el aire se graba antes de resolver la auditoría.
+  const medsTimers = useRef<Record<string, ReturnType<typeof setTimeout>>>({})
+  const medsPend = useRef<Record<string, MedicionNeumatico[]>>({})
+  const setMediciones = (it: AuditoriaItem, meds: MedicionNeumatico[]) => {
+    medsPend.current[it.id] = meds
+    clearTimeout(medsTimers.current[it.id])
+    medsTimers.current[it.id] = setTimeout(() => {
+      delete medsPend.current[it.id]
+      persistir([{ id: it.id, mediciones: meds }])
+    }, 800)
+  }
+  const grabarMedicionesPendientes = async () => {
+    const pend = Object.entries(medsPend.current)
+    if (pend.length === 0 || !puedeMarcar) return
+    for (const [id] of pend) clearTimeout(medsTimers.current[id])
+    medsPend.current = {}
+    await guardarAvance.mutateAsync({
+      auditoria_id: sel.auditoria_id,
+      items: pend.map(([id, mediciones]) => ({ id, mediciones })),
+    })
   }
 
   const tecnica = items.filter((i) => i.categoria === 'tecnica')
@@ -932,6 +959,7 @@ function AuditoriaDetalle({ sel, puedeAuditar, terreno = false, onDone }: {
     }
     setSaving(true)
     try {
+      await grabarMedicionesPendientes()
       let firmaUrl: string | null = null
       if (firma) {
         const { data, error } = await subirFirma(sel.auditoria_id, 'aprobador', firma)
@@ -1021,6 +1049,22 @@ function AuditoriaDetalle({ sel, puedeAuditar, terreno = false, onDone }: {
           <input className="w-full rounded border px-2 py-1 text-sm" placeholder="Observación del hallazgo"
             value={st.observacion} onChange={(e) => setItem(it, { observacion: e.target.value })} />
         )}
+
+        {/* [MIG778] Neumáticos: el inspector digita presión, banda y torque por posición. */}
+        {(() => {
+          const pos = posicionesNeumatico(it.descripcion)
+          if (!pos || !it.aplica_tipo) return null
+          return (
+            <MedicionesNeumatico
+              key={`med-${it.id}`}
+              posiciones={pos}
+              guardadas={it.mediciones}
+              resultado={st.resultado}
+              disabled={!puedeMarcar}
+              onChange={(meds) => setMediciones(it, meds)}
+            />
+          )
+        })()}
 
         {/* [MIG263] Evidencia: la foto es la que sostiene el informe de salida. */}
         {puedeMarcar && (
@@ -1290,6 +1334,90 @@ function Kpi({ label, value, icon: Icon, warn }: { label: string; value: React.R
         <div className={cn('text-xl font-bold mt-1', warn && 'text-red-600')}>{value}</div>
       </CardContent>
     </Card>
+  )
+}
+
+/**
+ * [MIG778] Presión (PSI), profundidad de banda (mm) y torque (N·m) por
+ * posición, tal como lo pide el ítem del Check-List V03.
+ */
+function MedicionesNeumatico({ posiciones, guardadas, resultado, disabled, onChange }: {
+  posiciones: number[]
+  guardadas?: MedicionNeumatico[] | null
+  resultado: string
+  disabled: boolean
+  onChange: (meds: MedicionNeumatico[]) => void
+}) {
+  const [txt, setTxt] = useState<Record<string, string>>(() => {
+    const t: Record<string, string> = {}
+    for (const m of medicionesDe(posiciones, guardadas)) {
+      for (const c of CAMPOS_NEUMATICO) {
+        const v = m[c.campo]
+        t[`${m.pos}.${c.campo}`] = v == null ? '' : String(v).replace('.', ',')
+      }
+    }
+    return t
+  })
+  const meds: MedicionNeumatico[] = posiciones.map((pos) => ({
+    pos,
+    presion_psi: parseMedida(txt[`${pos}.presion_psi`] ?? ''),
+    banda_mm: parseMedida(txt[`${pos}.banda_mm`] ?? ''),
+    torque_nm: parseMedida(txt[`${pos}.torque_nm`] ?? ''),
+  }))
+  const cambiar = (pos: number, campo: CampoMedicion, valor: string) => {
+    const limpio = valor.replace(/[^0-9.,]/g, '')
+    const next = { ...txt, [`${pos}.${campo}`]: limpio }
+    setTxt(next)
+    onChange(posiciones.map((p) => ({
+      pos: p,
+      presion_psi: parseMedida(next[`${p}.presion_psi`] ?? ''),
+      banda_mm: parseMedida(next[`${p}.banda_mm`] ?? ''),
+      torque_nm: parseMedida(next[`${p}.torque_nm`] ?? ''),
+    })))
+  }
+  const bajas = bandaBajoUmbral(meds)
+  const raros = fueraDeRango(meds)
+  return (
+    <div className="rounded-md border border-slate-200 bg-slate-50/60 p-2">
+      <div className="mb-1 text-[11px] font-medium text-slate-600">Mediciones del neumático</div>
+      <div className="space-y-1.5">
+        {meds.map((m) => (
+          <div key={m.pos} className="flex flex-wrap items-center gap-2">
+            <span className="w-12 shrink-0 text-xs font-semibold text-slate-700">Pos.{m.pos}</span>
+            {CAMPOS_NEUMATICO.map((c) => (
+              <label key={c.campo} className="flex items-center gap-1 text-[11px] text-slate-600">
+                {c.label}
+                <input
+                  type="text"
+                  inputMode="decimal"
+                  aria-label={`Pos.${m.pos} ${c.label} (${c.unidad})`}
+                  disabled={disabled}
+                  className={cn('w-16 rounded border px-1.5 py-1 text-right text-sm',
+                    c.campo === 'banda_mm' && m.banda_mm != null && m.banda_mm < UMBRAL_BANDA_MM && 'border-red-400 bg-red-50')}
+                  value={txt[`${m.pos}.${c.campo}`] ?? ''}
+                  onChange={(e) => cambiar(m.pos, c.campo, e.target.value)}
+                />
+                <span className="text-gray-400">{c.unidad}</span>
+              </label>
+            ))}
+          </div>
+        ))}
+      </div>
+      {bajas.length > 0 && (
+        <div className="mt-1 text-[11px] font-medium text-red-700">
+          Banda bajo {UMBRAL_BANDA_MM} mm (umbral minería) en Pos.{bajas.join(', Pos.')}
+          {resultado === 'ok' && ': revise si corresponde marcar NO OK.'}
+        </div>
+      )}
+      {raros.length > 0 && (
+        <div className="mt-1 text-[11px] text-amber-700">Revise: {raros.join('; ')}</div>
+      )}
+      {meds.every((m) => m.banda_mm == null) && (
+        <div className="mt-1 text-[10px] text-gray-400">
+          Profundidad medida con profundímetro{meds.length > 1 ? ', una por neumático' : ''}. Ej.: {fmt(12.5)} mm.
+        </div>
+      )}
+    </div>
   )
 }
 

@@ -1,5 +1,6 @@
 import { supabase } from '@/lib/supabase'
 import { EVIDENCIAS_BUCKET } from '@/lib/services/verificacion'
+import type { MedicionNeumatico } from '@/lib/calidad-neumaticos'
 
 // ============================================================================
 // Informe de Salida a Arriendo (MIG263)
@@ -45,6 +46,8 @@ export type InformeSalidaItem = {
   foto_url: string | null
   critico: boolean
   aplica_tipo: boolean
+  /** [MIG778] Neumáticos: presión, banda y torque por posición. */
+  mediciones?: MedicionNeumatico[] | null
 }
 
 export type InformeSalida = {

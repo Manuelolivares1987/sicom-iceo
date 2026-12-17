@@ -13,6 +13,7 @@ import { useParams } from 'next/navigation'
 import { Printer, ShieldCheck, AlertTriangle, XCircle, MinusCircle, CheckCircle2 } from 'lucide-react'
 import { supabase } from '@/lib/supabase'
 import { getInformeSalida, type InformeSalida, type InformeSalidaItem } from '@/lib/services/informe-salida'
+import { resumenMediciones } from '@/lib/calidad-neumaticos'
 
 const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio',
   'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre']
@@ -284,6 +285,9 @@ export default function InformeSalidaPage() {
                       {it.critico && <span className="ml-1 text-[9px] font-bold text-red-600">CRÍTICO</span>}
                       {!it.aplica_tipo && <span className="ml-1 text-[9px] text-gray-400">(no aplica a este tipo)</span>}
                       {it.observacion && <div className="text-[10.5px] text-gray-600">{it.observacion}</div>}
+                      {resumenMediciones(it.mediciones).map((t) => (
+                        <div key={t} className="text-[10.5px] text-gray-700">{t}</div>
+                      ))}
                     </td>
                     <td className="w-20 border px-1 py-1 align-top">
                       {it.foto_url && (
