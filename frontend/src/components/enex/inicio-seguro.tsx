@@ -23,6 +23,7 @@ import { supabase } from '@/lib/supabase'
 import { uuidV4 } from '@/lib/uuid'
 import { guardarFotoLocal, getFotoLocal } from '@/lib/offline/enex-offline'
 import { EDC_PSGCC, ENERGIAS, type EdcId } from '@/lib/inicio-seguro/psgcc'
+import { faltantesBloqueos, type BloqueoLocal, type CampoBloqueo } from '@/lib/inicio-seguro/bloqueos'
 import {
   cerrarInicio, detenerInicio, getCuadrillaCalama, getEstadoInicio, pedirCorreo, solicitarInicio, subirFotoInicio,
   type InicioSeguro, type PersonaHabilitacion,
@@ -34,7 +35,6 @@ const leer = <T,>(k: string): T | null => { try { const v = localStorage.getItem
 const escribir = (k: string, v: unknown) => { try { localStorage.setItem(k, JSON.stringify(v)) } catch { /* sin almacenamiento */ } }
 const borrar = (k: string) => { try { localStorage.removeItem(k) } catch { /* no-op */ } }
 
-type BloqueoLocal = { energia: string; punto: string; fotoBloqueo?: string; fotoCero?: string }
 type Borrador = {
   clientUuid: string
   tarea: string
@@ -104,7 +104,7 @@ function FotoBoton({ blobId, etiqueta, onFoto, onQuitar }: {
     <div className="relative">
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img src={url} alt={etiqueta} width={320} height={96} className="h-24 w-full rounded-lg object-cover" />
-      <span className="absolute left-1 top-1 rounded bg-black/60 px-1 text-[10px] text-white">{etiqueta}</span>
+      <span className="absolute bottom-1 left-1 rounded bg-black/70 px-1 text-[10px] text-white">{etiqueta}</span>
       <button type="button" onClick={onQuitar} aria-label={`Quitar foto ${etiqueta}`}
               className="absolute right-1 top-1 inline-flex h-8 w-8 items-center justify-center rounded-full bg-white/90 text-red-600">
         <Trash2 className="h-4 w-4" aria-hidden="true" />
@@ -136,6 +136,13 @@ export function InicioSeguroPanel({ prog, inicio, onCambio }: {
   const claveBorrador = `inicio-seguro-borrador:${prog.programacion_id}:${hoy()}`
   const [b, setB] = useState<Borrador>(() => leer<Borrador>(claveBorrador) ?? borradorVacio())
   const set = useCallback((patch: Partial<Borrador>) => setB((p) => { const n = { ...p, ...patch }; escribir(claveBorrador, n); return n }), [claveBorrador])
+  // Sobre el estado del momento, no el del render: la foto tarda en guardarse y,
+  // si mientras tanto se escribía el punto, al terminar lo borraba.
+  const editarBloqueo = useCallback((i: number, patch: Partial<BloqueoLocal>) => setB((p) => {
+    const n = { ...p, bloqueos: p.bloqueos.map((x, j) => (j === i ? { ...x, ...patch } : x)) }
+    escribir(claveBorrador, n)
+    return n
+  }), [claveBorrador])
   const [enviando, setEnviando] = useState(false)
 
   const { data: personas = [] } = useQuery<PersonaHabilitacion[]>({
@@ -158,9 +165,8 @@ export function InicioSeguroPanel({ prog, inicio, onCambio }: {
   const sinResponder = controles.filter((c) => !b.psgcc[c.id])
   const seleccion = personas.filter((p) => b.cuadrilla.includes(p.personal_id))
   const noHabilitados = seleccion.filter((p) => !p.habilitado)
-  const bloqueosOk = b.sinBloqueo
-    ? b.sinBloqueoMotivo.trim().length >= 10
-    : b.bloqueos.length > 0 && b.bloqueos.every((x) => x.punto.trim() && x.fotoBloqueo && x.fotoCero)
+  const motivoCorto = b.sinBloqueo && b.sinBloqueoMotivo.trim().length < 10
+  const faltanBloqueos = b.sinBloqueo ? [] : faltantesBloqueos(b.bloqueos)
 
   // Cada faltante sabe en qué sección está: el botón nunca queda mudo (02-12:
   // Roberto tocaba «Pedir visto bueno» apagado y no pasaba nada).
@@ -171,11 +177,13 @@ export function InicioSeguroPanel({ prog, inicio, onCambio }: {
     sinResponder.length > 0 && { s: 3, t: `${sinResponder.length} control(es) crítico(s) sin responder` },
     b.art.trim().length < 30 && { s: 4, t: b.art.trim() ? `la ART (escribe al menos 30 letras, van ${b.art.trim().length})` : 'la ART (escríbela o usa «Armar con el copiloto»)' },
     b.cuadrilla.some((id) => !b.leyoArt.includes(id)) && { s: 4, t: 'que toda la cuadrilla lea la ART' },
-    !bloqueosOk && { s: 5, t: b.sinBloqueo ? `el motivo de por qué no hay bloqueo (al menos 10 letras${b.sinBloqueoMotivo.trim() ? `, van ${b.sinBloqueoMotivo.trim().length}` : ''})` : 'los bloqueos con sus 2 fotos' },
-  ].filter(Boolean)) as { s: number; t: string }[]
+motivoCorto && { s: 5, t: `el motivo de por qué no hay bloqueo (al menos 10 letras${b.sinBloqueoMotivo.trim() ? `, van ${b.sinBloqueoMotivo.trim().length}` : ''})` },
+    ...faltanBloqueos.map((x) => ({ s: 5, t: x.texto, id: `bloqueo-${x.indice}-${x.campo}` })),
+  ].filter(Boolean)) as { s: number; t: string; id?: string }[]
   const faltantes = pendientes.map((x) => x.t)
   const [intentado, setIntentado] = useState(false)
   const conFalta = (n: number) => intentado && pendientes.some((x) => x.s === n)
+  const faltaEn = (i: number, campo: CampoBloqueo) => intentado && faltanBloqueos.some((x) => x.indice === i && x.campo === campo)
   const cajaDe = (n: number) => `${conFalta(n) ? 'rounded-xl border-2 border-red-400 bg-red-50/40 p-3' : 'rounded-xl border border-gray-200 bg-white p-3'} scroll-mt-4`
 
   // ── ART asistida por el Copiloto Prevención ───────────────────────────────
@@ -212,14 +220,20 @@ export function InicioSeguroPanel({ prog, inicio, onCambio }: {
 
   async function foto(i: number, campo: 'fotoBloqueo' | 'fotoCero', f: File) {
     const id = await guardarFotoLocal(f)
-    set({ bloqueos: b.bloqueos.map((x, j) => (j === i ? { ...x, [campo]: id } : x)) })
+    editarBloqueo(i, { [campo]: id })
   }
 
   async function enviar() {
     if (pendientes.length) {
       setIntentado(true)
       toast.error(`Antes de pedir el visto bueno falta: ${faltantes.join(' · ')}`)
-      document.getElementById(`inicio-seccion-${pendientes[0].s}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+      // Al campo exacto si se sabe cuál es; si no, a su sección.
+      const { id, s } = pendientes[0]
+      const campo = id ? document.getElementById(id) : null
+      if (campo) {
+        campo.scrollIntoView({ behavior: 'smooth', block: 'center' })
+        campo.focus({ preventScroll: true })
+      } else document.getElementById(`inicio-seccion-${s}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
       return
     }
     if (algunNo) return
@@ -413,25 +427,33 @@ export function InicioSeguroPanel({ prog, inicio, onCambio }: {
           <div className="mt-2 space-y-3">
             {b.bloqueos.map((x, i) => (
               <div key={i} className="rounded-lg border border-gray-200 p-2">
+                {/* El punto va en su propia línea: al lado de la energía y del
+                    basurero quedaba de 1 cm en el teléfono y nadie lo veía. */}
                 <div className="flex gap-2">
                   <select value={x.energia} aria-label="Energía"
-                          onChange={(e) => set({ bloqueos: b.bloqueos.map((y, j) => (j === i ? { ...y, energia: e.target.value } : y)) })}
-                          className="min-h-11 rounded-lg border border-gray-300 px-2 text-sm">
+                          onChange={(e) => editarBloqueo(i, { energia: e.target.value })}
+                          className="min-h-11 min-w-0 flex-1 rounded-lg border border-gray-300 px-2 text-sm">
                     {ENERGIAS.map((en) => <option key={en.id} value={en.id}>{en.nombre}</option>)}
                   </select>
-                  <input value={x.punto} placeholder="Punto de bloqueo (ej. tablero TG-1)…" aria-label="Punto de bloqueo"
-                         onChange={(e) => set({ bloqueos: b.bloqueos.map((y, j) => (j === i ? { ...y, punto: e.target.value } : y)) })}
-                         className="min-h-11 min-w-0 flex-1 rounded-lg border border-gray-300 px-2 text-sm" />
                   {b.bloqueos.length > 1 && (
-                    <button type="button" aria-label="Quitar bloqueo" onClick={() => set({ bloqueos: b.bloqueos.filter((_, j) => j !== i) })}
+                    <button type="button" aria-label={`Quitar bloqueo ${i + 1}`} onClick={() => set({ bloqueos: b.bloqueos.filter((_, j) => j !== i) })}
                             className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-red-600"><Trash2 className="h-4 w-4" aria-hidden="true" /></button>
                   )}
                 </div>
+                <label htmlFor={`bloqueo-${i}-punto`} className="mt-2 block text-sm font-semibold text-gray-900">Punto de bloqueo: ¿dónde está?</label>
+                <input id={`bloqueo-${i}-punto`} value={x.punto} placeholder="Ej. tablero TG-1, automático 3…"
+                       aria-required="true" aria-invalid={faltaEn(i, 'punto')} aria-describedby={faltaEn(i, 'punto') ? `bloqueo-${i}-punto-error` : undefined}
+                       onChange={(e) => editarBloqueo(i, { punto: e.target.value })}
+                       className={`mt-1 min-h-11 w-full rounded-lg border px-2 text-sm ${faltaEn(i, 'punto') ? 'border-2 border-red-600 bg-red-50' : 'border-gray-300'}`} />
+                {faltaEn(i, 'punto') && <p id={`bloqueo-${i}-punto-error`} className="mt-1 text-xs font-semibold text-red-700">Escribe dónde está puesto el candado.</p>}
                 <div className="mt-2 grid grid-cols-2 gap-2">
-                  <FotoBoton blobId={x.fotoBloqueo} etiqueta="Candado y tarjeta" onFoto={(f) => void foto(i, 'fotoBloqueo', f)}
-                             onQuitar={() => set({ bloqueos: b.bloqueos.map((y, j) => (j === i ? { ...y, fotoBloqueo: undefined } : y)) })} />
-                  <FotoBoton blobId={x.fotoCero} etiqueta="Energía cero (medición)" onFoto={(f) => void foto(i, 'fotoCero', f)}
-                             onQuitar={() => set({ bloqueos: b.bloqueos.map((y, j) => (j === i ? { ...y, fotoCero: undefined } : y)) })} />
+                  {([['fotoBloqueo', 'Candado y tarjeta'], ['fotoCero', 'Energía cero (medición)']] as const).map(([campo, etiqueta]) => (
+                    <div key={campo} id={`bloqueo-${i}-${campo}`} tabIndex={-1} className={faltaEn(i, campo) ? 'rounded-lg outline outline-2 outline-offset-2 outline-red-600' : ''}>
+                      <FotoBoton blobId={x[campo]} etiqueta={etiqueta} onFoto={(f) => void foto(i, campo, f)}
+                                 onQuitar={() => editarBloqueo(i, { [campo]: undefined })} />
+                      {faltaEn(i, campo) && <p className="mt-1 text-xs font-semibold text-red-700">Falta esta foto.</p>}
+                    </div>
+                  ))}
                 </div>
               </div>
             ))}
