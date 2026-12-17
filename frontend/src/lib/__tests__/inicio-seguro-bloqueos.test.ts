@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest'
-import { faltantesBloqueos } from '@/lib/inicio-seguro/bloqueos'
+import { conId, faltantesBloqueos } from '@/lib/inicio-seguro/bloqueos'
 
-const completo = { energia: 'electrica', punto: 'Tablero TG-1', fotoBloqueo: 'a', fotoCero: 'b' }
+const completo = { id: 'x', energia: 'electrica', punto: 'Tablero TG-1', fotoBloqueo: 'a', fotoCero: 'b' }
 
 describe('faltantesBloqueos', () => {
   test('bloqueo completo: no falta nada', () => {
@@ -22,6 +22,13 @@ describe('faltantesBloqueos', () => {
   })
 
   test('con un solo bloqueo no lo numera', () => {
-    expect(faltantesBloqueos([{ energia: 'electrica', punto: 'TG-1', fotoCero: 'b' }])[0].texto).toBe('foto del candado y tarjeta')
+    expect(faltantesBloqueos([{ id: 'x', energia: 'electrica', punto: 'TG-1', fotoCero: 'b' }])[0].texto).toBe('foto del candado y tarjeta')
+  })
+})
+
+describe('conId', () => {
+  test('un borrador antiguo recibe id sin perder lo llenado; el que ya tiene lo conserva', () => {
+    const { id: _, ...antiguo } = completo
+    expect(conId([antiguo, completo], () => 'nuevo')).toEqual([{ ...antiguo, id: 'nuevo' }, completo])
   })
 })

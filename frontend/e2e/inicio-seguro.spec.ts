@@ -169,3 +169,31 @@ test('Inicio seguro: dos bloqueos en teléfono angosto — el punto se ve, dice 
   expect(enviados.every((x) => x.foto_bloqueo && x.foto_energia_cero)).toBe(true)
   expect(erroresJs).toEqual([])
 })
+
+test('Inicio seguro: quitar un bloqueo mientras se guarda la foto de otro no la deja en el equivocado', async ({ page, conSesion, fake }) => {
+  servidor(fake)
+  await conSesion()
+  await page.goto(`/m/enex/servicio/?id=${PROG}`)
+  await expect(page.getByTestId('inicio-seguro')).toBeVisible({ timeout: 30_000 })
+  const otro = page.getByRole('button', { name: /Otro punto de bloqueo/ })
+  await otro.click()
+  await otro.click()
+  const puntos = page.getByLabel(/Punto de bloqueo/)
+  for (const [i, t] of ['A', 'B', 'C'].entries()) await puntos.nth(i).fill(`Tablero ${t}`)
+
+  // Foto para B y quitar A en el mismo instante: la foto todavía se está guardando.
+  await page.evaluate((b64) => {
+    const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0))
+    const dt = new DataTransfer()
+    dt.items.add(new File([bytes], 'candado.jpg', { type: 'image/jpeg' }))
+    const entrada = document.querySelectorAll<HTMLInputElement>('input[aria-label="Candado y tarjeta desde la galería"]')[1]
+    entrada.files = dt.files
+    entrada.dispatchEvent(new Event('change', { bubbles: true }))
+    document.querySelector<HTMLButtonElement>('button[aria-label="Quitar bloqueo 1"]')!.click()
+  }, FOTO.buffer.toString('base64'))
+
+  await expect(puntos).toHaveCount(2)
+  await expect(page.locator('#bloqueo-0-fotoBloqueo').getByAltText('Candado y tarjeta')).toBeVisible()
+  await expect(puntos.nth(0)).toHaveValue('Tablero B')
+  await expect(page.locator('#bloqueo-1-fotoBloqueo').getByAltText('Candado y tarjeta')).toHaveCount(0)
+})
