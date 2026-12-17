@@ -13,6 +13,7 @@ import {
   Document, Packer, Paragraph, TextRun, Table, TableRow, TableCell,
   WidthType, AlignmentType, ImageRun, Header, Footer, TabStopType,
 } from 'docx'
+import { encajarFoto, type Medidas } from './medidas-imagen'
 
 export type HallazgoWord = {
   descripcion: string
@@ -21,6 +22,8 @@ export type HallazgoWord = {
   amerita_recobro: string | null
   observacion: string | null
   fotos: string[]
+  /** [MIG782] El mismo punto en la auditoría con que salió el camión. */
+  foto_salida?: string | null
 }
 
 export type InformeWord = {
@@ -63,6 +66,8 @@ export type ExtraRecobroOT = {
   subtotal: number
   iva: number
   total: number
+  /** [MIG782] Informe de salida con que se entregó el camión. */
+  salida?: { folio: string; fecha: string; fotos: { descripcion: string; foto_url: string }[] } | null
   emisor_nombre: string | null
 }
 
@@ -116,6 +121,34 @@ async function bajarImagen(url: string): Promise<FotoEmbebida | null> {
   } catch { return null }
 }
 
+const MARCO_FOTO: Medidas = { width: 380, height: 285 }
+const MARCO_MITAD: Medidas = { width: 280, height: 210 }
+
+function parrafoFoto(foto: FotoEmbebida, marco: Medidas): Paragraph {
+  return new Paragraph({
+    alignment: AlignmentType.CENTER,
+    spacing: { after: 120 },
+    children: [new ImageRun({ data: foto.data, transformation: encajarFoto(foto.data, marco), type: foto.tipo })],
+  })
+}
+
+/** Dos fotos con su título, lado a lado. */
+function parDeFotos(celdas: { titulo: string; foto: FotoEmbebida | null }[]): Table {
+  return new Table({
+    width: { size: 100, type: WidthType.PERCENTAGE },
+    rows: [new TableRow({
+      cantSplit: true,
+      children: celdas.map((c) => new TableCell({
+        width: { size: 50, type: WidthType.PERCENTAGE },
+        children: [
+          new Paragraph({ alignment: AlignmentType.CENTER, children: [new TextRun({ text: c.titulo, bold: true, size: 18 })] }),
+          ...(c.foto ? [parrafoFoto(c.foto, MARCO_MITAD)] : [new Paragraph({})]),
+        ],
+      })),
+    })],
+  })
+}
+
 /** Fila etiqueta/valor del encabezado (etiqueta en negrita, como la plantilla). */
 function filaDato(label: string, valor: string): TableRow {
   return new TableRow({
@@ -155,6 +188,12 @@ export async function generarInformeRecobroWord(
     }),
   )
 
+  const fotosSalida = await Promise.all(hallazgos.map((h) => (h.foto_salida ? bajarImagen(h.foto_salida) : null)))
+  const salida = extra?.salida ?? null
+  const vistasSalida = (await Promise.all((salida?.fotos ?? []).map(async (f) => ({
+    titulo: f.descripcion, foto: await bajarImagen(f.foto_url),
+  })))).filter((f) => f.foto !== null)
+
   const hijos: (Paragraph | Table)[] = []
 
   // ── Ciudad y fecha ────────────────────────────────────────────────────────
@@ -184,6 +223,7 @@ export async function generarInformeRecobroWord(
     rows: [
       filaDato('CLIENTE:', v(informe.cliente_nombre)),
       ...(extra ? [filaDato('INFORME / OT:', [informe.folio, extra.ot_folio].filter(Boolean).join(' · ') || PENDIENTE)] : []),
+      ...(salida ? [filaDato('INFORME DE SALIDA:', `${salida.folio} del ${fechaCorta(salida.fecha)}`)] : []),
       filaDato('FECHA DE RECEPCIÓN:', fechaCorta(informe.fecha_recepcion)),
       filaDato('LUGAR DE CHEQUEO:', v(informe.lugar_chequeo)),
       filaDato('TÉCNICO A CARGO:', v(informe.tecnico_cargo)),
@@ -233,17 +273,12 @@ export async function generarInformeRecobroWord(
       })],
     }))
 
-    for (const foto of fotosPorHallazgo[i]) {
-      hijos.push(new Paragraph({
-        alignment: AlignmentType.CENTER,
-        spacing: { after: 120 },
-        children: [new ImageRun({
-          data: foto.data,
-          transformation: { width: 380, height: 285 },
-          type: foto.tipo,
-        })],
-      }))
+    const antes = fotosSalida[i]
+    const [despues, ...resto] = fotosPorHallazgo[i]
+    if (antes && despues) {
+      hijos.push(parDeFotos([{ titulo: 'ASÍ SALIÓ', foto: antes }, { titulo: 'ASÍ VOLVIÓ', foto: despues }]))
     }
+    for (const foto of antes && despues ? resto : fotosPorHallazgo[i]) hijos.push(parrafoFoto(foto, MARCO_FOTO))
 
     hijos.push(new Table({
       width: { size: 100, type: WidthType.PERCENTAGE },
@@ -285,6 +320,17 @@ export async function generarInformeRecobroWord(
         ] })),
     ]
     hijos.push(new Table({ width: { size: 100, type: WidthType.PERCENTAGE }, rows: filas }))
+  }
+
+  // ── Estado de salida ──────────────────────────────────────────────────────
+  if (salida && vistasSalida.length > 0) {
+    hijos.push(new Paragraph({
+      spacing: { before: 360, after: 120 },
+      children: [new TextRun({ text: `IV. ESTADO DEL EQUIPO AL SER ENTREGADO (${salida.folio}):`, bold: true, size: 22 })],
+    }))
+    for (let i = 0; i < vistasSalida.length; i += 2) {
+      hijos.push(parDeFotos([vistasSalida[i], vistasSalida[i + 1] ?? { titulo: '', foto: null }]))
+    }
   }
 
   // ── Nota final ────────────────────────────────────────────────────────────
