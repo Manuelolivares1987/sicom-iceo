@@ -19,6 +19,7 @@ describe('puedeAplicarSola', () => {
     expect(puedeAplicarSola('/m/enex/', { ...limpio, escribio: true })).toBe(false)
     expect(puedeAplicarSola('/m/enex/', { ...limpio, dialogoAbierto: true })).toBe(false)
     expect(puedeAplicarSola('/m/romeral/', limpio)).toBe(false)
+    expect(puedeAplicarSola('/m/taller/', limpio)).toBe(false) // fotos en la portada
     expect(puedeAplicarSola('/m/enex/servicio/', limpio)).toBe(false)
   })
 })

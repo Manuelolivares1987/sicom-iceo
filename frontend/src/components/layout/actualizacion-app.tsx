@@ -28,7 +28,9 @@ const ARRANQUE_MS = 4000
 /** Si el cambio de versión no avisa en este plazo, se recarga igual: el botón nunca queda mudo. */
 const RECARGA_MAX_MS = 6000
 
-const dialogoAbierto = () => !!document.querySelector('[role="dialog"], dialog[open]')
+// Un selector de archivo cuenta igual: la cámara esconde la app y al volver la
+// foto todavía no ha llegado.
+const dialogoAbierto = () => !!document.querySelector('[role="dialog"], dialog[open], input[type="file"]')
 
 async function limpiarCachesViejas() {
   try {

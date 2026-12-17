@@ -3,9 +3,12 @@
 // avance» y «Cerrar (cumplida)» en pleno servicio.
 
 /** Portadas de terreno: solo listas, sin nada a medio llenar. */
-const PORTADAS = ['/m/', '/m/enex/', '/m/taller/', '/m/calama/', '/m/franke/', '/m/prevencion/']
-/** La app entera es una pantalla con formulario: se avisa, pero nunca se aplica sola. */
-const PORTADAS_CON_FORMULARIO = ['/m/romeral/', '/m/franke-venta/']
+const PORTADAS = ['/m/', '/m/enex/', '/m/calama/', '/m/franke/', '/m/prevencion/']
+/**
+ * Portadas donde además se trabaja (formulario, o fotos: la cámara esconde la
+ * app y recargar al volver botaría la foto). Se avisa, pero nunca se aplica sola.
+ */
+const PORTADAS_CON_FORMULARIO = ['/m/taller/', '/m/romeral/', '/m/franke-venta/']
 
 const conBarra = (p: string) => (p.endsWith('/') ? p : `${p}/`)
 
