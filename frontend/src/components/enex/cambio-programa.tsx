@@ -147,7 +147,7 @@ export function CambioPrograma({ mundo, hoy, pend, planHoy, zonasDia, onClose }:
   const nombrePunto = (id: string) => puntos.find((i) => i.instalacion_id === id)?.instalacion ?? 'Punto'
 
   return (
-    <div className="fixed inset-0 z-50 overflow-y-auto bg-gray-50">
+    <div role="dialog" aria-modal="true" aria-label="Cambio de programa" className="fixed inset-0 z-50 overflow-y-auto bg-gray-50">
       <div className="sticky top-0 z-10 flex items-center gap-2 border-b bg-white p-3">
         <div className="flex-1">
           <p className="text-sm font-bold">Cambio de programa</p>
