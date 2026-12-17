@@ -563,6 +563,15 @@ async function subirFirmaBlob(blob: Blob): Promise<string> {
   return subirFirmaEnex(dataUrl)
 }
 
+/** ¿Lo guardado de este servicio ya llegó al servidor? (pantalla de confirmación) */
+export async function envioDeServicio(programacionId: string): Promise<{ subido: boolean; error: string | null }> {
+  const db = enexDB()
+  const pend = await db.pending.where('programacion_id').equals(programacionId).first()
+  const ops = (await db.cache.where('key').startsWith('op:').toArray()).map((c) => c.value as EnexOp)
+    .filter((o) => o.programacion_id === programacionId)
+  return { subido: !pend && ops.length === 0, error: pend?.last_error ?? ops.find((o) => o.error)?.error ?? null }
+}
+
 export async function getEnexPendingCount(): Promise<number> {
   const ops = await enexDB().cache.where('key').startsWith('op:').count()
   return (await enexDB().pending.count()) + ops

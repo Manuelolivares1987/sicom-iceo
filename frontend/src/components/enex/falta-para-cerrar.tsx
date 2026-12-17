@@ -6,11 +6,12 @@
 import { AlertTriangle, ChevronDown, ChevronRight, ChevronUp } from 'lucide-react'
 import type { FaltanteCierre } from '@/lib/enex-cierre'
 
-export function FaltaParaCerrar({ faltantes, abierto, onAbrir, onIr }: {
+export function FaltaParaCerrar({ faltantes, abierto, onAbrir, onIr, para = 'cerrar' }: {
   faltantes: FaltanteCierre[]
   abierto: boolean
   onAbrir: (v: boolean) => void
   onIr: (f: FaltanteCierre) => void
+  para?: string
 }) {
   if (faltantes.length === 0) return null
   const n = faltantes.length
@@ -20,7 +21,7 @@ export function FaltaParaCerrar({ faltantes, abierto, onAbrir, onIr }: {
       <button type="button" onClick={() => onAbrir(!abierto)} aria-expanded={abierto} aria-controls="lista-falta-para-cerrar"
               className="flex min-h-11 w-full items-center gap-2 rounded-lg border border-amber-400 bg-amber-50 px-3 text-left text-sm font-semibold text-amber-900">
         <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
-        <span className="flex-1" role="status">{n === 1 ? 'Falta 1 cosa para cerrar' : `Faltan ${n} cosas para cerrar`}</span>
+        <span className="flex-1" role="status">{n === 1 ? `Falta 1 cosa para ${para}` : `Faltan ${n} cosas para ${para}`}</span>
         <Flecha className="h-4 w-4 shrink-0" aria-hidden="true" />
       </button>
       {abierto && (

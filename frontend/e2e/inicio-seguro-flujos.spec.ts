@@ -217,7 +217,7 @@ test('Cierre: exige foto del retiro de bloqueos y la registra', async ({ page, c
   await captura(page, '08-retiro-de-bloqueos')
   await page.getByRole('button', { name: /Cerrar \(cumplida\)/ }).click()
   await expect.poll(() => fake.tablas.ejecuciones_enex.length, { timeout: 30_000 }).toBe(1)
-  // Ya en la lista de servicios, el retiro guardado se envía solo.
+  // El retiro guardado se envía solo desde la confirmación, sin volver a la lista.
   await expect.poll(() => fake.rpcLlamadas('rpc_inicio_seguro_cerrar').length, { timeout: 30_000 }).toBe(1)
   expect((st.fila!.retiro_bloqueos as { punto: string }[])[0].punto).toBe('Válvula bomba 1')
   expect(erroresJs).toEqual([])
