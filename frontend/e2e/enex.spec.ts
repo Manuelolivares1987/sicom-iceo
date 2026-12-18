@@ -101,10 +101,17 @@ test('ENEX: servicio completo en modo avión (fotos antes/después + firma) y su
   await page.getByPlaceholder('Nombre de quien firma (ESM/ENEX)').fill('Encargado ESM')
   await firmar(page, 0)                                                        // mandante (el del técnico ya es imagen)
   await page.getByRole('button', { name: /Cerrar \(cumplida\)/ }).click()
-  await expect(page.getByText(/Guardado en el teléfono/).first()).toBeVisible()
+  // 17-12-2026: la confirmación se queda en pantalla, no vuelve sola al inicio.
+  const listo = page.getByTestId('servicio-listo')
+  await expect(listo.getByRole('heading', { name: 'Servicio cerrado correctamente' })).toBeVisible()
+  await expect(listo).toContainText('Guardado en el teléfono, falta enviarlo')
+  await expect(listo).toContainText('MAN-100007')
+  await page.screenshot({ path: 'test-results/cierre-sin-senal.png' })
   expect(fake.tablas.ejecuciones_enex).toHaveLength(0)
 
   await modoAvion(false)
+  await expect(listo).toContainText('Ya está en el sistema', { timeout: 40_000 })
+  await page.screenshot({ path: 'test-results/cierre-ok.png' })
   await expect.poll(() => fake.tablas.ejecuciones_enex.length, { timeout: 40_000 }).toBe(1)
   const e = fake.tablas.ejecuciones_enex[0]
   expect(e.firmante).toBe('Encargado ESM')
@@ -225,7 +232,8 @@ test('ENEX: subir el certificado firmado en PDF sin señal → queda cumplida y 
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
   await page.screenshot({ path: 'test-results/certificado-firmado.png' })
   await modal.getByRole('button', { name: 'Guardar' }).click()
-  await expect(page.getByText(/Guardado en el teléfono/).first()).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Certificado guardado correctamente' })).toBeVisible()
+  await page.getByRole('link', { name: 'Volver a mis servicios' }).click()
   await expect(page.getByText('Por enviar (1)')).toBeVisible()
   expect(fake.tablas.enex_ejecuciones).toHaveLength(0)
 
@@ -306,4 +314,70 @@ test('ENEX: «Hoy» avisa lo atrasado y lleva a la agenda', async ({ page, conSe
   await tarjeta.click()
   await expect(page.getByText('Semimóvil atrasado').first()).toBeVisible()
   await expect(page.getByText('ATRASADO', { exact: true }).first()).toBeVisible()
+})
+
+// 17-12-2026: cuando el informe se hace después, el supervisor de ENEX no está al lado.
+test('ENEX: terreno envía el informe a firmar y se entera cuando ENEX firma', async ({ page, conSesion, fake, erroresJs }) => {
+  servidorEnex(fake)
+  fake.rpcs.rpc_registrar_error_cliente = () => null
+  fake.tablas.enex_ejecuciones = []
+  const ejecutar = fake.rpcs.rpc_enex_ejecutar_pauta
+  fake.rpcs.rpc_enex_ejecutar_pauta = (a, db) => {
+    db.tablas.enex_ejecuciones = [{ id: 'ej-enex-1', programacion_id: PROG }]
+    Object.assign(db.tablas.v_enex_terreno_pendientes[0], { estado: 'ejecutada', ejecucion_id: 'ej-enex-1' })
+    return ejecutar(a, db)
+  }
+  fake.rpcs.rpc_enex_firma_link = () => ({ success: true, token: 'tok-enex' })
+  await conSesion()
+  await page.goto(`/m/enex/servicio/?id=${PROG}`)
+  const enviar = page.getByRole('button', { name: /enviar para que firme después/ })
+  await enviar.click({ timeout: 30_000 })
+  // Incompleto no se envía: dice qué falta, y no pide la firma de ENEX.
+  const lista = page.getByTestId('falta-para-cerrar')
+  await expect(lista).toContainText('Falta 1 cosa para enviarlo a firma')
+  await expect(lista.getByText(/Falta la firma del mandante/)).toHaveCount(0)
+  expect(fake.rpcLlamadas('rpc_enex_firma_link')).toHaveLength(0)
+
+  await marcarOk(page)
+  const fotos = page.locator('input[type="file"]')
+  await fotos.nth(0).setInputFiles(FOTO)
+  await fotos.nth(1).setInputFiles(FOTO)
+  await page.screenshot({ path: 'test-results/barra-cierre.png' })
+  await enviar.click()
+  await expect(page.getByRole('heading', { name: 'Informe guardado correctamente' })).toBeVisible({ timeout: 20_000 })
+  const wa = page.getByRole('link', { name: 'Enviar por WhatsApp' })
+  const href = decodeURIComponent((await wa.getAttribute('href', { timeout: 20_000 }))!)
+  expect(href).toContain('/firma-enex/tok-enex')
+  expect(href).toContain('Estanque LB-01')
+  expect(fake.rpcLlamadas('rpc_enex_firma_link')[0].cuerpo).toMatchObject({ p_ejecucion_id: 'ej-enex-1', p_tipo: 'mandante' })
+  expect(fake.tablas.ejecuciones_enex[0].firma).toBeNull()
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
+  await page.screenshot({ path: 'test-results/enviar-a-firma.png' })
+
+  Object.assign(fake.tablas.v_enex_terreno_pendientes[0], { estado: 'cumplida', cumplida: true })
+  await page.goto('/m/enex/')
+  await expect(page.getByText(/Estanque LB-01.* ya tiene la firma de ENEX/)).toBeVisible({ timeout: 20_000 })
+  await page.reload()
+  await expect(page.getByText('Terreno ENEX').first()).toBeVisible()
+  await expect(page.getByText(/Estanque LB-01.* ya tiene la firma de ENEX/)).toHaveCount(0)
+  expect(erroresJs).toEqual([])
+})
+
+test('ENEX: un informe ya guardado se envía a firmar otro día sin inicio seguro ni guardarlo de nuevo', async ({ page, conSesion, fake }) => {
+  servidorEnex(fake)
+  fake.rpcs.rpc_inicio_seguro_estado = () => null
+  Object.assign(fake.tablas.v_enex_terreno_pendientes[0], { estado: 'ejecutada', ejecucion_id: 'ej-enex-1' })
+  fake.tablas.enex_ejecuciones = [{ id: 'ej-enex-1', programacion_id: PROG, observacion: null, ot_numero: null }]
+  fake.tablas.enex_repuestos_pedido = []
+  fake.tablas.v_enex_ejecucion_items = [{ ejecucion_id: 'ej-enex-1', pauta_item_id: ITEM, resultado: 'ok', valor_medicion: null, observacion: null,
+    foto_url: null, foto_antes_url: null, foto_despues_url: null, fotos_antes: ['https://e2e.supabase.co/a.jpg'], fotos_despues: ['https://e2e.supabase.co/d.jpg'] }]
+  fake.rpcs.rpc_enex_firma_link = () => ({ success: true, token: 'tok-2' })
+  await conSesion()
+  await page.goto(`/m/enex/servicio/?id=${PROG}`)
+  const panel = page.getByTestId('espera-firma')
+  await expect(panel).toBeVisible({ timeout: 30_000 })
+  await page.screenshot({ path: 'test-results/espera-firma.png' })
+  await panel.getByRole('button', { name: 'Enviar a ENEX para que firme' }).click()
+  await expect(page.getByRole('link', { name: 'Enviar por WhatsApp' })).toHaveAttribute('href', /tok-2/, { timeout: 20_000 })
+  expect(fake.rpcLlamadas('rpc_enex_ejecutar_pauta')).toHaveLength(0)
 })

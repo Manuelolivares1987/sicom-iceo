@@ -55,3 +55,6 @@ export function faltantesCierre(d: DatosCierre): FaltanteCierre[] {
     ...(d.faltaFirma ? [{ codigo: 'firma_mandante' as const, texto: 'Falta la firma del mandante: firma y toca «Guardar firma»' }] : []),
   ]
 }
+
+/** Para mandarlo a firmar a distancia falta lo mismo, menos la firma de ENEX. */
+export const faltantesParaFirma = (f: FaltanteCierre[]): FaltanteCierre[] => f.filter((x) => x.codigo !== 'firma_mandante')

@@ -11,11 +11,11 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
-import { useRouter, useSearchParams } from 'next/navigation'
+import { useSearchParams } from 'next/navigation'
 import {
   FileUp,
   ArrowLeft, Camera, Check, X, Minus, CheckCircle2, Loader2, Ruler, AlertTriangle, Repeat,
-  ChevronDown, ChevronRight, Timer, Plus, Trash2, WifiOff, Save, ClipboardList,
+  ChevronDown, ChevronRight, Send, Timer, Plus, Trash2, WifiOff, Save, ClipboardList,
 } from 'lucide-react'
 import { Spinner } from '@/components/ui/spinner'
 import { Button } from '@/components/ui/button'
@@ -30,9 +30,10 @@ import type { EnexRepuesto } from '@/lib/offline/enex-db'
 import { ObservacionesYRepuestos } from '@/components/enex/observaciones-repuestos'
 import { CertificadoFirmadoModal, type DatosCertificado } from '@/components/enex/certificado-firmado'
 import { puedeSubirCertificado } from '@/lib/enex-certificado'
-import { faltantesCierre, type FaltanteCierre } from '@/lib/enex-cierre'
+import { faltantesCierre, faltantesParaFirma, type FaltanteCierre } from '@/lib/enex-cierre'
 import { anotarCierreFrenado, enviarCierresFrenados } from '@/lib/offline/enex-cierre-frenado'
 import { FaltaParaCerrar } from '@/components/enex/falta-para-cerrar'
+import { ServicioListo, type TipoListo } from '@/components/enex/servicio-listo'
 import { compressImage } from '@/lib/image/compress'
 import {
   getPendienteOffline, getPautaItemsOffline, getEjecucionItemsOffline, queueEjecucion,
@@ -125,6 +126,14 @@ function faltaDato(it: EnexPautaItem, st: Estado): boolean {
 
 const esHallazgo = (st: Estado): boolean => st.resultado === 'no_ok' || st.resultado === 'no'
 
+/** Huella de lo que va en el informe: dice si hay algo sin guardar en el sistema. */
+function huella(estado: Record<string, Estado>, obs: string, ot: string, repuestos: EnexRepuesto[]): string {
+  const items = Object.entries(estado).filter(([, st]) => trabajado(st)).sort(([a], [b]) => a.localeCompare(b))
+    .map(([id, st]) => [id, st.resultado ?? '', st.valor ?? '', st.obs ?? '',
+      st.antes.map((f) => f.url ?? f.id), st.despues.map((f) => f.url ?? f.id)])
+  return JSON.stringify([items, obs, ot, repuestos.map((r) => [r.id, r.descripcion, r.cantidad, r.unidad, r.urgente, r.nota ?? ''])])
+}
+
 function hhmmss(seg: number): string {
   const h = Math.floor(seg / 3600), m = Math.floor((seg % 3600) / 60), s = seg % 60
   return h > 0
@@ -139,7 +148,6 @@ function hhmmss(seg: number): string {
  */
 export function EjecutarServicio({ progId }: { progId: string }) {
   const search = useSearchParams()
-  const router = useRouter()
   const toast = useToast()
   const qc = useQueryClient()
   const online = useNetworkStatus()
@@ -220,6 +228,8 @@ export function EjecutarServicio({ progId }: { progId: string }) {
   const fileRefs = useRef<Record<string, HTMLInputElement | null>>({})
   // [MIG267] Actividades que ya están registradas en el servidor.
   const enServidor = useRef<Set<string>>(new Set())
+  // Lo que el servidor ya tiene, para saber si falta guardar antes de mandar a firma.
+  const huellaServidor = useRef<string | null>(null)
 
   // ── Cronómetro ───────────────────────────────────────────────────────────
   // Mide el TRABAJO, no el rato que la pantalla estuvo abierta: arranca con la
@@ -262,6 +272,7 @@ export function EjecutarServicio({ progId }: { progId: string }) {
     let cancel = false
     ;(async () => {
       const base: Record<string, Estado> = {}
+      let obsServ = '', otServ = '', repServ: EnexRepuesto[] = []
       if (prog?.ejecucion_id) {
         try {
           const rows = await getEjecucionItemsOffline(prog.ejecucion_id)
@@ -294,6 +305,7 @@ export function EjecutarServicio({ progId }: { progId: string }) {
               .select('observacion, ot_numero').eq('id', prog.ejecucion_id).maybeSingle()),
             6000, 'encabezado')
           if (!cancel && cab) {
+            obsServ = cab.observacion ?? ''; otServ = cab.ot_numero ?? ''
             if (cab.observacion) setObs(cab.observacion)
             if (cab.ot_numero) setOtNumero(cab.ot_numero)
           }
@@ -305,13 +317,15 @@ export function EjecutarServicio({ progId }: { progId: string }) {
               .eq('ejecucion_id', prog.ejecucion_id).neq('estado', 'anulado').order('created_at')),
             6000, 'repuestos')
           if (!cancel && !errReps) {
-            setRepuestos((reps ?? []).map((r) => ({
+            repServ = (reps ?? []).map((r) => ({
               id: r.id, descripcion: r.descripcion, cantidad: Number(r.cantidad), unidad: r.unidad,
               urgente: r.urgente, nota: r.nota,
-            })))
+            }))
+            setRepuestos(repServ)
             setRepuestosListos(true)
           }
         } catch { /* sin señal: queda lo del borrador local */ }
+        huellaServidor.current = huella(base, obsServ, otServ, repServ)
       } else {
         // Sin ejecución todavía no hay nada en el servidor que cuidar.
         setRepuestosListos(true)
@@ -488,7 +502,9 @@ export function EjecutarServicio({ progId }: { progId: string }) {
   }
 
   // Todo lo que falta para cerrar, junto: el botón nunca queda mudo (17-12-2026).
-  const [verFaltantes, setVerFaltantes] = useState(false)
+  const [verFaltantes, setVerFaltantes] = useState<false | 'cerrar' | 'firma'>(false)
+  // Operación terminada: se muestra la confirmación en vez de volver sola al inicio.
+  const [listo, setListo] = useState<{ tipo: TipoListo; tiempo: string | null } | null>(null)
   // Las fotos del retiro viven en el teléfono: este contador hace que se relean.
   const [, releerRetiro] = useState(0)
   const faltaRetiro = inicio?.estado === 'aprobado' && inicio.bloqueos.length > 0 && !retiroCapturado(inicio)
@@ -509,6 +525,7 @@ export function EjecutarServicio({ progId }: { progId: string }) {
     faltaRetiro,
     faltaFirma: !firmaMand,
   })
+  const faltanParaFirma = faltantesParaFirma(faltantes)
 
   const irAlFaltante = (f: FaltanteCierre) => {
     setVerFaltantes(false)
@@ -548,20 +565,27 @@ export function EjecutarServicio({ progId }: { progId: string }) {
       try { localStorage.removeItem(claveTimer) } catch { /* no-op */ }
     }
     for (const k of [['enex-terreno'], ['enex-servicio', progId], ['enex-pending-count'], ['enex-bandeja']]) qc.invalidateQueries({ queryKey: k })
-    if (r.synced) toast.success('Certificado subido: la calibración quedó cumplida')
-    else if (r.error) toast.warning(`Guardado en el teléfono. No se pudo enviar (${r.error}); revisa «Por enviar»`)
-    else toast.success('Guardado en el teléfono — se envía solo cuando haya señal')
     if (r.synced) void despacharCorreosEnex().catch(() => 0)
-    router.push('/m/enex')
+    setCertAbierto(false)
+    setListo({ tipo: 'certificado', tiempo: null })
   }
 
-  async function guardar(conFirmaMandante: boolean) {
+  /** Manda a firmar a distancia: guarda solo si hay algo que el sistema no tiene. */
+  function enviarAFirma() {
+    if (faltanParaFirma.length > 0) { setVerFaltantes('firma'); return }
+    const alDia = prog?.estado === 'ejecutada' && !firmaTec && huellaServidor.current === huella(estado, obs, otNumero, repuestos)
+    if (alDia) setListo({ tipo: 'firma', tiempo: null })
+    else void guardar('firma')
+  }
+
+  async function guardar(modo: 'avance' | 'cierre' | 'firma') {
     if (!prog) return
+    const conFirmaMandante = modo === 'cierre'
     // La evidencia se exige en lo que SE TRABAJÓ. Lo no intervenido no bloquea:
     // en terreno la pauta se ataca por partes. Llenar el encabezado no es haber
     // trabajado: para cerrar tiene que haber al menos una actividad hecha.
     if (conFirmaMandante && faltantes.length > 0) {
-      setVerFaltantes(true)
+      setVerFaltantes('cerrar')
       anotarCierreFrenado(prog, faltantes)
       void enviarCierresFrenados()
       return
@@ -609,16 +633,21 @@ export function EjecutarServicio({ progId }: { progId: string }) {
       qc.invalidateQueries({ queryKey: ['enex-pending-count'] })
       // Lo guardado ya está seguro en el teléfono: un envío que no alcanzó a
       // salir no es un error del mantenedor, queda en «Por enviar».
-      if (r.synced) {
-        toast.success(conFirmaMandante ? `Registrada y CUMPLIDA · ${hhmmss(segundos)} de trabajo` : 'Avance guardado — puedes seguir')
+      if (modo !== 'avance') {
+        // La pantalla de confirmación lo dice completo y no se va sola.
+      } else if (r.synced) {
+        toast.success('Avance guardado — puedes seguir')
       } else if (r.error) {
         toast.warning(`Guardado en el teléfono. No se pudo enviar (${r.error}); se reintenta solo — revisa «Por enviar»`)
       } else {
         toast.success('Guardado en el teléfono — se envía solo cuando haya señal')
       }
-      if (conFirmaMandante) {
-        // Cerrado el servicio: el borrador y el cronómetro ya no hacen falta.
-        await borrarDraft(prog.programacion_id).catch(() => undefined)
+      if (modo !== 'avance') {
+        // Cerrado el servicio: el borrador y el cronómetro ya no hacen falta. Si
+        // espera firma y no alcanzó a subir, el borrador queda por si lo reabren.
+        // El autoguardado pendiente no puede revivir el borrador que se borra.
+        if (draftTimer.current) clearTimeout(draftTimer.current)
+        if (conFirmaMandante || r.synced) await borrarDraft(prog.programacion_id).catch(() => undefined)
         try { localStorage.removeItem(claveTimer) } catch { /* no-op */ }
       }
       // [MIG649] Informe PDF + correo a la jefatura: los despacha el agente de
@@ -626,13 +655,15 @@ export function EjecutarServicio({ progId }: { progId: string }) {
       // sin señal. Con señal, se parte ya.
       if (r.synced) void despacharCorreosEnex().catch(() => 0)
       // Guardar avance NO saca de la pantalla: en terreno se sigue trabajando
-      // el mismo punto. Solo el cierre vuelve a la lista de servicios.
-      if (conFirmaMandante) router.push('/m/enex')
+      // el mismo punto. Cerrar o mandar a firma terminan en la confirmación.
+      if (modo !== 'avance') setListo({ tipo: modo, tiempo: segundos > 0 ? hhmmss(segundos) : null })
     } catch (e) { toast.error((e as Error).message) } finally { setGuardando(false) }
   }
 
   if (sinSesionOffline) return <SinSesionOffline />
   if (verificando) return <div className="p-6 text-center text-sm text-gray-400">Cargando…</div>
+  // Antes que el «Cargando»: al refrescarse la lista la confirmación no puede parpadear.
+  if (listo && prog) return <ServicioListo tipo={listo.tipo} prog={prog} tiempo={listo.tiempo} />
   if (!prog && buscandoProg) return <div className="p-6 text-center text-sm text-gray-400">Cargando servicio…</div>
   if (!prog) return (
     <div className="p-4 space-y-3">
@@ -652,7 +683,7 @@ export function EjecutarServicio({ progId }: { progId: string }) {
   )
 
   return (
-    <div className="p-3 space-y-3 pb-36">
+    <div className="p-3 space-y-3 pb-44">
       <div className="flex items-center justify-between">
         <Link href="/m/enex" className="inline-flex items-center gap-1 text-sm text-gray-500"><ArrowLeft className="h-4 w-4" /> Servicios</Link>
         <div className="flex items-center gap-1 rounded-full bg-gray-900 px-2.5 py-1 text-xs font-bold text-white tabular-nums">
@@ -721,6 +752,30 @@ export function EjecutarServicio({ progId }: { progId: string }) {
               {faltaPatente ? 'Anotar' : 'Corregir'}
             </button>
           </div>
+        </div>
+      )}
+
+      {/* Guardado sin la firma de ENEX: se puede mandar a firmar días después,
+          sin pasar otra vez por el inicio seguro. */}
+      {prog.estado === 'ejecutada' && !prog.cumplida && cargado && !isLoading && (
+        <div className="rounded-xl border-2 border-blue-300 bg-blue-50 p-3" data-testid="espera-firma">
+          <p className="text-sm font-bold text-blue-950">Falta la firma de ENEX</p>
+          {faltanParaFirma.length === 0 ? (
+            <>
+              <p className="text-xs text-blue-900">¿Su supervisor no está contigo? Envíale el informe y lo firma desde su teléfono.</p>
+              <Button className="mt-2 min-h-11 w-full" disabled={guardando} onClick={enviarAFirma}>
+                <Send className="h-4 w-4" aria-hidden="true" /> Enviar a ENEX para que firme
+              </Button>
+            </>
+          ) : (
+            <>
+              <p className="text-xs text-blue-900">Antes de enviarlo a firmar hay que completar:</p>
+              <ul className="mt-1 list-disc pl-4 text-xs text-blue-950">
+                {faltanParaFirma.slice(0, 4).map((f) => <li key={`${f.codigo}:${f.itemId ?? ''}`}>{f.texto}</li>)}
+                {faltanParaFirma.length > 4 && <li>y {faltanParaFirma.length - 4} más</li>}
+              </ul>
+            </>
+          )}
         </div>
       )}
 
@@ -1059,17 +1114,24 @@ export function EjecutarServicio({ progId }: { progId: string }) {
           <input value={firmante} onChange={(e) => setFirmante(e.target.value)} placeholder="Nombre de quien firma (ESM/ENEX)"
                  className="mb-1.5 w-full rounded-lg border border-gray-200 px-3 py-2 text-sm" />
           <SignaturePad label="Firma del mandante (para cumplir el KPI)" onCapture={setFirmaMand} />
+          {!firmaMand && !prog.cumplida && (
+            <Button variant="outline" className="mt-3 min-h-11 w-full" disabled={guardando || isLoading} onClick={enviarAFirma}>
+              <Send className="h-4 w-4" aria-hidden="true" /> ENEX no está: enviar para que firme después
+            </Button>
+          )}
         </div>
       </div>
 
       {/* Barra de acción */}
       <div className="fixed inset-x-0 bottom-0 mx-auto max-w-[480px] border-t bg-white p-3">
-        <FaltaParaCerrar faltantes={faltantes} abierto={verFaltantes} onAbrir={setVerFaltantes} onIr={irAlFaltante} />
+        <FaltaParaCerrar faltantes={verFaltantes === 'firma' ? faltanParaFirma : faltantes} abierto={verFaltantes !== false}
+                         para={verFaltantes === 'firma' ? 'enviarlo a firma' : 'cerrar'}
+                         onAbrir={(v) => setVerFaltantes(v ? 'cerrar' : false)} onIr={irAlFaltante} />
         <div className="flex gap-2">
-          <Button variant="outline" className="flex-1" disabled={guardando} onClick={() => guardar(false)}>
+          <Button variant="outline" className="flex-1" disabled={guardando} onClick={() => guardar('avance')}>
             {guardando ? <Loader2 className="h-4 w-4 mr-1 animate-spin" /> : null} Guardar avance
           </Button>
-          <Button className="flex-1" disabled={guardando || isLoading} onClick={() => guardar(true)}>
+          <Button className="flex-1" disabled={guardando || isLoading} onClick={() => guardar('cierre')}>
             <CheckCircle2 className="h-4 w-4 mr-1" /> Cerrar (cumplida)
           </Button>
         </div>
