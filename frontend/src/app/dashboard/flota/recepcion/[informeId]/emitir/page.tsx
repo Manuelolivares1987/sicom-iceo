@@ -40,9 +40,13 @@ import { rutaRecobro } from '@/lib/recobro-etapa'
 
 const ROLES_CON_PERMISO = new Set([
   'administrador',
-  'encargado_cobros',
   'subgerente_operaciones',
   'gerencia',
+  // [MIG783] el mismo grupo que emite los recobros de OT
+  'planificador',
+  'jefe_mantenimiento',
+  'jefe_operaciones',
+  'auditor_calidad',
 ])
 
 export default function EmitirInformeRecepcionPage() {
@@ -196,7 +200,7 @@ export default function EmitirInformeRecepcionPage() {
 
       {!puedeEmitir && (
         <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-700">
-          Solo administrador, encargado de cobros o subgerencia pueden emitir informes.
+          Emiten: planificador, jefes, Calidad o gerencia.
         </div>
       )}
       {esMismoInspector && (

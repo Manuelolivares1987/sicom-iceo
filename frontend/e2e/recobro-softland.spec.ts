@@ -99,3 +99,49 @@ test('Recobro: un recobro de OT abierto desde la pantalla antigua se va a su OT'
   await expect(page.getByTestId('recobro-te-toca')).toContainText('Agrega lo que se le cobra')
   await expect(page.getByRole('button', { name: 'Emitir informe final y generar PDF' })).toHaveCount(0)
 })
+
+// [18-12-2026] Manuel: el recobro lo emiten el planificador, los jefes, Calidad o
+// gerencia (MIG783). Se mantiene la doble firma: quien dio el OK no emite.
+function conOkYPrecios(fake: FakeSupabase, okPor: string) {
+  preparar(fake)
+  fake.tablas.informes_recepcion[0] = { ...fake.tablas.informes_recepcion[0], ok_jefe_at: '2026-09-25T19:09:29Z', ok_jefe_por: okPor }
+  fake.tablas.informe_recepcion_costos = [{
+    id: 'p1', informe_id: INF, tipo: 'mano_obra', descripcion: 'HH mecánico', cantidad: 4, unidad: 'HH',
+    precio_unitario: 25000, total: 100000, cobrable_cliente: true, hallazgo_id: null, producto_id: null, created_at: '2026-09-25',
+  }]
+  fake.rpcs.rpc_recobro_respaldo_salida = () => null
+}
+
+test('Recobro: Calidad revisa los precios y emite el informe', async ({ page, conSesion, fake }) => {
+  conOkYPrecios(fake, '99999999-9999-4999-8999-999999999999')
+  fake.comoPerfil({ rol: 'auditor_calidad', nombre_completo: 'Calidad' }, null)
+  let emitido = false
+  fake.rpcs.rpc_recobro_emitir = (_a, db) => {
+    emitido = true
+    db.tablas.informes_recepcion[0] = { ...db.tablas.informes_recepcion[0], estado: 'emitido', emitido_en: '2026-12-18T12:00:00Z' }
+    return { ok: true, folio: 'IR-202609-00001', total: 119000 }
+  }
+  await conSesion()
+  await page.goto(`/dashboard/ordenes-trabajo/ver/?id=${OT}&tab=recobro`)
+  await expect(page.getByTestId('recobro-te-toca')).toContainText('Todo tiene precio', { timeout: 30_000 })
+  await page.getByRole('button', { name: 'Emitir informe de recobro' }).click()
+  await expect(page.getByText('Informe emitido')).toBeVisible()
+  expect(emitido).toBe(true)
+  await expect(page.getByTestId('recobro-te-toca')).toContainText('Descarga el Word')
+})
+
+test('Recobro: quien dio el OK puede ajustar valores pero no emitir', async ({ page, conSesion, fake }) => {
+  conOkYPrecios(fake, '22222222-2222-4222-8222-222222222222')
+  fake.comoPerfil({ rol: 'jefe_mantenimiento', nombre_completo: 'Jefe de Taller' }, null)
+  await conSesion()
+  await page.goto(`/dashboard/ordenes-trabajo/ver/?id=${OT}&tab=recobro`)
+  await expect(page.getByTestId('recobro-te-toca')).toContainText('lo emite otra persona', { timeout: 30_000 })
+  await expect(page.getByRole('button', { name: 'Emitir informe de recobro' })).toBeDisabled()
+  // Los valores se pueden editar: la HH pasa de 25.000 a 36.384.
+  let precio: unknown = null
+  fake.rpcs.rpc_recobro_partida_guardar = (a) => { precio = a.p_precio_unitario; return 'p1' }
+  await page.getByRole('button', { name: 'Editar / precio' }).click()
+  await page.getByPlaceholder('Precio unitario neto $').fill('36.384')
+  await page.getByRole('button', { name: 'Guardar', exact: true }).click()
+  await expect.poll(() => precio).toBe(36384)
+})

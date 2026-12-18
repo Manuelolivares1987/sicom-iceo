@@ -59,7 +59,7 @@ export function RecobroOTSeccion({ otId, otFolio, embebido = false }: {
   embebido?: boolean
 }) {
   const qc = useQueryClient()
-  const { perfil } = useAuth()
+  const { perfil, user } = useAuth()
   const quien = perfilRecobro(perfil?.rol)
   const [editando, setEditando] = useState<Borrador | null>(null)
   const [ocupado, setOcupado] = useState(false)
@@ -98,6 +98,8 @@ export function RecobroOTSeccion({ otId, otFolio, embebido = false }: {
   const inf = r?.informe ?? null
   const abierto = inf && inf.estado !== 'emitido'
   const conOk = !!inf?.ok_jefe_at
+  // Doble firma: quien dio el OK no emite el mismo informe.
+  const yoDiElOk = conOk && !!user?.id && inf?.ok_jefe_por === user.id
   const puedeEditar = !!abierto && !!quien && (quien !== 'jefe' || !conOk)
   const vePrecios = quien === 'planificador' || quien === 'admin' || inf?.estado === 'emitido'
   const editaPrecios = puedeEditar && (quien === 'planificador' || quien === 'admin')
@@ -148,7 +150,7 @@ export function RecobroOTSeccion({ otId, otFolio, embebido = false }: {
 
         {(() => {
           const t = teToca({ perfil: quien, estado: inf?.estado ?? null, conOk, partidas: partidas.length,
-                             sinPrecio, tieneInforme: !!inf })
+                             sinPrecio, tieneInforme: !!inf, yoDiElOk })
           return t && (
             <p data-testid="recobro-te-toca" className="rounded-lg bg-violet-600 px-3 py-2 text-sm font-semibold text-white">
               {quien ? 'Te toca: ' : ''}{t}
@@ -308,14 +310,15 @@ export function RecobroOTSeccion({ otId, otFolio, embebido = false }: {
             )}
             {abierto && !conOk && (quien === 'jefe' || quien === 'admin') && (
               <Button size="sm" disabled={ocupado || partidas.length === 0}
-                      onClick={() => correr(() => darOkJefe(inf.id), 'OK enviado: ahora el planificador carga los costos y emite')}>
+                      onClick={() => correr(() => darOkJefe(inf.id), 'OK enviado: ahora otra persona revisa los precios y emite')}>
                 Dar OK para costear
               </Button>
             )}
             {abierto && conOk && (quien === 'planificador' || quien === 'admin') && (
               <>
-                <Button size="sm" disabled={ocupado || sinPrecio > 0}
-                        title={sinPrecio > 0 ? `Faltan precios en ${sinPrecio} partida(s)` : undefined}
+                <Button size="sm" disabled={ocupado || sinPrecio > 0 || yoDiElOk}
+                        title={yoDiElOk ? 'Diste el OK: lo emite otra persona'
+                          : sinPrecio > 0 ? `Faltan precios en ${sinPrecio} partida(s)` : undefined}
                         onClick={() => correr(() => emitirRecobro(inf.id), 'Informe emitido: ya se puede descargar el Word')}>
                   Emitir informe de recobro
                 </Button>
@@ -357,7 +360,7 @@ export function RecobroOTSeccion({ otId, otFolio, embebido = false }: {
           </p>
         )}
         {!quien && inf && abierto && (
-          <p className="text-xs text-gray-500">Las partidas las arma el jefe de taller y las costea el planificador.</p>
+          <p className="text-xs text-gray-500">Las partidas las arma el jefe de taller; los precios y la emisión, el planificador, los jefes, Calidad o gerencia.</p>
         )}
 
         {viendoSoftland && inf && editaPrecios && (

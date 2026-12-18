@@ -58,9 +58,11 @@ export type RecobroOT = {
 /** Perfil del usuario frente al recobro — el mismo criterio que fn_recobro_perfil. */
 export function perfilRecobro(rol: string | null | undefined): 'admin' | 'planificador' | 'jefe' | null {
   if (!rol) return null
-  if (['administrador', 'gerencia', 'subgerente_operaciones'].includes(rol)) return 'admin'
+  // [MIG783] Jefes, gerencia y Calidad también ponen precios y emiten.
+  if (['administrador', 'gerencia', 'subgerente_operaciones',
+       'jefe_mantenimiento', 'jefe_operaciones', 'auditor_calidad'].includes(rol)) return 'admin'
   if (rol === 'planificador') return 'planificador'
-  if (['jefe_mantenimiento', 'jefe_operaciones', 'supervisor'].includes(rol)) return 'jefe'
+  if (rol === 'supervisor') return 'jefe'
   return null
 }
 
