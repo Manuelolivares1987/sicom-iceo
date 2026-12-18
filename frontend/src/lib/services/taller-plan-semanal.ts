@@ -526,6 +526,23 @@ export async function rpcAgregarJornadaOT(params: {
   return data as { success: boolean; plan_ot_id: string; secuencia: number }
 }
 
+/** Agenda una OT desde su ficha: crea la jornada y deja a los mecánicos (el primero, titular). */
+export async function agendarOtEnPlan(p: { otId: string; fecha: string; tecnicoIds: string[] }) {
+  const plan = await rpcGetOrCreatePlanSemanal(lunesDeIso(new Date(p.fecha + 'T12:00:00')))
+  const j = await rpcAgregarJornadaOT({ planSemanalId: plan.plan_semanal_id, otId: p.otId, fecha: p.fecha })
+  const motivo = 'Agendada desde la OT'
+  await rpcSetCuadrilla(j.plan_ot_id, p.tecnicoIds, motivo)
+  await rpcEditarJornada({ planOtId: j.plan_ot_id, tecnicoId: p.tecnicoIds[0], motivo })
+  return j
+}
+
+/** Qué medidor falta confirmar para poder empezar; null si está todo. */
+export async function medidoresPendientes(otId: string): Promise<string | null> {
+  const { data, error } = await supabase.rpc('fn_taller_ot_medidores_listos', { p_ot_id: otId })
+  if (error) throw error
+  return (data as string | null) ?? null
+}
+
 export async function rpcAgregarTareaLibre(params: {
   planSemanalId: string
   fecha: string

@@ -147,7 +147,7 @@ test('Recobro: quien dio el OK puede ajustar valores pero no emitir', async ({ p
   await expect.poll(() => precio).toBe(36384)
 })
 
-test('Recobro: sin cliente no se emite; se corrige con el del último contrato en un toque', async ({ page, conSesion, fake }) => {
+test('Recobro: sin cliente no se emite; se corrige con el del arriendo en un toque', async ({ page, conSesion, fake }) => {
   conOkYPrecios(fake, '99999999-9999-4999-8999-999999999999')
   fake.tablas.informes_recepcion[0] = { ...fake.tablas.informes_recepcion[0], cliente_nombre: 'Sin contrato' }
   fake.rpcs.rpc_recobro_cliente_sugerido = () => 'Moutain Drilling'

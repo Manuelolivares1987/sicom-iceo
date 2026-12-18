@@ -3,6 +3,7 @@
 import { useState, useRef, useEffect, useMemo } from 'react'
 import { MAX_MECANICOS } from '@/lib/taller-grupos'
 import { useToast } from '@/contexts/toast-context'
+import { AgendarEnPlan } from './agendar-en-plan'
 import { getTecnicosActivos } from '@/lib/services/taller-plan-semanal'
 import {
   getOSDeOT, getPersonasDeOS, crearOS, asignarOS, getPresupuestoOT,
@@ -19,7 +20,7 @@ import {
   rpcV3SetTiempo, rpcV3SetExcluido, rpcV3SetExcluidoBloque, rpcV3AgregarItem, rpcV3EliminarCustom,
   rpcV3ArrastrarNc, rpcV3RestaurarCompleto,
   rpcLiberarEjecucion, rpcReabrirPreparacion,
-  rpcSetCuadrilla, getTallerTecnicos,
+  rpcSetCuadrilla, getTallerTecnicos, medidoresPendientes,
 } from '@/lib/services/taller-plan-semanal'
 import {
   actualizarItem as actualizarItemV3,
@@ -1927,7 +1928,12 @@ function EditarOTCard({ otData, otId }: { otData: any; otId: string }) {
 // ---------------------------------------------------------------------------
 // Main page
 // ---------------------------------------------------------------------------
-function PlanSemanalBanner({ otId }: { otId: string }) {
+const TIPOS_DE_TALLER = ['correctivo', 'preventivo', 'inspeccion', 'inspeccion_recepcion']
+const ESTADOS_POR_TRABAJAR = ['creada', 'asignada', 'pausada']
+
+function PlanSemanalBanner({ otId, tipo, estado, tecnicoId }: {
+  otId: string; tipo: string; estado: string; tecnicoId?: string | null
+}) {
   const qc = useQueryClient()
   const { rol } = usePermissions()
   // [03-09] El jefe verifica el checklist acá mismo y manda a producción:
@@ -1935,7 +1941,12 @@ function PlanSemanalBanner({ otId }: { otId: string }) {
   // Kanban del plan. rpcSetCuadrilla (MIG451) escribe tabla + texto.
   const puedeEditarCuadrilla = ['administrador', 'subgerente_operaciones',
     'jefe_mantenimiento', 'supervisor', 'planificador'].includes(rol ?? '')
-  const { data: jornadas = [] } = useQuery({ queryKey: ['ot-jornadas', otId], queryFn: () => getJornadasDeOT(otId), enabled: !!otId, staleTime: 30_000 })
+  const { data: jornadas = [], isSuccess } = useQuery({ queryKey: ['ot-jornadas', otId], queryFn: () => getJornadasDeOT(otId), enabled: !!otId, staleTime: 30_000 })
+  const porTrabajar = ESTADOS_POR_TRABAJAR.includes(estado) && TIPOS_DE_TALLER.includes(tipo)
+  const { data: faltaMedidor } = useQuery({
+    queryKey: ['ot-medidores-pendientes', otId], queryFn: () => medidoresPendientes(otId),
+    enabled: porTrabajar && jornadas.length > 0, staleTime: 30_000, retry: false,
+  })
   const { data: tecnicos = [] } = useQuery({
     queryKey: ['taller-tecnicos-activos'], queryFn: () => getTallerTecnicos(),
     staleTime: 300_000, enabled: puedeEditarCuadrilla,
@@ -1966,7 +1977,10 @@ function PlanSemanalBanner({ otId }: { otId: string }) {
     onError: (e) => setErrorCuadrilla((e as Error).message),
   })
 
-  if (jornadas.length === 0) return null
+  if (jornadas.length === 0) {
+    return isSuccess && porTrabajar && puedeEditarCuadrilla
+      ? <AgendarEnPlan otId={otId} tecnicoId={tecnicoId} /> : null
+  }
   const responsable = cuadrillas.length ? cuadrillas.join(' · ') : (jornadas.find((j) => j.responsable)?.responsable ?? 'Sin asignar')
 
   const abrirEditor = () => {
@@ -1997,6 +2011,11 @@ function PlanSemanalBanner({ otId }: { otId: string }) {
           </span>
         ))}
       </div>
+      {faltaMedidor && (
+        <p className="mt-2 rounded border border-amber-300 bg-amber-50 px-2 py-1.5 text-xs text-amber-900">
+          Para que el mecánico pueda empezar: confirmar los medidores en «Anotar horómetro / km», con la lectura real del equipo.
+        </p>
+      )}
 
       {editando ? (
         <div className="mt-2 rounded-lg border border-blue-200 bg-white p-2.5">
@@ -2196,7 +2215,7 @@ export function DetalleOrdenTrabajo({ id }: { id: string | undefined }) {
       )}
 
       {/* Concordancia con el plan semanal: días programados + cuadrilla */}
-      {id && <PlanSemanalBanner otId={id} />}
+      {id && <PlanSemanalBanner otId={id} tipo={otData.tipo} estado={otData.estado} tecnicoId={otData.tecnico_id} />}
 
       {/* [04-09] Acceso directo a los informes: la sección vive al final de una
           página larga y el jefe de taller no la encontraba. Un click y baja. */}
