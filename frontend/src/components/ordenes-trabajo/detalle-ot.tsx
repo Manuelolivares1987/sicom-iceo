@@ -2068,6 +2068,11 @@ export function DetalleOrdenTrabajo({ id }: { id: string | undefined }) {
   const { data: materialesData } = useMaterialesOT(id)
 
   const [activeTab, setActiveTab] = useState('checklist')
+  // Los enlaces a un recobro abren directo su pestaña (?tab=recobro).
+  useEffect(() => {
+    const t = new URLSearchParams(window.location.search).get('tab')
+    if (t === 'recobro') setActiveTab(t)
+  }, [])
 
   // Mutations
   const qc = useQueryClient()

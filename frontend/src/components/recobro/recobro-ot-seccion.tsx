@@ -24,6 +24,7 @@ import {
 import { agregarDesdeSoftland, completarPrecios, getRespaldoSalida } from '@/lib/services/recobro-softland'
 import { ValoresSoftlandPanel } from './valores-softland'
 import { RespaldoSalida } from './respaldo-salida'
+import { teToca } from '@/lib/recobro-etapa'
 import { getChecklistV3OT, type ChecklistV3Item } from '@/lib/services/taller-plan-semanal'
 
 const TIPOS: { v: TipoPartida; label: string }[] = [
@@ -144,6 +145,16 @@ export function RecobroOTSeccion({ otId, otFolio, embebido = false }: {
             </li>
           ))}
         </ol>
+
+        {(() => {
+          const t = teToca({ perfil: quien, estado: inf?.estado ?? null, conOk, partidas: partidas.length,
+                             sinPrecio, tieneInforme: !!inf })
+          return t && (
+            <p data-testid="recobro-te-toca" className="rounded-lg bg-violet-600 px-3 py-2 text-sm font-semibold text-white">
+              {quien ? 'Te toca: ' : ''}{t}
+            </p>
+          )
+        })()}
 
         {!inf && (
           <div className="rounded-lg border border-violet-200 bg-violet-50/50 px-3 py-3 text-sm text-violet-900">

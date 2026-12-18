@@ -54,6 +54,7 @@ test('Recobro: el planificador trae valores de Softland y ve cómo salió el cam
   await conSesion()
   await page.goto(`/dashboard/ordenes-trabajo/ver/?id=${OT}`)
   await page.getByRole('button', { name: /Informe de recobro/ }).click({ timeout: 30_000 })
+  await expect(page.getByTestId('recobro-te-toca')).toContainText('Espera el OK del jefe de taller')
   await expect(page.getByText('INF-SAL-202609-0001')).toBeVisible()
   await expect(page.getByAltText('Vista trasera completa')).toBeVisible()
 
@@ -84,4 +85,17 @@ test('Recobro: sin informe de salida lo advierte, y sin la migración lo dice cl
   await expect(page.getByText('Sin fotos de salida.')).toBeVisible()
   await page.getByRole('button', { name: '+ Valores de Softland' }).click()
   await expect(page.getByText(/todavía no están habilitados en la base/)).toBeVisible()
+})
+
+test('Recobro: un recobro de OT abierto desde la pantalla antigua se va a su OT', async ({ page, conSesion, fake }) => {
+  preparar(fake)
+  fake.comoPerfil({ rol: 'administrador', nombre_completo: 'Admin' }, null)
+  fake.tablas.informes_recepcion[0] = { ...fake.tablas.informes_recepcion[0], activo_id: 'a1', fecha_recepcion: '2026-09-11' }
+  fake.rpcs.rpc_recobro_respaldo_salida = () => null
+  await conSesion()
+  await page.goto(`/dashboard/flota/recepcion/${INF}/emitir/`)
+  await expect(page).toHaveURL(new RegExp(`/dashboard/ordenes-trabajo/ver/\\?id=${OT}&tab=recobro`), { timeout: 30_000 })
+  // Abre directo en la pestaña Recobro, sin buscarla.
+  await expect(page.getByTestId('recobro-te-toca')).toContainText('Agrega lo que se le cobra')
+  await expect(page.getByRole('button', { name: 'Emitir informe final y generar PDF' })).toHaveCount(0)
 })

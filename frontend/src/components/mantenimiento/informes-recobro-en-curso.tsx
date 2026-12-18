@@ -12,6 +12,7 @@ import Link from 'next/link'
 import { Receipt, ExternalLink, AlertTriangle } from 'lucide-react'
 import { Card, CardContent } from '@/components/ui/card'
 import { supabase } from '@/lib/supabase'
+import { etapaRecobro, rutaRecobro } from '@/lib/recobro-etapa'
 
 type InformeEnCurso = {
   id: string
@@ -21,6 +22,8 @@ type InformeEnCurso = {
   n_costos: number | null
   total_cobrable_cliente: number | null
   created_at: string
+  ot_correctiva_id: string | null
+  ok_jefe_at: string | null
 }
 
 async function getInformesEnCurso(): Promise<InformeEnCurso[]> {
@@ -30,7 +33,15 @@ async function getInformesEnCurso(): Promise<InformeEnCurso[]> {
     .eq('estado', 'borrador')
     .order('created_at', { ascending: true })
   if (error) throw error
-  return (data ?? []) as InformeEnCurso[]
+  const lista = (data ?? []) as Omit<InformeEnCurso, 'ot_correctiva_id' | 'ok_jefe_at'>[]
+  if (lista.length === 0) return []
+  // Si es de una OT, se abre en la OT y avanza con el OK del jefe.
+  const { data: extra } = await supabase.from('informes_recepcion')
+    .select('id, ot_correctiva_id, ok_jefe_at').in('id', lista.map((i) => i.id))
+  const porId = new Map(((extra ?? []) as { id: string; ot_correctiva_id: string | null; ok_jefe_at: string | null }[])
+    .map((e) => [e.id, e]))
+  return lista.map((i) => ({ ...i, ot_correctiva_id: porId.get(i.id)?.ot_correctiva_id ?? null,
+                                ok_jefe_at: porId.get(i.id)?.ok_jefe_at ?? null }))
 }
 
 const dias = (iso: string) =>
@@ -55,16 +66,16 @@ export function InformesRecobroEnCurso() {
           </h2>
         </div>
         <p className="mb-3 text-xs text-violet-800">
-          Las NC ya están adentro. Falta ponerles precio para que se puedan cobrar —
-          eso se hace en el informe, y después cobranza lo emite y firma.
+          Cada uno dice en qué va y a quién le toca. Toca uno para abrirlo donde se trabaja.
         </p>
 
         <div className="grid gap-2 lg:grid-cols-2">
           {informes.map((i) => {
-            const sinValorizar = !i.total_cobrable_cliente || Number(i.total_cobrable_cliente) === 0
+            const etapa = etapaRecobro({ ...i, estado: 'borrador' })
+            const conPrecio = Number(i.total_cobrable_cliente ?? 0) > 0
             const espera = dias(i.created_at)
             return (
-              <Link key={i.id} href={`/dashboard/flota/recepcion/${i.id}/emitir`} target="_blank"
+              <Link key={i.id} href={rutaRecobro(i)} target="_blank"
                     className="block rounded-lg border border-violet-200 bg-white p-3 hover:bg-violet-50">
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
@@ -74,22 +85,19 @@ export function InformesRecobroEnCurso() {
                     </p>
                     <p className="mt-0.5 text-xs text-gray-700">
                       {i.n_hallazgos ?? 0} hallazgo{(i.n_hallazgos ?? 0) === 1 ? '' : 's'}
-                      {' · '}{i.n_costos ?? 0} ítem{(i.n_costos ?? 0) === 1 ? '' : 's'} por valorizar
+                      {' · '}{i.n_costos ?? 0} partida{(i.n_costos ?? 0) === 1 ? '' : 's'}{i.ot_correctiva_id ? ' · recobro de OT' : ''}
                     </p>
                   </div>
                   <ExternalLink className="h-4 w-4 shrink-0 text-violet-500" />
                 </div>
 
-                {sinValorizar ? (
-                  <p className="mt-1.5 inline-flex items-center gap-1 rounded bg-amber-100 px-1.5 py-0.5 text-[11px] font-semibold text-amber-800">
-                    <AlertTriangle className="h-3 w-3" />
-                    Sin valorizar{espera > 0 && ` · ${espera} día${espera === 1 ? '' : 's'} en borrador`}
-                  </p>
-                ) : (
-                  <p className="mt-1.5 text-[11px] font-semibold text-emerald-700">
-                    Valorizado en ${Number(i.total_cobrable_cliente).toLocaleString('es-CL')} — listo para que cobranza lo emita
-                  </p>
-                )}
+                <p className={`mt-1.5 inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] font-semibold ${
+                  conPrecio ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'}`}>
+                  {!conPrecio && <AlertTriangle className="h-3 w-3" />}
+                  {etapa.texto}: {etapa.quien}
+                  {conPrecio && ` · $${Number(i.total_cobrable_cliente).toLocaleString('es-CL')} neto`}
+                  {espera > 0 && ` · ${espera} día${espera === 1 ? '' : 's'}`}
+                </p>
               </Link>
             )
           })}
