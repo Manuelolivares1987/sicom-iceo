@@ -169,6 +169,9 @@ export const devolverAlJefe = (informeId: string, nota: string) =>
 /** [MIG784] El cliente se corrige a mano; se sugiere el del último contrato del equipo. */
 export const clienteSugerido = (informeId: string) =>
   rpc<string | null>('rpc_recobro_cliente_sugerido', { p_informe_id: informeId })
+/** [MIG785] Nombres del cliente registrados en el sistema para el equipo (ficha, contratos, arriendos). */
+export const clientesDelEquipo = (informeId: string) =>
+  rpc<string[]>('rpc_recobro_clientes_equipo', { p_informe_id: informeId })
 export const cambiarCliente = (informeId: string, cliente: string) =>
   rpc<string>('rpc_recobro_cliente', { p_informe_id: informeId, p_cliente: cliente })
 

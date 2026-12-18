@@ -163,4 +163,10 @@ test('Recobro: sin cliente no se emite; se corrige con el del último contrato e
   await expect(page.getByTestId('recobro-cliente')).toContainText('Moutain Drilling')
   await expect(page.getByTestId('recobro-te-toca')).toContainText('Todo tiene precio')
   await expect(page.getByRole('button', { name: 'Emitir informe de recobro' })).toBeEnabled()
+  // Cambiarlo: solo nombres del sistema para este equipo.
+  fake.rpcs.rpc_recobro_clientes_equipo = () => ['Moutain Drilling', 'FAENA GALANTA ANDACOLLO', 'Rentamaq']
+  await page.getByRole('button', { name: 'Cambiar' }).click()
+  await page.getByLabel('Cliente registrado').selectOption('Rentamaq')
+  await page.getByRole('button', { name: 'Guardar cliente' }).click()
+  await expect(page.getByTestId('recobro-cliente')).toContainText('Rentamaq')
 })

@@ -1,12 +1,13 @@
 'use client'
 
-// [18-12-2026] El cliente del recobro se corrige a mano (MIG784). Si falta, se
-// sugiere el del último contrato del equipo, con un toque.
+// [18-12-2026] El cliente del recobro se corrige en pantalla (MIG784), pero
+// siempre con un nombre del sistema (MIG785): se elige entre los registrados
+// para el equipo. Si falta, se sugiere el del último contrato, con un toque.
 
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Button } from '@/components/ui/button'
-import { cambiarCliente, clienteSugerido, faltaCliente } from '@/lib/services/recobro-ot'
+import { cambiarCliente, clienteSugerido, clientesDelEquipo, faltaCliente } from '@/lib/services/recobro-ot'
 
 export function ClienteRecobro({ informeId, nombre, editable, onCambiado }: {
   informeId: string; nombre: string | null; editable: boolean; onCambiado: () => void
@@ -20,6 +21,12 @@ export function ClienteRecobro({ informeId, nombre, editable, onCambiado }: {
     queryKey: ['recobro-cliente-sugerido', informeId],
     queryFn: () => clienteSugerido(informeId),
     enabled: editable && falta, retry: false, staleTime: 5 * 60_000,
+  })
+
+  const { data: opciones = [] } = useQuery({
+    queryKey: ['recobro-clientes-equipo', informeId],
+    queryFn: () => clientesDelEquipo(informeId),
+    enabled: editable && texto !== null, retry: false, staleTime: 5 * 60_000,
   })
 
   const guardar = async (valor: string) => {
@@ -55,11 +62,17 @@ export function ClienteRecobro({ informeId, nombre, editable, onCambiado }: {
       )}
       {texto !== null && (
         <div className="flex flex-wrap gap-2">
-          <input className="min-w-0 flex-1 rounded border px-2 py-1.5 text-sm" placeholder="Nombre del cliente"
-                 value={texto} onChange={(e) => setTexto(e.target.value)} />
+          <select aria-label="Cliente registrado" className="min-w-0 flex-1 rounded border px-2 py-1.5 text-sm"
+                  value={texto} onChange={(e) => setTexto(e.target.value)}>
+            <option value="">Elige el cliente…</option>
+            {opciones.map((o) => <option key={o} value={o}>{o}</option>)}
+          </select>
           <Button size="sm" disabled={ocupado || !texto.trim()} onClick={() => guardar(texto)}>Guardar cliente</Button>
           <Button size="sm" variant="secondary" onClick={() => setTexto(null)}>Cancelar</Button>
         </div>
+      )}
+      {texto !== null && (
+        <p className="text-xs text-gray-500">Son los nombres registrados para este equipo. Si el correcto no está, corrígelo en la ficha o el contrato.</p>
       )}
       {error && <p className="text-xs text-red-600">{error}</p>}
     </div>
