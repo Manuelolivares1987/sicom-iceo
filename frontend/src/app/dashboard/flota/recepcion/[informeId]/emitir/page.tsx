@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useParams, useRouter } from 'next/navigation'
 import {
@@ -36,6 +36,7 @@ const cargarInformeRecobroWord = () => import('@/lib/docx/informe-recobro-word')
 // solo se usa al apretar el botón; antes se bajaba al abrir la pantalla.
 const cargarPdfInforme = () => import('@/components/recepcion/pdf-informe')
 import { cn } from '@/lib/utils'
+import { rutaRecobro } from '@/lib/recobro-etapa'
 
 const ROLES_CON_PERMISO = new Set([
   'administrador',
@@ -86,6 +87,13 @@ export default function EmitirInformeRecepcionPage() {
         }
       })
   })
+
+  // El recobro de una OT se arma y emite en su OT, con el OK del jefe y los
+  // precios del planificador: esta pantalla lo emitía saltándose ese flujo.
+  const deOT = !!informe?.ot_correctiva_id
+  useEffect(() => {
+    if (informe?.ot_correctiva_id) router.replace(rutaRecobro(informe))
+  }, [informe, router])
 
   const puedeEmitir = perfil?.rol && ROLES_CON_PERMISO.has(perfil.rol)
   const esMismoInspector = informe?.inspector_id && user?.id === informe.inspector_id
@@ -154,7 +162,7 @@ export default function EmitirInformeRecepcionPage() {
     }
   }
 
-  if (loadingInf) {
+  if (loadingInf || deOT) {
     return <div className="flex h-64 items-center justify-center"><Spinner className="h-8 w-8" /></div>
   }
   if (!informe) {

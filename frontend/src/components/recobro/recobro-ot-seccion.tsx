@@ -21,6 +21,10 @@ import {
   darOkJefe, devolverAlJefe, emitirRecobro, descargarWordRecobroOT, agregarDesdeChecklist,
   type PartidaRecobro, type TipoPartida,
 } from '@/lib/services/recobro-ot'
+import { agregarDesdeSoftland, completarPrecios, getRespaldoSalida } from '@/lib/services/recobro-softland'
+import { ValoresSoftlandPanel } from './valores-softland'
+import { RespaldoSalida } from './respaldo-salida'
+import { teToca } from '@/lib/recobro-etapa'
 import { getChecklistV3OT, type ChecklistV3Item } from '@/lib/services/taller-plan-semanal'
 
 const TIPOS: { v: TipoPartida; label: string }[] = [
@@ -63,11 +67,19 @@ export function RecobroOTSeccion({ otId, otFolio, embebido = false }: {
   const [notaDevolver, setNotaDevolver] = useState<string | null>(null)
   const [borrando, setBorrando] = useState<string | null>(null)
   const [eligiendo, setEligiendo] = useState(false)
+  const [viendoSoftland, setViendoSoftland] = useState(false)
 
   const { data: r, isLoading } = useQuery({
     queryKey: ['recobro-ot', otId],
     queryFn: () => getRecobroOT(otId),
     staleTime: 0,
+  })
+
+  const informeId = r?.informe?.id ?? null
+  const { data: respaldo, isSuccess: respaldoLeido } = useQuery({
+    queryKey: ['recobro-respaldo', informeId, r?.itemsEnInforme.length],
+    queryFn: () => getRespaldoSalida(informeId!),
+    enabled: !!informeId && !!quien, retry: false,
   })
 
   const correr = async (f: () => Promise<unknown>, ok?: string) => {
@@ -90,6 +102,7 @@ export function RecobroOTSeccion({ otId, otFolio, embebido = false }: {
   const vePrecios = quien === 'planificador' || quien === 'admin' || inf?.estado === 'emitido'
   const editaPrecios = puedeEditar && (quien === 'planificador' || quien === 'admin')
   const partidas = r?.partidas ?? []
+  const sinPrecioConProducto = partidas.filter((p) => p.cobrable_cliente && !(p.precio_unitario > 0) && p.producto_id).length
   const sinPrecio = partidas.filter((p) => p.cobrable_cliente && !(p.precio_unitario > 0)).length
 
   const guardar = async () => {
@@ -133,6 +146,16 @@ export function RecobroOTSeccion({ otId, otFolio, embebido = false }: {
           ))}
         </ol>
 
+        {(() => {
+          const t = teToca({ perfil: quien, estado: inf?.estado ?? null, conOk, partidas: partidas.length,
+                             sinPrecio, tieneInforme: !!inf })
+          return t && (
+            <p data-testid="recobro-te-toca" className="rounded-lg bg-violet-600 px-3 py-2 text-sm font-semibold text-white">
+              {quien ? 'Te toca: ' : ''}{t}
+            </p>
+          )
+        })()}
+
         {!inf && (
           <div className="rounded-lg border border-violet-200 bg-violet-50/50 px-3 py-3 text-sm text-violet-900">
             {r && r.ncPendientes > 0
@@ -158,6 +181,8 @@ export function RecobroOTSeccion({ otId, otFolio, embebido = false }: {
             {inf.ok_jefe_nota ? ` — «${inf.ok_jefe_nota}»` : ''}
           </p>
         )}
+
+        {inf && respaldoLeido && <RespaldoSalida respaldo={respaldo ?? null} />}
 
         {inf && (
           <div className="overflow-x-auto">
@@ -259,6 +284,22 @@ export function RecobroOTSeccion({ otId, otFolio, embebido = false }: {
             {puedeEditar && !eligiendo && (
               <Button size="sm" variant="secondary" onClick={() => setEligiendo(true)}>+ Tareas del checklist</Button>
             )}
+            {editaPrecios && !viendoSoftland && (
+              <Button size="sm" variant="secondary" onClick={() => setViendoSoftland(true)}>+ Valores de Softland</Button>
+            )}
+            {editaPrecios && sinPrecioConProducto > 0 && (
+              <Button size="sm" variant="secondary" disabled={ocupado}
+                      onClick={async () => {
+                        let n = 0
+                        if (await correr(async () => { n = await completarPrecios(inf.id) })) {
+                          setMsg({ ok: n > 0, texto: n > 0
+                            ? `${n} precio${n === 1 ? '' : 's'} puesto${n === 1 ? '' : 's'} desde Softland. Revisa que la unidad calce (litro o bidón).`
+                            : 'Softland no tiene precio para esos productos: hay que ponerlo a mano.' })
+                        }
+                      }}>
+                Poner precios de Softland
+              </Button>
+            )}
             {puedeEditar && (r?.ncPendientes ?? 0) > 0 && (
               <Button size="sm" variant="secondary" disabled={ocupado}
                       onClick={() => correr(() => prepararRecobroOT(otId), 'NC cobrables agregadas')}>
@@ -284,7 +325,7 @@ export function RecobroOTSeccion({ otId, otFolio, embebido = false }: {
               </>
             )}
             <Button size="sm" variant="secondary" disabled={ocupado}
-                    onClick={() => r && correr(() => descargarWordRecobroOT(r, otFolio))}>
+                    onClick={() => r && correr(() => descargarWordRecobroOT(r, otFolio, respaldo ?? null))}>
               {inf.estado === 'emitido' ? 'Descargar Word' : 'Ver borrador en Word'}
             </Button>
             {abierto && conOk && sinPrecio > 0 && vePrecios && (
@@ -317,6 +358,23 @@ export function RecobroOTSeccion({ otId, otFolio, embebido = false }: {
         )}
         {!quien && inf && abierto && (
           <p className="text-xs text-gray-500">Las partidas las arma el jefe de taller y las costea el planificador.</p>
+        )}
+
+        {viendoSoftland && inf && editaPrecios && (
+          <ValoresSoftlandPanel
+            informeId={inf.id}
+            ocupado={ocupado}
+            onCerrar={() => setViendoSoftland(false)}
+            onAgregar={async (claves) => {
+              let n = 0
+              const ok = await correr(async () => { n = await agregarDesdeSoftland(inf.id, claves) })
+              if (!ok) return
+              await qc.invalidateQueries({ queryKey: ['recobro-softland', inf.id] })
+              setViendoSoftland(false)
+              setMsg({ ok: true, texto: `${n} partida${n === 1 ? '' : 's'} agregada${n === 1 ? '' : 's'} con precio de Softland`
+                + (n < claves.length ? ` · ${claves.length - n} ya estaban cobradas` : '') })
+            }}
+          />
         )}
 
         {eligiendo && inf && (

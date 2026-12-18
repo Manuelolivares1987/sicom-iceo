@@ -4,6 +4,7 @@
 // RPC (la base valida quién puede qué); las lecturas van directo a las tablas.
 // ============================================================================
 import { supabase } from '@/lib/supabase'
+import type { RespaldoSalida } from '@/lib/services/recobro-softland'
 import { getInformeParaWord, getHallazgosParaWord } from '@/lib/services/informe-recepcion'
 // [22-11-2026] Carga diferida: este módulo (PDF/Excel/Word) pesa cientos de kB y
 // solo se usa al apretar el botón; antes se bajaba al abrir la pantalla.
@@ -21,6 +22,7 @@ export type PartidaRecobro = {
   total: number
   cobrable_cliente: boolean
   hallazgo_id: string | null
+  producto_id: string | null
 }
 
 export type InformeRecobroOT = {
@@ -89,7 +91,7 @@ export async function getRecobroOT(otId: string): Promise<RecobroOT> {
     itemsEnInforme = ((hs ?? []) as { checklist_v2_item_id: string }[]).map((h) => h.checklist_v2_item_id)
     const { data, error: e2 } = await supabase
       .from('informe_recepcion_costos')
-      .select('id, tipo, descripcion, cantidad, unidad, precio_unitario, total, cobrable_cliente, hallazgo_id')
+      .select('id, tipo, descripcion, cantidad, unidad, precio_unitario, total, cobrable_cliente, hallazgo_id, producto_id')
       .eq('informe_id', informe.id)
       .order('created_at')
     if (e2) throw new Error(e2.message)
@@ -165,7 +167,7 @@ export const emitirRecobro = (informeId: string) =>
   rpc<{ folio: string; total: number }>('rpc_recobro_emitir', { p_informe_id: informeId, p_observaciones: null })
 
 /** Arma y descarga el Word del recobro de la OT, con la tabla de partidas cobrables. */
-export async function descargarWordRecobroOT(r: RecobroOT, otFolio: string | null) {
+export async function descargarWordRecobroOT(r: RecobroOT, otFolio: string | null, respaldo: RespaldoSalida | null = null) {
   const inf = r.informe
   if (!inf) throw new Error('La OT no tiene informe de recobro')
   const [cab, hallazgos] = await Promise.all([getInformeParaWord(inf.id), getHallazgosParaWord(inf.id)])
@@ -200,6 +202,7 @@ export async function descargarWordRecobroOT(r: RecobroOT, otFolio: string | nul
       amerita_recobro: h.amerita_recobro,
       observacion: h.observacion,
       fotos: (h.fotos ?? []) as string[],
+      foto_salida: respaldo?.hallazgos[h.id]?.foto_url ?? null,
     })),
     {
       titulo: 'INFORME DE RECOBRO – TRABAJOS IMPUTABLES AL CLIENTE',
@@ -211,6 +214,7 @@ export async function descargarWordRecobroOT(r: RecobroOT, otFolio: string | nul
       subtotal: Number(inf.total_cobrable_cliente),
       iva: Number(inf.iva),
       total: Number(inf.total),
+      salida: respaldo ? { folio: respaldo.folio, fecha: respaldo.fecha.slice(0, 10), fotos: respaldo.generales } : null,
       emisor_nombre: inf.encargado_cobros_id ? r.nombres[inf.encargado_cobros_id] ?? null : null,
     },
   )
