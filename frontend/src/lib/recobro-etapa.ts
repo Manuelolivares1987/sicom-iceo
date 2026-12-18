@@ -26,7 +26,7 @@ export function etapaRecobro(i: InformeParaRuta): { texto: string; quien: string
       : { texto: 'Sin precios', quien: 'falta poner los precios' }
   }
   return i.ok_jefe_at
-    ? { texto: 'OK del jefe', quien: 'el planificador pone precios y emite' }
+    ? { texto: 'Con OK', quien: 'falta revisar precios y emitir' }
     : { texto: 'Armando partidas', quien: 'el jefe de taller arma las partidas y da el OK' }
 }
 
@@ -35,6 +35,8 @@ type Perfil = 'admin' | 'planificador' | 'jefe' | null
 /** Lo que le toca a quien está mirando el recobro de la OT. */
 export function teToca(p: {
   perfil: Perfil; estado: string | null; conOk: boolean; partidas: number; sinPrecio: number; tieneInforme: boolean
+  /** Quien mira dio el OK: por doble firma, emite otra persona. */
+  yoDiElOk?: boolean
 }): string | null {
   if (!p.tieneInforme) return p.perfil ? 'Inicia el recobro: trae las NC cobrables de la OT.' : null
   if (p.estado === 'emitido') return 'Emitido. Descarga el Word y envíalo al cliente.'
@@ -45,6 +47,11 @@ export function teToca(p: {
         : 'Revisa las partidas y da el OK para que el planificador ponga los precios.'
     }
     return 'Espera el OK del jefe de taller.'
+  }
+  if (p.yoDiElOk) {
+    return p.sinPrecio > 0
+      ? `Diste el OK. Puedes ajustar precios (${p.sinPrecio} sin precio), pero lo emite otra persona.`
+      : 'Diste el OK: lo emite otra persona (planificador, jefe, Calidad o gerencia).'
   }
   if (p.perfil === 'planificador' || p.perfil === 'admin') {
     return p.sinPrecio > 0
