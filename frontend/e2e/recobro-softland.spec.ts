@@ -104,7 +104,8 @@ test('Recobro: un recobro de OT abierto desde la pantalla antigua se va a su OT'
 // gerencia (MIG783). Se mantiene la doble firma: quien dio el OK no emite.
 function conOkYPrecios(fake: FakeSupabase, okPor: string) {
   preparar(fake)
-  fake.tablas.informes_recepcion[0] = { ...fake.tablas.informes_recepcion[0], ok_jefe_at: '2026-09-25T19:09:29Z', ok_jefe_por: okPor }
+  fake.tablas.informes_recepcion[0] = { ...fake.tablas.informes_recepcion[0], ok_jefe_at: '2026-09-25T19:09:29Z', ok_jefe_por: okPor,
+    cliente_nombre: 'Moutain Drilling' }
   fake.tablas.informe_recepcion_costos = [{
     id: 'p1', informe_id: INF, tipo: 'mano_obra', descripcion: 'HH mecánico', cantidad: 4, unidad: 'HH',
     precio_unitario: 25000, total: 100000, cobrable_cliente: true, hallazgo_id: null, producto_id: null, created_at: '2026-09-25',
@@ -144,4 +145,28 @@ test('Recobro: quien dio el OK puede ajustar valores pero no emitir', async ({ p
   await page.getByPlaceholder('Precio unitario neto $').fill('36.384')
   await page.getByRole('button', { name: 'Guardar', exact: true }).click()
   await expect.poll(() => precio).toBe(36384)
+})
+
+test('Recobro: sin cliente no se emite; se corrige con el del último contrato en un toque', async ({ page, conSesion, fake }) => {
+  conOkYPrecios(fake, '99999999-9999-4999-8999-999999999999')
+  fake.tablas.informes_recepcion[0] = { ...fake.tablas.informes_recepcion[0], cliente_nombre: 'Sin contrato' }
+  fake.rpcs.rpc_recobro_cliente_sugerido = () => 'Moutain Drilling'
+  fake.rpcs.rpc_recobro_cliente = (a, db) => {
+    db.tablas.informes_recepcion[0] = { ...db.tablas.informes_recepcion[0], cliente_nombre: a.p_cliente }
+    return a.p_cliente
+  }
+  await conSesion()
+  await page.goto(`/dashboard/ordenes-trabajo/ver/?id=${OT}&tab=recobro`)
+  await expect(page.getByTestId('recobro-te-toca')).toContainText('Falta el cliente', { timeout: 30_000 })
+  await expect(page.getByRole('button', { name: 'Emitir informe de recobro' })).toBeDisabled()
+  await page.getByRole('button', { name: /Usar «Moutain Drilling»/ }).click()
+  await expect(page.getByTestId('recobro-cliente')).toContainText('Moutain Drilling')
+  await expect(page.getByTestId('recobro-te-toca')).toContainText('Todo tiene precio')
+  await expect(page.getByRole('button', { name: 'Emitir informe de recobro' })).toBeEnabled()
+  // Cambiarlo: solo nombres del sistema para este equipo.
+  fake.rpcs.rpc_recobro_clientes_equipo = () => ['Moutain Drilling', 'FAENA GALANTA ANDACOLLO', 'Rentamaq']
+  await page.getByRole('button', { name: 'Cambiar' }).click()
+  await page.getByLabel('Cliente registrado').selectOption('Rentamaq')
+  await page.getByRole('button', { name: 'Guardar cliente' }).click()
+  await expect(page.getByTestId('recobro-cliente')).toContainText('Rentamaq')
 })

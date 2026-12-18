@@ -25,6 +25,9 @@ describe('te toca', () => {
     expect(teToca({ ...base, conOk: true, sinPrecio: 0, perfil: 'planificador' })).toMatch(/emite/)
     expect(teToca({ ...base, conOk: true, perfil: 'jefe' })).toMatch(/Ya diste el OK/)
   })
+  it('sin cliente real, lo pide antes que nada', () => {
+    expect(teToca({ ...base, conOk: true, sinPrecio: 0, perfil: 'planificador', sinCliente: true })).toMatch(/Falta el cliente/)
+  })
   it('quien dio el OK no emite: se lo dice claro', () => {
     expect(teToca({ ...base, conOk: true, sinPrecio: 0, perfil: 'admin', yoDiElOk: true })).toMatch(/lo emite otra persona/)
   })
