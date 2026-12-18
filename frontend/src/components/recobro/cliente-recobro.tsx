@@ -2,7 +2,8 @@
 
 // [18-12-2026] El cliente del recobro se corrige en pantalla (MIG784), pero
 // siempre con un nombre del sistema (MIG785): se elige entre los registrados
-// para el equipo. Si falta, se sugiere el del último contrato, con un toque.
+// para el equipo. Si falta, se sugiere el del arriendo vigente al
+// abrir la OT (MIG786), con un toque.
 
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
@@ -57,7 +58,7 @@ export function ClienteRecobro({ informeId, nombre, editable, onCambiado }: {
       </div>
       {editable && falta && sugerido && texto === null && (
         <Button size="sm" disabled={ocupado} onClick={() => guardar(sugerido)}>
-          Usar «{sugerido}» (último contrato)
+          Usar «{sugerido}» (tenía el camión en esa fecha)
         </Button>
       )}
       {texto !== null && (

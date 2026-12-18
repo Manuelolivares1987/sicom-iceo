@@ -79,7 +79,7 @@ export function AccionesOTSinSenal({ otId, folio, permitirRepuesto = true }: { o
     tipo: opMedidoresPanel.tipo,
     ejecutar: opMedidoresPanel.ejecutar,
     resumen: (v) => `Medidores de ${v.folio}: ${[v.horometro != null ? `${v.horometro} h` : '', v.kilometraje != null ? `${v.kilometraje} km` : ''].filter(Boolean).join(' · ')}`,
-    invalidar: [['orden-trabajo', otId], ['checklist-v3', otId]],
+    invalidar: [['orden-trabajo', otId], ['checklist-v3', otId], ['ot-medidores-pendientes', otId]],
   })
 
   if (!ROLES_TALLER.includes(perfil?.rol ?? '')) return null
