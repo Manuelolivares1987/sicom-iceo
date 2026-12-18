@@ -17,7 +17,7 @@ import { Card, CardContent } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { useAuth } from '@/contexts/auth-context'
 import {
-  getRecobroOT, perfilRecobro, prepararRecobroOT, guardarPartida, eliminarPartida,
+  getRecobroOT, perfilRecobro, faltaCliente, prepararRecobroOT, guardarPartida, eliminarPartida,
   darOkJefe, devolverAlJefe, emitirRecobro, descargarWordRecobroOT, agregarDesdeChecklist,
   type PartidaRecobro, type TipoPartida,
 } from '@/lib/services/recobro-ot'
@@ -25,6 +25,7 @@ import { agregarDesdeSoftland, completarPrecios, getRespaldoSalida } from '@/lib
 import { ValoresSoftlandPanel } from './valores-softland'
 import { RespaldoSalida } from './respaldo-salida'
 import { teToca } from '@/lib/recobro-etapa'
+import { ClienteRecobro } from './cliente-recobro'
 import { getChecklistV3OT, type ChecklistV3Item } from '@/lib/services/taller-plan-semanal'
 
 const TIPOS: { v: TipoPartida; label: string }[] = [
@@ -100,6 +101,7 @@ export function RecobroOTSeccion({ otId, otFolio, embebido = false }: {
   const conOk = !!inf?.ok_jefe_at
   // Doble firma: quien dio el OK no emite el mismo informe.
   const yoDiElOk = conOk && !!user?.id && inf?.ok_jefe_por === user.id
+  const sinCliente = !!inf && faltaCliente(inf.cliente_nombre)
   const puedeEditar = !!abierto && !!quien && (quien !== 'jefe' || !conOk)
   const vePrecios = quien === 'planificador' || quien === 'admin' || inf?.estado === 'emitido'
   const editaPrecios = puedeEditar && (quien === 'planificador' || quien === 'admin')
@@ -135,11 +137,16 @@ export function RecobroOTSeccion({ otId, otFolio, embebido = false }: {
           )}
         </div>
 
+        {inf && (
+          <ClienteRecobro informeId={inf.id} nombre={inf.cliente_nombre} editable={editaPrecios}
+                          onCambiado={() => qc.invalidateQueries({ queryKey: ['recobro-ot', otId] })} />
+        )}
+
         {/* Pasos del flujo */}
         <ol className="flex flex-wrap gap-2 text-xs">
           {[
             { t: '1. Jefe arma partidas', hecho: conOk || inf?.estado === 'emitido', actual: !!abierto && !conOk },
-            { t: '2. Planificador costea y emite', hecho: inf?.estado === 'emitido', actual: !!abierto && conOk },
+            { t: '2. Se costea y emite', hecho: inf?.estado === 'emitido', actual: !!abierto && conOk },
             { t: '3. Emitido', hecho: inf?.estado === 'emitido', actual: false },
           ].map((s) => (
             <li key={s.t} className={`rounded-full px-2.5 py-1 ${s.hecho ? 'bg-green-100 text-green-800' : s.actual ? 'bg-violet-100 font-semibold text-violet-900' : 'bg-gray-100 text-gray-500'}`}>
@@ -150,7 +157,7 @@ export function RecobroOTSeccion({ otId, otFolio, embebido = false }: {
 
         {(() => {
           const t = teToca({ perfil: quien, estado: inf?.estado ?? null, conOk, partidas: partidas.length,
-                             sinPrecio, tieneInforme: !!inf, yoDiElOk })
+                             sinPrecio, tieneInforme: !!inf, yoDiElOk, sinCliente })
           return t && (
             <p data-testid="recobro-te-toca" className="rounded-lg bg-violet-600 px-3 py-2 text-sm font-semibold text-white">
               {quien ? 'Te toca: ' : ''}{t}
@@ -316,8 +323,8 @@ export function RecobroOTSeccion({ otId, otFolio, embebido = false }: {
             )}
             {abierto && conOk && (quien === 'planificador' || quien === 'admin') && (
               <>
-                <Button size="sm" disabled={ocupado || sinPrecio > 0 || yoDiElOk}
-                        title={yoDiElOk ? 'Diste el OK: lo emite otra persona'
+                <Button size="sm" disabled={ocupado || sinPrecio > 0 || yoDiElOk || sinCliente}
+                        title={sinCliente ? 'Falta el cliente' : yoDiElOk ? 'Diste el OK: lo emite otra persona'
                           : sinPrecio > 0 ? `Faltan precios en ${sinPrecio} partida(s)` : undefined}
                         onClick={() => correr(() => emitirRecobro(inf.id), 'Informe emitido: ya se puede descargar el Word')}>
                   Emitir informe de recobro

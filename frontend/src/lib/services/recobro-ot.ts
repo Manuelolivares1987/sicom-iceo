@@ -29,6 +29,7 @@ export type InformeRecobroOT = {
   id: string
   folio: string | null
   estado: 'en_inspeccion' | 'borrador' | 'emitido' | 'cancelado'
+  cliente_nombre: string | null
   ok_jefe_por: string | null
   ok_jefe_at: string | null
   ok_jefe_nota: string | null
@@ -66,7 +67,7 @@ export function perfilRecobro(rol: string | null | undefined): 'admin' | 'planif
   return null
 }
 
-const CAMPOS = 'id, folio, estado, ok_jefe_por, ok_jefe_at, ok_jefe_nota, devuelto_nota, encargado_cobros_id, '
+const CAMPOS = 'id, folio, estado, cliente_nombre, ok_jefe_por, ok_jefe_at, ok_jefe_nota, devuelto_nota, encargado_cobros_id, '
   + 'emitido_en, subtotal_neto, iva, total, total_cobrable_cliente, total_no_cobrable'
 
 export async function getRecobroOT(otId: string): Promise<RecobroOT> {
@@ -164,6 +165,16 @@ export const darOkJefe = (informeId: string, nota?: string) =>
 
 export const devolverAlJefe = (informeId: string, nota: string) =>
   rpc<unknown>('rpc_recobro_devolver', { p_informe_id: informeId, p_nota: nota })
+
+/** [MIG784] El cliente se corrige a mano; se sugiere el del último contrato del equipo. */
+export const clienteSugerido = (informeId: string) =>
+  rpc<string | null>('rpc_recobro_cliente_sugerido', { p_informe_id: informeId })
+export const cambiarCliente = (informeId: string, cliente: string) =>
+  rpc<string>('rpc_recobro_cliente', { p_informe_id: informeId, p_cliente: cliente })
+
+/** Sin cliente real el informe no se puede cobrar. */
+export const faltaCliente = (nombre: string | null | undefined) =>
+  !nombre?.trim() || /^sin contrato$/i.test(nombre.trim())
 
 export const emitirRecobro = (informeId: string) =>
   rpc<{ folio: string; total: number }>('rpc_recobro_emitir', { p_informe_id: informeId, p_observaciones: null })

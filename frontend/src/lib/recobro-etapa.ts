@@ -37,6 +37,8 @@ export function teToca(p: {
   perfil: Perfil; estado: string | null; conOk: boolean; partidas: number; sinPrecio: number; tieneInforme: boolean
   /** Quien mira dio el OK: por doble firma, emite otra persona. */
   yoDiElOk?: boolean
+  /** El informe no tiene cliente real («Sin contrato» o vacío). */
+  sinCliente?: boolean
 }): string | null {
   if (!p.tieneInforme) return p.perfil ? 'Inicia el recobro: trae las NC cobrables de la OT.' : null
   if (p.estado === 'emitido') return 'Emitido. Descarga el Word y envíalo al cliente.'
@@ -47,6 +49,9 @@ export function teToca(p: {
         : 'Revisa las partidas y da el OK para que el planificador ponga los precios.'
     }
     return 'Espera el OK del jefe de taller.'
+  }
+  if (p.sinCliente && (p.perfil === 'planificador' || p.perfil === 'admin')) {
+    return 'Falta el cliente: corrígelo arriba (se sugiere el del último contrato).'
   }
   if (p.yoDiElOk) {
     return p.sinPrecio > 0
