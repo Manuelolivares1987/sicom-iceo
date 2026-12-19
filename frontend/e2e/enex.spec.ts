@@ -33,7 +33,7 @@ function servidorEnex(fake: FakeSupabase) {
   fake.tablas.ejecuciones_enex = []
   fake.rpcs.rpc_enex_ejecutar_pauta = (a, db) => {
     const ya = db.tablas.ejecuciones_enex.find((e) => e.client_uuid === a.p_client_uuid)
-    if (!ya) db.tablas.ejecuciones_enex.push({ client_uuid: a.p_client_uuid, items: a.p_items, firma: a.p_firma_mandante_url, firmante: a.p_firmante_mandante })
+    if (!ya) db.tablas.ejecuciones_enex.push({ client_uuid: a.p_client_uuid, items: a.p_items, firma: a.p_firma_mandante_url, firmante: a.p_firmante_mandante, tecnico: a.p_tecnico_nombre })
     return { success: true, ejecucion_id: 'ej-enex-1', estado: 'cumplida' }
   }
   // [MIG735] Estos casos prueban la pauta: el inicio seguro ya tiene visto bueno.
@@ -97,6 +97,7 @@ test('ENEX: servicio completo en modo avión (fotos antes/después + firma) y su
   await expect(page.getByRole('button', { name: /Antes \(1\)/ })).toBeVisible()
   await expect(page.getByRole('button', { name: /Después \(1\)/ })).toBeVisible()
 
+  await page.getByLabel('¿Quién firma por Pillado?').fill('Ana Soto')          // la cuenta de terreno es compartida
   await firmar(page, 0)                                                        // técnico
   await page.getByPlaceholder('Nombre de quien firma (ESM/ENEX)').fill('Encargado ESM')
   await firmar(page, 0)                                                        // mandante (el del técnico ya es imagen)
@@ -115,6 +116,7 @@ test('ENEX: servicio completo en modo avión (fotos antes/después + firma) y su
   await expect.poll(() => fake.tablas.ejecuciones_enex.length, { timeout: 40_000 }).toBe(1)
   const e = fake.tablas.ejecuciones_enex[0]
   expect(e.firmante).toBe('Encargado ESM')
+  expect(e.tecnico).toBe('Ana Soto')
   expect(String(e.firma)).toContain('http')
   const it = (e.items as { pauta_item_id: string; resultado: string; fotos_antes?: string[]; fotos_despues?: string[] }[])[0]
   expect(it.resultado).toBe('ok')

@@ -1166,11 +1166,15 @@ export type EnexReporteSeguridad = {
   art: string | null
   bloqueos: number
   retiros: number
+  /** Bloqueos con foto de energía cero: sin ella el informe no puede afirmarla. */
+  energia_cero?: number
   sin_bloqueo_motivo: string | null
   controles: number
   solicitado_at: string | null
   decidido_at: string | null
   aprobador: string | null
+  /** [19-12-2026] Evidencia del control de energías: bloqueo, energía cero y retiro. */
+  fotos?: { url: string; titulo: string }[]
 }
 
 export async function getEjecucionReporte(id: string): Promise<{
@@ -1215,6 +1219,19 @@ export async function getEjecucionReporte(id: string): Promise<{
  * y el control de energías aprobado. Nunca rompe el informe: si no hay inicio
  * seguro o RLS no lo deja leer, la sección simplemente no sale.
  */
+type BloqueoGuardado = { punto?: string; foto_bloqueo?: string | null; foto_energia_cero?: string | null; foto_retiro?: string | null }
+
+/** Las fotos del bloqueo ya se sacan en el inicio seguro; el informe no las mostraba. */
+export function fotosDeBloqueo(bloqueos: unknown[] | null, retiros: unknown[] | null): { url: string; titulo: string }[] {
+  const par = (url: string | null | undefined, que: string, punto?: string) =>
+    url ? [{ url, titulo: punto ? `${que} · ${punto}` : que }] : []
+  return [
+    ...((bloqueos ?? []) as BloqueoGuardado[]).flatMap((b) => [
+      ...par(b?.foto_bloqueo, 'Bloqueo', b?.punto), ...par(b?.foto_energia_cero, 'Energía cero', b?.punto)]),
+    ...((retiros ?? []) as BloqueoGuardado[]).flatMap((b) => par(b?.foto_retiro, 'Retiro del bloqueo', b?.punto)),
+  ]
+}
+
 async function getSeguridadReporte(programacionId: string | null): Promise<EnexReporteSeguridad | null> {
   if (!programacionId) return null
   try {
@@ -1245,6 +1262,8 @@ async function getSeguridadReporte(programacionId: string | null): Promise<EnexR
       bloqueos: r.bloqueos?.length ?? 0, retiros: r.retiro_bloqueos?.length ?? 0,
       sin_bloqueo_motivo: r.sin_bloqueo_motivo, controles: r.psgcc?.length ?? 0,
       solicitado_at: r.solicitado_at, decidido_at: r.decidido_at, aprobador,
+      energia_cero: ((r.bloqueos ?? []) as BloqueoGuardado[]).filter((b) => b?.foto_energia_cero).length,
+      fotos: fotosDeBloqueo(r.bloqueos, r.retiro_bloqueos),
     }
   } catch { return null }
 }
