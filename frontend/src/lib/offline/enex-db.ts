@@ -100,6 +100,8 @@ export type EnexDraft = {
   ot_numero?: string | null
   observacion?: string | null
   firmante?: string | null
+  /** Quién firma por Pillado: la cuenta de terreno es compartida. */
+  tecnico?: string | null
   inicio_at?: string | null
   items: Record<string, EnexDraftItem>
   repuestos?: EnexRepuesto[]
