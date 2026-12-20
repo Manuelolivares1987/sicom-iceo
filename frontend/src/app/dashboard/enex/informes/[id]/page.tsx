@@ -23,6 +23,8 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Spinner } from '@/components/ui/spinner'
 import { useToast } from '@/contexts/toast-context'
+import { EstadoEquipo } from '@/components/enex/estado-equipo'
+import { esEstadoEquipo } from '@/components/enex/informe/datos'
 import { useRequireAuth } from '@/hooks/use-require-auth'
 import {
   getEjecucionReporte, getPautaItems, getEjecucionItems, guardarInformeEnex, subirFotoInformeEnex,
@@ -411,7 +413,10 @@ export default function EditarInformeEnexPage() {
                       {it.critico && <span className="rounded bg-red-600 px-1 py-0.5 text-[9px] font-bold text-white">CRÍTICA</span>}
                     </div>
 
-                    {dato ? (
+                    {dato && esEstadoEquipo(it.codigo) ? (
+                      <EstadoEquipo nombre={it.descripcion} valor={a.obs} bloqueado={bloqueado}
+                                    onCambio={(obs) => upd(it.id, { obs })} />
+                    ) : dato ? (
                       <Input value={a.obs} disabled={bloqueado} className="h-9" placeholder="Escribe aquí…"
                              onChange={(e) => upd(it.id, { obs: e.target.value })} />
                     ) : (

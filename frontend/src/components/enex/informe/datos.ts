@@ -157,13 +157,28 @@ const accionDeHallazgo = (i: EnexReporteItem): Accion => ({
   ].filter(Boolean).join(' '),
 })
 
-/** Estado de cada equipo al terminar (EQ.*): «Fuera de servicio · motivo». */
+/** Estado de cada equipo al terminar (EQ.*): se guarda «Fuera de servicio · motivo». */
+export const ESTADOS_EQUIPO = ['Operativo', 'Con observación', 'Fuera de servicio'] as const
+export const esEstadoEquipo = (codigo: string | null | undefined): boolean => (codigo ?? '').startsWith('EQ.')
+
+export function leerEstadoEquipo(texto: string): { estado: string; detalle: string } {
+  const estado = ESTADOS_EQUIPO.find((e) => texto === e || texto.startsWith(`${e} · `))
+  if (estado) return { estado, detalle: texto.slice(estado.length + 3) }
+  // Escrito a mano, sin los botones: «operativo», «Fuera de servicio, sin energía».
+  const aMano = /^(operativ[oa]|con observaci[oó]n|fuera de servicio)(?:[\s·.,:;-]+(.*))?$/i.exec(texto.trim())
+  if (!aMano) return { estado: '', detalle: texto }
+  const inicial = aMano[1][0].toLowerCase()
+  return { estado: ESTADOS_EQUIPO.find((e) => e[0].toLowerCase() === inicial)!, detalle: aMano[2] ?? '' }
+}
+export const escribirEstadoEquipo = (estado: string, detalle: string): string =>
+  [estado, detalle].filter(Boolean).join(' · ')
+
 function accionDeEquipo(i: EnexReporteItem): Accion {
-  const [estado, ...resto] = (i.observacion ?? '').split('·').map((s) => s.trim())
-  const ok = /^operativ/i.test(estado)
+  const { estado, detalle } = leerEstadoEquipo((i.observacion ?? '').trim())
+  const ok = estado === 'Operativo'
   return {
-    punto: (i.item?.descripcion ?? '').split(':')[0], estado, tono: ok ? 'ok' : 'aviso',
-    seguimiento: resto.join(' · ') || (ok ? 'Sin acciones pendientes.' : 'Sin detalle registrado en terreno.'),
+    punto: (i.item?.descripcion ?? '').split(':')[0], estado: estado || 'Observado', tono: ok ? 'ok' : 'aviso',
+    seguimiento: detalle.trim() || (ok ? 'Sin acciones pendientes.' : 'Sin detalle registrado en terreno.'),
   }
 }
 
@@ -187,7 +202,7 @@ export function resumenMantencion({ reporte, items, reqs = [], seguridad = null 
   ]
   const fotosSeguridad: Foto[] = seguridad?.fotos ?? []
 
-  const equipos = items.filter((i) => (i.item?.codigo ?? '').startsWith('EQ.') && i.observacion?.trim()).map(accionDeEquipo)
+  const equipos = items.filter((i) => esEstadoEquipo(i.item?.codigo) && i.observacion?.trim()).map(accionDeEquipo)
   const acciones: Accion[] = [
     ...equipos,
     ...noConformes.map(accionDeHallazgo),
