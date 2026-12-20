@@ -351,6 +351,10 @@ test('ENEX: terreno envía el informe a firmar y se entera cuando ENEX firma', a
   const href = decodeURIComponent((await wa.getAttribute('href', { timeout: 20_000 }))!)
   expect(href).toContain('/firma-enex/tok-enex')
   expect(href).toContain('Estanque LB-01')
+  // [20-12] El correo se abre con asunto y el mismo mensaje.
+  const correo = decodeURIComponent((await page.getByRole('link', { name: 'Enviar por correo' }).getAttribute('href'))!)
+  expect(correo).toMatch(/^mailto:\?subject=Firma de informe ENEX/)
+  expect(correo).toContain('/firma-enex/tok-enex')
   expect(fake.rpcLlamadas('rpc_enex_firma_link')[0].cuerpo).toMatchObject({ p_ejecucion_id: 'ej-enex-1', p_tipo: 'mandante' })
   expect(fake.tablas.ejecuciones_enex[0].firma).toBeNull()
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
