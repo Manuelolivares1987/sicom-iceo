@@ -24,6 +24,10 @@ test('Portal ESM: clave temporal → resumen, por firmar, filtros, agenda y sali
       servicio(3, { numero: 'MAN-100003', tipo: 'mantencion', instalacion: 'Rack 3', firmado: false, firmado_por: null }),
     ],
     agenda: [{ id: 'p-1', fecha: '2099-12-21', faena: 'Spence', instalacion: 'Petrolera P1', patente: null, tipo: 'calibracion' }],
+    cumplimiento: [
+      { faena: 'Centinela', trimestre: 'Nov-Ene 2026', unidad: 'servicios', comprometidos: 45, realizados: 16, firmados: 12, pct_realizado: 35.6, pct_firmado: 26.7 },
+      { faena: 'Lomas Bayas — Lubricantes', trimestre: 'Oct-Dic 2026', unidad: 'actividades', comprometidos: 60, realizados: 30, firmados: null, pct_realizado: 50, pct_firmado: null },
+    ],
   })
 
   await page.goto('/portal-esm/')
@@ -40,6 +44,12 @@ test('Portal ESM: clave temporal → resumen, por firmar, filtros, agenda y sali
   await page.getByRole('button', { name: 'Guardar' }).click()
 
   await expect(page.getByText(/Petrolera P1, Spence/)).toBeVisible()
+  const cumplimiento = page.getByRole('region', { name: 'Cumplimiento del trimestre' })
+  await expect(cumplimiento).toContainText('35,6 %')
+  await expect(cumplimiento).toContainText('16 de 45 servicios · 12 con firma')
+  await expect(cumplimiento).toContainText('30 de 60 actividades de la pauta')
+  await expect(cumplimiento.getByText('Firmado por ESM')).toHaveCount(1)
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0)
   await page.getByRole('button', { name: /1 Falta su firma/ }).click()
   const filas = page.getByRole('region', { name: 'Informes' }).getByRole('listitem')
   await expect(filas).toHaveCount(1)
