@@ -48,6 +48,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   InicioSeguroPanel, BarraDetener, RetiroBloqueos, retiroCapturado, useInicioSeguro, inicioSeguroOpcional, useOmitirInicio,
 } from '@/components/enex/inicio-seguro'
+import { soloHora } from '@/components/enex/informe/datos'
 
 function dataUrlToBlob(dataUrl: string): Blob {
   const [meta, b64] = dataUrl.split(',')
@@ -100,6 +101,8 @@ const conEvidencia = (st: Estado): boolean => st.antes.length > 0 && st.despues.
  * se escriben, no se intervienen. No piden foto ni se pliegan.
  */
 const esDatoServicio = (it: EnexPautaItem): boolean => it.bloque_orden === 0
+/** Las horas se eligen en el reloj: a mano quedaban corridas de campo en el informe. */
+const esHora = (it: EnexPautaItem): boolean => /^DS\.HORA_(INI|FIN)$/.test(it.codigo ?? '')
 
 /**
  * [MIG776] El mandante exige la calibración en PAPEL. Si la pauta trae el paso
@@ -214,6 +217,9 @@ export function EjecutarServicio({ progId }: { progId: string }) {
   const [firmaTec, setFirmaTec] = useState('')
   const [firmaMand, setFirmaMand] = useState('')
   const [firmante, setFirmante] = useState('')
+  // La cuenta de terreno es compartida: el informe debe decir QUIÉN responde.
+  const [tecnico, setTecnico] = useState('')
+  const tecnicoServidor = useRef('')
   const [guardando, setGuardando] = useState(false)
   // Las actividades de un bloque parten DESPLEGADAS: al abrir el bloque se ven
   // todas listas para marcar, sin tener que apretar «Abrir todas». El que
@@ -302,12 +308,16 @@ export function EjecutarServicio({ progId }: { progId: string }) {
           // de la pantalla, teniendo todo lo demás en el teléfono.
           const { data: cab } = await withTimeout(
             Promise.resolve(supabase.from('enex_ejecuciones')
-              .select('observacion, ot_numero').eq('id', prog.ejecucion_id).maybeSingle()),
+              .select('observacion, ot_numero, tecnico_nombre').eq('id', prog.ejecucion_id).maybeSingle()),
             6000, 'encabezado')
           if (!cancel && cab) {
             obsServ = cab.observacion ?? ''; otServ = cab.ot_numero ?? ''
             if (cab.observacion) setObs(cab.observacion)
             if (cab.ot_numero) setOtNumero(cab.ot_numero)
+            if (cab.tecnico_nombre) {
+              tecnicoServidor.current = cab.tecnico_nombre
+              setTecnico(cab.tecnico_nombre)
+            }
           }
         } catch { /* sin señal: queda lo del borrador local */ }
         try {
@@ -368,6 +378,7 @@ export function EjecutarServicio({ progId }: { progId: string }) {
         if (d.ot_numero) setOtNumero(d.ot_numero)
         if (d.observacion) setObs(d.observacion)
         if (d.firmante) setFirmante(d.firmante)
+        if (d.tecnico) setTecnico(d.tecnico)
         if (d.repuestos) { setRepuestos(d.repuestos); setRepuestosListos(true) }
         setBorradorAt(d.updated_at)
       }
@@ -375,6 +386,15 @@ export function EjecutarServicio({ progId }: { progId: string }) {
     })()
     return () => { cancel = true }
   }, [progId, prog, cargado])
+
+  // Si el perfil carga después que el servicio, la cuenta compartida no se queda
+  // como nombre de quien firma.
+  const nombreCuenta = perfil?.nombre_completo
+  useEffect(() => {
+    if (!nombreCuenta) return
+    if (tecnicoServidor.current === nombreCuenta) tecnicoServidor.current = ''
+    setTecnico((t) => (t === nombreCuenta ? '' : t))
+  }, [nombreCuenta, cargado])
 
   // ── Guardado automático del borrador ─────────────────────────────────────
   const draftTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -397,12 +417,12 @@ export function EjecutarServicio({ progId }: { progId: string }) {
       }
       guardarDraft({
         programacion_id: progId, ot_numero: otNumero || null, observacion: obs || null,
-        firmante: firmante || null, inicio_at: inicioAt, items: itemsDraft,
+        firmante: firmante || null, tecnico: tecnico || null, inicio_at: inicioAt, items: itemsDraft,
         ...(repuestosListos ? { repuestos } : {}),
       }).then(() => setBorradorAt(new Date().toISOString())).catch(() => { /* no bloquear el trabajo */ })
     }, 600)
     return () => { if (draftTimer.current) clearTimeout(draftTimer.current) }
-  }, [estado, otNumero, obs, firmante, inicioAt, cargado, progId, repuestos, repuestosListos])
+  }, [estado, otNumero, obs, firmante, tecnico, inicioAt, cargado, progId, repuestos, repuestosListos])
 
   // [MIG274] Se entra desde el plan del día con las actividades que tocan
   // (?items=1.1,1.2). Se muestran solo esas, más los datos del servicio, que
@@ -573,7 +593,7 @@ export function EjecutarServicio({ progId }: { progId: string }) {
   /** Manda a firmar a distancia: guarda solo si hay algo que el sistema no tiene. */
   function enviarAFirma() {
     if (faltanParaFirma.length > 0) { setVerFaltantes('firma'); return }
-    const alDia = prog?.estado === 'ejecutada' && !firmaTec && huellaServidor.current === huella(estado, obs, otNumero, repuestos)
+    const alDia = prog?.estado === 'ejecutada' && !firmaTec && tecnico === tecnicoServidor.current && huellaServidor.current === huella(estado, obs, otNumero, repuestos)
     if (alDia) setListo({ tipo: 'firma', tiempo: null })
     else void guardar('firma')
   }
@@ -616,7 +636,7 @@ export function EjecutarServicio({ progId }: { progId: string }) {
       const r = await queueEjecucion({
         programacionId: prog.programacion_id, conMandante: conFirmaMandante,
         otNumero: otNumero || null, ejecutor: perfil?.nombre_completo ?? null,
-        tecnicoNombre: perfil?.nombre_completo ?? null, observacion: obs || null,
+        tecnicoNombre: tecnico.trim() || (perfil?.nombre_completo ?? null), observacion: obs || null,
         firmanteMandante: firmante || null, items: itemsPayload,
         firmaTecFile: firmaTec ? dataUrlToBlob(firmaTec) : null,
         firmaMandFile: conFirmaMandante && firmaMand ? dataUrlToBlob(firmaMand) : null,
@@ -946,7 +966,9 @@ export function EjecutarServicio({ progId }: { progId: string }) {
                     {it.codigo && <span className="mt-0.5 text-[10px] font-mono text-gray-400">{it.codigo}</span>}
                     <p className="flex-1 text-sm text-gray-800">{it.descripcion}</p>
                   </div>
-                  <input value={st.obs ?? ''} onChange={(e) => upd(it.id, { obs: e.target.value })}
+                  <input type={esHora(it) ? 'time' : 'text'} aria-label={it.descripcion}
+                         value={esHora(it) ? soloHora(st.obs ?? '') : st.obs ?? ''}
+                         onChange={(e) => upd(it.id, { obs: e.target.value })}
                          placeholder="Escribe aquí…"
                          className="mt-2 w-full rounded-lg border border-gray-200 px-3 py-2 text-sm" />
                 </div>
@@ -1109,6 +1131,23 @@ export function EjecutarServicio({ progId }: { progId: string }) {
 
       {/* Firmas */}
       <div className="rounded-xl border border-gray-200 bg-white p-3 space-y-3">
+        <div>
+          <label htmlFor="tecnico-nombre" className="mb-1 block text-sm font-medium text-gray-700">¿Quién firma por Pillado?</label>
+          {(inicio?.cuadrilla?.length ?? 0) > 0 && (
+            <div className="mb-2 flex flex-wrap gap-2">
+              {inicio!.cuadrilla.map((p) => (
+                <button key={p.nombre} type="button" aria-pressed={tecnico === p.nombre} onClick={() => setTecnico(p.nombre)}
+                        className={`min-h-11 rounded-lg border px-3 text-sm ${tecnico === p.nombre
+                          ? 'border-green-600 bg-green-50 font-semibold text-green-800' : 'border-gray-200 text-gray-700'}`}>
+                  {p.nombre}
+                </button>
+              ))}
+            </div>
+          )}
+          <input id="tecnico-nombre" value={tecnico} onChange={(e) => setTecnico(e.target.value)}
+                 placeholder="Nombre y apellido: sale en el informe"
+                 className="w-full rounded-lg border border-gray-200 px-3 py-2 text-sm" />
+        </div>
         <SignaturePad label="Firma del técnico" onCapture={setFirmaTec} />
         <div className="border-t pt-2" data-testid="firma-mandante">
           <input value={firmante} onChange={(e) => setFirmante(e.target.value)} placeholder="Nombre de quien firma (ESM/ENEX)"
