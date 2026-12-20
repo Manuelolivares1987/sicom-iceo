@@ -25,6 +25,8 @@ import {
 // solo se usa al apretar el botón; antes se bajaba al abrir la pantalla.
 const cargarPdfInformeEnex = () => import('@/components/enex/pdf-informe-enex')
 import { RequerimientosModal } from '@/components/enex/requerimientos-modal'
+import { BotonesEnvio } from '@/components/enex/botones-envio'
+import { mensajeLinkPanel, asuntoLinkPanel } from '@/lib/enex-enviar-firma'
 import { descargarInformesZip } from '@/lib/enex/descargar-informes-zip'
 
 const hoy = () => { const d = new Date(); return { anio: d.getFullYear(), mes: d.getMonth() + 1 } }
@@ -196,8 +198,8 @@ export default function EnexInformesPage() {
 
   /**
    * El supervisor de ENEX no siempre está el día del trabajo: se le manda un
-   * link y firma desde donde esté. El link se copia al portapapeles listo para
-   * pegar en WhatsApp o correo.
+   * link y firma desde donde esté. Cada link sale con botones de WhatsApp y
+   * correo que abren el mensaje listo (20-12-2026).
    */
   /**
    * El informe lleva DOS firmas: la del técnico que ejecutó y la de quien
@@ -218,10 +220,6 @@ export default function EnexInformesPage() {
     } catch (e) { toast.error((e as Error).message) }
   }
 
-  async function copiar(url: string) {
-    try { await navigator.clipboard.writeText(url); toast.success('Copiado') }
-    catch { toast.error('No se pudo copiar — selecciónalo y cópialo a mano') }
-  }
 
   return (
     <div className="space-y-4">
@@ -335,7 +333,11 @@ export default function EnexInformesPage() {
                     <input readOnly value={l.url} onFocus={(e) => e.currentTarget.select()}
                            className="mt-1 w-full rounded border bg-white px-2 py-1 font-mono text-[11px] text-gray-600" />
                   </div>
-                  <Button size="sm" variant="outline" onClick={() => copiar(l.url)}>Copiar</Button>
+                </div>
+                <div className="mt-2">
+                  <BotonesEnvio compacto url={l.url}
+                    texto={mensajeLinkPanel({ rol: l.tipo, titulo: linkFirma.instalacion, url: l.url, dia: linkFirma.dia })}
+                    asunto={asuntoLinkPanel({ rol: l.tipo, titulo: linkFirma.instalacion, url: l.url })} />
                 </div>
               </div>
             ))}
