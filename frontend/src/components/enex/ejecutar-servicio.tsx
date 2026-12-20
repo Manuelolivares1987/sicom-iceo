@@ -48,7 +48,8 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   InicioSeguroPanel, BarraDetener, RetiroBloqueos, retiroCapturado, useInicioSeguro, inicioSeguroOpcional, useOmitirInicio,
 } from '@/components/enex/inicio-seguro'
-import { soloHora } from '@/components/enex/informe/datos'
+import { esEstadoEquipo, soloHora } from '@/components/enex/informe/datos'
+import { EstadoEquipo } from '@/components/enex/estado-equipo'
 
 function dataUrlToBlob(dataUrl: string): Blob {
   const [meta, b64] = dataUrl.split(',')
@@ -966,11 +967,15 @@ export function EjecutarServicio({ progId }: { progId: string }) {
                     {it.codigo && <span className="mt-0.5 text-[10px] font-mono text-gray-400">{it.codigo}</span>}
                     <p className="flex-1 text-sm text-gray-800">{it.descripcion}</p>
                   </div>
+                  {esEstadoEquipo(it.codigo) ? (
+                    <EstadoEquipo nombre={it.descripcion} valor={st.obs ?? ''} onCambio={(obs) => upd(it.id, { obs })} />
+                  ) : (
                   <input type={esHora(it) ? 'time' : 'text'} aria-label={it.descripcion}
                          value={esHora(it) ? soloHora(st.obs ?? '') : st.obs ?? ''}
                          onChange={(e) => upd(it.id, { obs: e.target.value })}
                          placeholder="Escribe aquí…"
                          className="mt-2 w-full rounded-lg border border-gray-200 px-3 py-2 text-sm" />
+                  )}
                 </div>
               )
               return (

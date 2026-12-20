@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { EnexReporte, EnexReporteItem, EnexReporteSeguridad, EnexRequerimiento } from '@/lib/services/enex'
 import {
-  corridasDe, cuadrillaDe, fmtDuracion, horarioDe, observacionUtil, parrafoResumen, promediables, resumenMantencion, soloHora, textoEnergias,
+  corridasDe, cuadrillaDe, escribirEstadoEquipo, fmtDuracion, leerEstadoEquipo, horarioDe, observacionUtil, parrafoResumen, promediables, resumenMantencion, soloHora, textoEnergias,
 } from '@/components/enex/informe/datos'
 import { dictamenCalibracion } from '@/components/enex/informe/calibracion'
 
@@ -57,6 +57,15 @@ describe('dictamen', () => {
     const con = (t: string) => resumenMantencion({ reporte: reporte(), items: [ok, dato('EQ.1', t)], logoUrl: '' }).dictamen.titulo
     expect(con('Operativo')).toBe('Servicio conforme')
     expect(con('Fuera de servicio · sin energía')).toBe('Servicio conforme con observaciones')
+  })
+  it('el estado del equipo se lee igual que se escribe, también a medio teclear', () => {
+    for (const [e, d] of [['Operativo', ''], ['Fuera de servicio', 'sin energía · espera repuesto'], ['Con observación', 'fuga '], ['', 'texto antiguo']])
+      expect(leerEstadoEquipo(escribirEstadoEquipo(e, d))).toEqual({ estado: e, detalle: d })
+  })
+  it('«Con observación» y un texto libre piden seguimiento', () => {
+    const acc = (t: string) => resumenMantencion({ reporte: reporte(), items: [ok, dato('EQ.1', t)], logoUrl: '' }).acciones[0]
+    expect(acc('Con observación · fuga leve')).toMatchObject({ estado: 'Con observación', tono: 'aviso', seguimiento: 'fuga leve' })
+    expect(acc('falta tapa')).toMatchObject({ estado: 'Observado', tono: 'aviso', seguimiento: 'falta tapa' })
   })
   it('sin actividades no afirma que quedó conforme', () => {
     const r = resumenMantencion({ reporte: reporte(), items: [item('SUR.1', { resultado: 'na' })], logoUrl: '' })
