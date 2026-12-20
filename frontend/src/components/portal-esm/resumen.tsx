@@ -3,6 +3,7 @@
 import { labelServicio } from '@/lib/enex-servicio'
 import { contarPor, labelDia, labelMes, mesDe, type ConteoEsm, type FiltroEsm } from '@/lib/portal-esm'
 import type { DatosPortalEsm } from '@/lib/services/portal-esm'
+import { CumplimientoEsmPanel } from './cumplimiento'
 import { FilaServicio } from './informes'
 
 function Cifra({ valor, titulo, bajada, onClick }: { valor: number; titulo: string; bajada: string; onClick: () => void }) {
@@ -61,6 +62,8 @@ export function ResumenEsm({ datos, token, onInformes, onAgenda }: {
         <Cifra valor={porFirmar} titulo="Falta su firma" bajada="Realizados, por cerrar" onClick={() => onInformes({ estado: 'por_firmar' })} />
         <Cifra valor={agenda.length} titulo="Programados" bajada="Desde hoy en adelante" onClick={onAgenda} />
       </div>
+
+      <CumplimientoEsmPanel filas={datos.cumplimiento ?? []} />
 
       {proximo && (
         <p className="rounded-xl bg-blue-50 px-4 py-3 text-sm text-blue-950 ring-1 ring-blue-200">

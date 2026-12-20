@@ -2,8 +2,8 @@
 // Portal del mandante ESM (MIG781)
 // ----------------------------------------------------------------------------
 // Mismo acceso que el Portal de Flota (cuenta propia, token, nunca sesión de
-// Supabase). La base decide qué se entrega: lo realizado y la agenda desde hoy;
-// atrasos, cumplimiento, montos y notas internas no salen del servidor.
+// Supabase). La base decide qué se entrega: lo realizado, la agenda desde hoy y el
+// cumplimiento del trimestre (MIG787); atrasos, montos y notas internas no salen del servidor.
 // ============================================================================
 
 import { supabase } from '@/lib/supabase'
@@ -26,11 +26,24 @@ export type ServicioEsm = {
 
 export type CitaEsm = Pick<ServicioEsm, 'id' | 'fecha' | 'faena' | 'instalacion' | 'patente' | 'tipo'>
 
+/** Trimestre vigente del contrato en una faena, con el criterio del informe semanal. */
+export type CumplimientoEsm = {
+  faena: string
+  trimestre: string
+  unidad: 'servicios' | 'actividades'
+  comprometidos: number
+  realizados: number
+  firmados: number | null
+  pct_realizado: number
+  pct_firmado: number | null
+}
+
 export type DatosPortalEsm = {
   cuenta: { nombre: string; empresa: string | null; email: string; debe_cambiar: boolean }
   generado_at: string
   servicios: ServicioEsm[]
   agenda: CitaEsm[]
+  cumplimiento?: CumplimientoEsm[]
 }
 
 export type CuentaPortalEsm = {
