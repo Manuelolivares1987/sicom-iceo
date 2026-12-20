@@ -62,6 +62,12 @@ describe('dictamen', () => {
     for (const [e, d] of [['Operativo', ''], ['Fuera de servicio', 'sin energía · espera repuesto'], ['Con observación', 'fuga '], ['', 'texto antiguo']])
       expect(leerEstadoEquipo(escribirEstadoEquipo(e, d))).toEqual({ estado: e, detalle: d })
   })
+  it.each([['operativo', 'Operativo', ''], ['Operativo ·  ', 'Operativo', ''], ['Operativo sin novedad', 'Operativo', 'sin novedad'],
+    ['fuera de servicio, sin energía', 'Fuera de servicio', 'sin energía'], ['con observacion: fuga', 'Con observación', 'fuga']])(
+    'entiende el estado escrito a mano «%s»', (t, estado, detalle) => {
+      const r = leerEstadoEquipo(t)
+      expect({ estado: r.estado, detalle: r.detalle.trim() }).toEqual({ estado, detalle })
+    })
   it('«Con observación» y un texto libre piden seguimiento', () => {
     const acc = (t: string) => resumenMantencion({ reporte: reporte(), items: [ok, dato('EQ.1', t)], logoUrl: '' }).acciones[0]
     expect(acc('Con observación · fuga leve')).toMatchObject({ estado: 'Con observación', tono: 'aviso', seguimiento: 'fuga leve' })

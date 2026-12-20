@@ -163,7 +163,12 @@ export const esEstadoEquipo = (codigo: string | null | undefined): boolean => (c
 
 export function leerEstadoEquipo(texto: string): { estado: string; detalle: string } {
   const estado = ESTADOS_EQUIPO.find((e) => texto === e || texto.startsWith(`${e} · `))
-  return estado ? { estado, detalle: texto.slice(estado.length + 3) } : { estado: '', detalle: texto }
+  if (estado) return { estado, detalle: texto.slice(estado.length + 3) }
+  // Escrito a mano, sin los botones: «operativo», «Fuera de servicio, sin energía».
+  const aMano = /^(operativ[oa]|con observaci[oó]n|fuera de servicio)(?:[\s·.,:;-]+(.*))?$/i.exec(texto.trim())
+  if (!aMano) return { estado: '', detalle: texto }
+  const inicial = aMano[1][0].toLowerCase()
+  return { estado: ESTADOS_EQUIPO.find((e) => e[0].toLowerCase() === inicial)!, detalle: aMano[2] ?? '' }
 }
 export const escribirEstadoEquipo = (estado: string, detalle: string): string =>
   [estado, detalle].filter(Boolean).join(' · ')
