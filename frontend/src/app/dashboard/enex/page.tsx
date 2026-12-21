@@ -13,6 +13,7 @@ import {
   Printer, FileSpreadsheet, CalendarDays, CalendarRange, CalendarClock,
 } from 'lucide-react'
 import { CertificadoFirmadoPanel } from '@/components/enex/certificado-firmado-panel'
+import { PdfFirmadosAuto } from '@/components/enex/pdf-firmados-auto'
 import { esCertificadoPdf } from '@/lib/enex-certificado'
 import { Card, CardContent } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
@@ -127,6 +128,7 @@ export default function EnexControlPage() {
 
   return (
     <div className="space-y-4">
+      <PdfFirmadosAuto />
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h1 className="text-xl font-bold flex items-center gap-2">

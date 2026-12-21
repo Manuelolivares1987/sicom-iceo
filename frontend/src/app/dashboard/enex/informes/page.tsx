@@ -26,6 +26,7 @@ import {
 const cargarPdfInformeEnex = () => import('@/components/enex/pdf-informe-enex')
 import { RequerimientosModal } from '@/components/enex/requerimientos-modal'
 import { BotonesEnvio } from '@/components/enex/botones-envio'
+import { PdfFirmadosAuto } from '@/components/enex/pdf-firmados-auto'
 import { mensajeLinkPanel, asuntoLinkPanel } from '@/lib/enex-enviar-firma'
 import { descargarInformesZip } from '@/lib/enex/descargar-informes-zip'
 
@@ -223,6 +224,7 @@ export default function EnexInformesPage() {
 
   return (
     <div className="space-y-4">
+      <PdfFirmadosAuto />
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <Link href="/dashboard/enex" className="inline-flex items-center gap-1 text-xs text-gray-500 hover:text-gray-700">

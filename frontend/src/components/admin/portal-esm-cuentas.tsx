@@ -67,7 +67,7 @@ export function PortalEsmCuentas() {
           </CardTitle>
           <p className="mt-0.5 text-xs text-muted-foreground">
             ESM ve los servicios realizados (firmados y por firmar) y la agenda desde hoy, de todas las faenas.
-            No ve atrasos, cumplimiento ni montos.{' '}
+            También ve el % de cumplimiento del trimestre; no ve atrasos ni montos.{' '}
             <a href={URL_PORTAL} target="_blank" rel="noreferrer" className="inline-flex items-center gap-0.5 text-blue-700 underline">
               Abrir portal <ExternalLink className="h-3 w-3" aria-hidden="true" />
             </a>

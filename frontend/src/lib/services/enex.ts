@@ -247,6 +247,21 @@ export async function getInformesMes(anio: number, mes: number, faenaId?: string
     .sort((a, b) => (b.fecha_ejecucion ?? '').localeCompare(a.fecha_ejecucion ?? ''))
 }
 
+/**
+ * Servicios ya firmados por ESM que quedaron sin PDF (21-12-2026). Al firmar,
+ * la base borra el PDF viejo para que no circule uno sin firma; el nuevo se arma
+ * en el navegador de alguien con sesión, porque ESM firma desde un enlace.
+ */
+export type FirmadoSinPdf = { ejecucion_id: string; numero_servicio: string | null; instalacion: string }
+export async function getFirmadosSinPdf(limite = 25): Promise<FirmadoSinPdf[]> {
+  const { data, error } = await supabase.from('v_enex_panel_mensual')
+    .select('ejecucion_id,numero_servicio,instalacion')
+    .eq('cumplida', true).is('informe_pdf_url', null).not('ejecucion_id', 'is', null)
+    .order('fecha_ejecucion', { ascending: false }).limit(limite)
+  if (error) throw error
+  return (data ?? []) as FirmadoSinPdf[]
+}
+
 // ── [MIG742] Obras civiles: el «lugar» del trabajo (con sus m²) ────────────
 export async function guardarObraCivil(p: {
   id?: string | null; faenaId: string; nombre: string; superficieM2?: number | null; ubicacion?: string | null
