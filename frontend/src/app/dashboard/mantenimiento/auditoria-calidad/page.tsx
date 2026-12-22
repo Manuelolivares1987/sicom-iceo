@@ -43,10 +43,16 @@ import {
   CAMPOS_NEUMATICO, UMBRAL_BANDA_MM, type MedicionNeumatico, type CampoMedicion,
 } from '@/lib/calidad-neumaticos'
 import { motivoChecklistNoCierra } from '@/lib/calidad-cierre'
+import { avanceDesdePapeles, esPdf, getPapelesSicom, papelDelPunto } from '@/lib/calidad-documentos'
 import { etiquetaEstadoActivo } from '@/lib/alertas-labels'
 import { useConfirm } from '@/contexts/confirm-context'
 
 type Res = 'ok' | 'no_ok' | 'na' | 'pendiente'
+
+const ESTADO_PAPEL = {
+  vigente: 'vigente', por_vencer: 'por vencer', vencido: 'vencido',
+  no_aplica: 'cargado, no vence', sin_fecha: 'cargado sin fecha: revísela',
+} as const
 
 /** «hoy 15:02» / «ayer 18:40» / «el 31-07». Para retomar sin hacer cuentas. */
 function cuandoFue(iso: string): string {
@@ -905,6 +911,21 @@ function AuditoriaDetalle({ sel, puedeAuditar, terreno = false, onDone }: {
     })
   }
 
+  // Los papeles cargados en SICOM respaldan los puntos documentales. Se aplica
+  // una vez por visita: si el auditor cambia un punto después, manda él.
+  const { data: papeles, error: papelesErr } = useQuery({
+    queryKey: ['papeles-sicom', sel.activo_id],
+    queryFn: () => getPapelesSicom(sel.activo_id),
+    staleTime: 0,
+  })
+  const papelesAplicados = useRef(false)
+  useEffect(() => {
+    if (papelesAplicados.current || !puedeMarcar || !papeles || items.length === 0) return
+    papelesAplicados.current = true
+    persistir(avanceDesdePapeles(items.filter((it) => !estado[it.id] && !fotos[it.id]), papeles))
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [papeles, items, puedeMarcar])
+
   const tecnica = items.filter((i) => i.categoria === 'tecnica')
   const docs = items.filter((i) => i.categoria === 'documentacion')
 
@@ -1013,6 +1034,7 @@ function AuditoriaDetalle({ sel, puedeAuditar, terreno = false, onDone }: {
   const renderItem = (it: (typeof items)[number]) => {
     const st = itemState(it)
     const foto = fotos[it.id] ?? it.foto_url
+    const papel = papelDelPunto(it, papeles ?? [])
     // [MIG263] La foto es obligatoria en el hallazgo y donde el checklist la pide.
     const fotoExigida = st.resultado === 'no_ok' || (it.requiere_foto && st.resultado === 'ok')
     return (
@@ -1039,6 +1061,16 @@ function AuditoriaDetalle({ sel, puedeAuditar, terreno = false, onDone }: {
             <Tg active={st.resultado === 'na'} c="gray" onClick={() => setItem(it, { resultado: 'na' })}><MinusCircle className="h-4 w-4" /></Tg>
           </div>
         </div>
+        {papel && (
+          <div className="text-[11px] text-gray-600">
+            En SICOM: {ESTADO_PAPEL[papel.estado_real]}
+            {papel.fecha_vencimiento && !['no_aplica', 'sin_fecha'].includes(papel.estado_real)
+              && ` · vence ${papel.fecha_vencimiento.split('-').reverse().join('-')}`}
+            {papel.archivo_url
+              ? <a href={papel.archivo_url} target="_blank" rel="noreferrer" className="ml-2 font-medium text-blue-700 underline">Ver papel</a>
+              : ' · sin archivo cargado'}
+          </div>
+        )}
         {st.resultado === 'no_ok' && (
           <input className="w-full rounded border px-2 py-1 text-sm" placeholder="Observación del hallazgo"
             value={st.observacion} onChange={(e) => setItem(it, { observacion: e.target.value })} />
@@ -1063,7 +1095,12 @@ function AuditoriaDetalle({ sel, puedeAuditar, terreno = false, onDone }: {
         {/* [MIG263] Evidencia: la foto es la que sostiene el informe de salida. */}
         {puedeMarcar && (
           <div className="flex items-center gap-2">
-            {foto ? (
+            {foto && esPdf(foto) ? (
+              <a href={foto} target="_blank" rel="noreferrer"
+                className="shrink-0 rounded border border-green-300 bg-green-50 px-2 py-1 text-[11px] font-medium text-green-800">
+                Respaldo: PDF
+              </a>
+            ) : foto ? (
               <a href={foto} target="_blank" rel="noreferrer" className="shrink-0">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img src={foto} alt="evidencia" className="h-14 w-14 rounded border object-cover" />
@@ -1224,6 +1261,9 @@ function AuditoriaDetalle({ sel, puedeAuditar, terreno = false, onDone }: {
         )}
 
         {renderItems(tecnica, 'Calidad técnica')}
+        {papelesErr && (
+          <p className="text-sm text-red-700">No se pudieron leer los papeles de SICOM: {(papelesErr as Error).message}</p>
+        )}
         {renderItems(docs, 'Documentación')}
 
         {/* Diferidos */}

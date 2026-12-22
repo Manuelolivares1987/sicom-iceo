@@ -13,6 +13,8 @@ import { useParams } from 'next/navigation'
 import { Printer, ShieldCheck, AlertTriangle, XCircle, MinusCircle, CheckCircle2 } from 'lucide-react'
 import { supabase } from '@/lib/supabase'
 import { getInformeSalida, type InformeSalida, type InformeSalidaItem } from '@/lib/services/informe-salida'
+import { conPapelesActuales, esPdf, getPapelesSicom } from '@/lib/calidad-documentos'
+import { nombreTipo } from '@/lib/services/control-documental'
 import { resumenMediciones } from '@/lib/calidad-neumaticos'
 import { admiteVersionCliente, versionCliente } from '@/lib/informe-salida-cliente'
 
@@ -40,11 +42,21 @@ const RESULTADO_LABEL: Record<string, string> = {
   pendiente: 'EN PROCESO — informe preliminar',
 }
 
+const ESTADO_DOCUMENTO: Record<string, string> = {
+  vigente: 'Vigente', por_vencer: 'Por vencer', vencido: 'Vencido',
+  no_aplica: 'No vence', sin_fecha: 'Sin fecha',
+}
+
 function IconoResultado({ r }: { r: InformeSalidaItem['resultado'] }) {
   if (r === 'ok') return <CheckCircle2 className="h-3.5 w-3.5 text-green-600" />
   if (r === 'no_ok') return <XCircle className="h-3.5 w-3.5 text-red-600" />
   if (r === 'na') return <MinusCircle className="h-3.5 w-3.5 text-gray-400" />
   return <span className="text-[10px] text-gray-400">—</span>
+}
+
+/** Un papel en PDF no se puede incrustar como foto: va el enlace al archivo. */
+function EnlacePapel({ url }: { url: string }) {
+  return <a href={url} target="_blank" rel="noreferrer" className="text-[10.5px] text-blue-700 underline">Ver papel</a>
 }
 
 export default function InformeSalidaPage() {
@@ -76,7 +88,10 @@ export default function InformeSalidaPage() {
 
   useEffect(() => {
     if (!id || sesionOk !== true) return
-    getInformeSalida(id).then(setInf).catch((e) => setError(e.message))
+    getInformeSalida(id)
+      .then(async (r) => conPapelesActuales(r, await getPapelesSicom(r.equipo.id)))
+      .then(setInf)
+      .catch((e) => setError(e.message))
   }, [id, sesionOk])
 
   if (sesionOk === false) {
@@ -105,7 +120,7 @@ function InformeVista({ inf, esCliente, puedeCliente, onVersion }: InformeVistaP
   const eq = inf.equipo
   const aprobado = inf.resultado === 'aprobado' || inf.resultado === 'aprobado_con_observaciones'
   const totalFotos = inf.bloques.reduce(
-    (n, b) => n + b.items.filter((i) => !!i.foto_url).length, 0)
+    (n, b) => n + b.items.filter((i) => !!i.foto_url && !esPdf(i.foto_url)).length, 0)
 
   return (
     <div className="mx-auto max-w-[820px] bg-white p-8 text-[13px] leading-relaxed text-gray-900 print:p-0">
@@ -225,7 +240,8 @@ function InformeVista({ inf, esCliente, puedeCliente, onVersion }: InformeVistaP
           <div className="mt-2 space-y-2">
             {inf.hallazgos.map((h, i) => (
               <div key={i} className="page-break flex gap-3 rounded border border-red-200 bg-red-50/40 p-2">
-                {h.foto_url && (
+                {h.foto_url && esPdf(h.foto_url) && <EnlacePapel url={h.foto_url} />}
+                {h.foto_url && !esPdf(h.foto_url) && (
                   // eslint-disable-next-line @next/next/no-img-element
                   <img src={h.foto_url} alt="evidencia" className="h-24 w-24 shrink-0 rounded border object-cover" />
                 )}
@@ -293,12 +309,12 @@ function InformeVista({ inf, esCliente, puedeCliente, onVersion }: InformeVistaP
             <tbody>
               {inf.documentos.map((d, i) => (
                 <tr key={i}>
-                  <td className="border px-2 py-1">{d.tipo}</td>
+                  <td className="border px-2 py-1">{nombreTipo(d.tipo)}</td>
                   <td className="border px-2 py-1">{d.numero ?? '—'}</td>
                   <td className="border px-2 py-1">{d.entidad ?? '—'}</td>
                   <td className="border px-2 py-1">{fechaCorta(d.vence)}</td>
-                  <td className={`border px-2 py-1 ${d.estado !== 'vigente' ? 'font-semibold text-red-600' : ''}`}>
-                    {d.estado}
+                  <td className={`border px-2 py-1 ${d.estado === 'vencido' ? 'font-semibold text-red-600' : ''}`}>
+                    {ESTADO_DOCUMENTO[d.estado] ?? d.estado}
                   </td>
                 </tr>
               ))}
@@ -335,7 +351,8 @@ function InformeVista({ inf, esCliente, puedeCliente, onVersion }: InformeVistaP
                       ))}
                     </td>
                     <td className="w-20 border px-1 py-1 align-top">
-                      {it.foto_url && (
+                      {it.foto_url && esPdf(it.foto_url) && <EnlacePapel url={it.foto_url} />}
+                      {it.foto_url && !esPdf(it.foto_url) && (
                         // eslint-disable-next-line @next/next/no-img-element
                         <img src={it.foto_url} alt="" className="h-14 w-16 rounded border object-cover" />
                       )}
