@@ -387,3 +387,211 @@ test('ENEX: un informe ya guardado se envía a firmar otro día sin inicio segur
   await expect(page.getByRole('link', { name: 'Enviar por WhatsApp' })).toHaveAttribute('href', /tok-2/, { timeout: 20_000 })
   expect(fake.rpcLlamadas('rpc_enex_ejecutar_pauta')).toHaveLength(0)
 })
+
+// ── [MIG790] Orden de trabajo de emergencia ─────────────────────────────────
+// Hersaly (22-12-2026): «hoy hubo que subir a Lomas Bayas por emergencia en la
+// EDS de gasolina; se visitó y estaba funcionando normal». La OT se crea en
+// terreno cualquier día —también un sábado sin nada programado— y sin señal.
+const PAUTA_OT = 'c0000000-0000-4000-8000-0000000000a9'
+const SABADO = new Date('2026-12-19T10:00:00-03:00')
+const itemOt = (orden: number, codigo: string, descripcion: string, bloque_orden = 0, obligatorio = true) => ({
+  id: `c0000000-0000-4000-8000-00000000090${orden}`, pauta_id: PAUTA_OT, bloque: bloque_orden ? '1. Trabajo realizado' : '0. Orden de trabajo',
+  bloque_orden, orden, codigo, descripcion, periodicidad: 'requerimiento', tipo_campo: 'texto', unidad: null, valor_referencia: null,
+  tolerancia_min: null, tolerancia_max: null, requiere_foto: bloque_orden > 0, obligatorio, critico: false, activo: true,
+})
+const ITEMS_OT = [
+  itemOt(1, 'DS.SOLICITANTE', 'Quién la pidió (nombre y cargo en ESM)'),
+  itemOt(2, 'DS.MOTIVO', 'Qué pidió ESM (la emergencia o el requerimiento)'),
+  itemOt(3, 'DS.HALLAZGO', 'Qué se encontró al llegar'),
+  itemOt(4, 'EQ.ESTADO', 'Cómo quedó el equipo'),
+  itemOt(5, '1.1', 'Qué se hizo (fotos del antes y del después)', 1),
+]
+
+/** Supervisor en un día sin programación: solo los puntos y la pauta de la OT. */
+function servidorOt(fake: FakeSupabase) {
+  servidorEnex(fake)
+  fake.tablas.v_enex_terreno_pendientes = []
+  fake.tablas.enex_pauta_items = ITEMS_OT
+  fake.tablas.v_enex_terreno_instalaciones = [{
+    instalacion_id: 'i-eds', instalacion: 'EDS Gasolina', instalacion_tipo: 'eess', patente: null, linea: 'combustible', area: null,
+    es_comodin: false, faena_id: 'f-lb', faena_codigo: 'LB_COMB', faena: 'Lomas Bayas', pauta_mantencion_id: null,
+    pauta_calibracion_id: null, pauta_ot_id: PAUTA_OT,
+  }]
+  fake.tablas.ots = []
+  fake.rpcs.rpc_enex_terreno_ot = (a, db) => {
+    if (!db.tablas.ots.some((o) => o.p_programacion_id === a.p_programacion_id)) db.tablas.ots.push(a)
+    return { success: true, ya_existia: false }
+  }
+  // La OT pasa por el inicio seguro como todo servicio: aquí ya tiene visto bueno.
+  fake.rpcs.rpc_inicio_seguro_estado = (a) => ({ ...INICIO_APROBADO, programacion_id: a.p_programacion_id })
+}
+
+/** Abre la OT desde el botón de la pantalla principal y la crea. */
+async function crearOt(page: Page, punto: string | { lugar: string }, abrir?: () => Promise<void>) {
+  if (abrir) await abrir()
+  else await page.getByTestId('boton-ot-emergencia').click()
+  const ot = page.getByTestId('ot-emergencia')
+  await expect(ot).toBeVisible()
+  // Incompleta no se crea: dice qué falta.
+  await ot.getByRole('button', { name: /Crear OT y empezar/ }).click()
+  await expect(ot.getByRole('alert')).toContainText('quién la pidió en ESM')
+  if (typeof punto === 'string') await ot.getByLabel('Punto o instalación').selectOption({ label: `${punto} (EESS)` })
+  else {
+    await ot.getByLabel('Punto o instalación').selectOption({ label: 'Otro lugar (no está en la lista)' })
+    await ot.getByLabel('Lugar de la emergencia').fill(punto.lugar)
+  }
+  await ot.getByLabel(/Quién la pidió/).fill('Juan Pérez, supervisor ESM')
+  await ot.getByLabel('¿Qué pidió?').fill('Revisar surtidor de gasolina que no despacha')
+  await ot.getByRole('button', { name: /Crear OT y empezar/ }).click()
+  await expect(page).toHaveURL(/\/m\/enex\/servicio\/\?id=/, { timeout: 20_000 })
+}
+
+/** Llena la OT: lo encontrado, cómo quedó, qué se hizo con fotos, y firmas. */
+async function llenarOt(page: Page) {
+  // Lo escrito al crearla ya está en la pauta.
+  await expect(page.getByLabel('Quién la pidió (nombre y cargo en ESM)')).toHaveValue('Juan Pérez, supervisor ESM', { timeout: 20_000 })
+  await expect(page.getByLabel('Qué pidió ESM (la emergencia o el requerimiento)')).toHaveValue('Revisar surtidor de gasolina que no despacha')
+  await page.getByRole('button', { name: /1\. Trabajo realizado/ }).click()
+  await page.getByPlaceholder('Anotar…').fill('Se verificó el despacho: funcionando normal')
+  const fotos = page.locator('input[type="file"]')
+  await fotos.nth(0).setInputFiles(FOTO)
+  await fotos.nth(1).setInputFiles(FOTO)
+  await page.getByLabel('¿Quién firma por Pillado?').fill('Ana Soto')
+  await firmar(page, 0)
+  await page.getByPlaceholder('Nombre de quien firma (ESM/ENEX)').fill('Juan Pérez')
+  await firmar(page, 0)
+  // Sin lo encontrado ni el estado del equipo no cierra: dice qué falta.
+  await page.getByRole('button', { name: /Cerrar \(cumplida\)/ }).click()
+  const falta = page.getByTestId('falta-para-cerrar')
+  await expect(falta).toContainText('«Qué se encontró al llegar»')
+  await expect(falta).toContainText('«Cómo quedó el equipo»')
+  await page.getByLabel('Qué se encontró al llegar').fill('Surtidor operando normal, sin falla')
+  await page.getByRole('group', { name: 'Cómo quedó el equipo' }).getByRole('button', { name: 'Operativo' }).click()
+  await page.getByRole('button', { name: /Cerrar \(cumplida\)/ }).click()
+  await expect(page.getByTestId('servicio-listo')).toBeVisible({ timeout: 20_000 })
+}
+
+test('OT emergencia: el supervisor la crea un sábado sin programación desde el botón directo, la llena y la cierra', async ({ page, conSesion, fake, erroresJs }) => {
+  test.slow()
+  servidorOt(fake)
+  await page.clock.setFixedTime(SABADO)
+  await conSesion()
+  await page.goto('/m/enex/')
+  await crearOt(page, 'EDS Gasolina')
+  await expect.poll(() => fake.tablas.ots.length, { timeout: 20_000 }).toBe(1)
+  const ot = fake.tablas.ots[0]
+  expect(ot).toMatchObject({ p_instalacion_id: 'i-eds', p_faena_id: 'f-lb', p_fecha: '2026-12-19', p_lugar: null })
+  expect(String(ot.p_motivo)).toBe('OT emergencia · pedida por Juan Pérez, supervisor ESM: Revisar surtidor de gasolina que no despacha')
+  await expect(page.getByText(/OT emergencia/).first()).toBeVisible()
+  await page.screenshot({ path: 'test-results/ot-emergencia.png' })
+  await llenarOt(page)
+
+  await expect.poll(() => fake.tablas.ejecuciones_enex.length, { timeout: 40_000 }).toBe(1)
+  const e = fake.tablas.ejecuciones_enex[0]
+  expect(e.firmante).toBe('Juan Pérez')
+  const its = e.items as { pauta_item_id: string; observacion?: string | null; fotos_antes?: string[]; fotos_despues?: string[] }[]
+  const obs = (codigo: string) => its.find((i) => i.pauta_item_id === ITEMS_OT.find((x) => x.codigo === codigo)!.id)
+  expect(obs('DS.HALLAZGO')?.observacion).toBe('Surtidor operando normal, sin falla')
+  expect(obs('EQ.ESTADO')?.observacion).toMatch(/^Operativo/)
+  expect(obs('1.1')?.fotos_antes?.length).toBe(1)
+  await sinPantallaDeError(page)
+  expect(erroresJs).toEqual([])
+})
+
+test('OT emergencia SIN SEÑAL: dentro de «Cambio de programa» o con lugar escrito a mano, sube una sola vez al volver la señal', async ({ page, modoAvion, conSesion, fake, erroresJs }) => {
+  test.slow()
+  servidorOt(fake)
+  await page.clock.setFixedTime(SABADO)
+  await conSesion()
+  await prepararSinSenal(page, '/m/enex/')
+  await expect(page.getByText(/disponibles sin internet|listo para trabajar sin señal/)).toBeVisible({ timeout: 30_000 })
+
+  await modoAvion(true)
+  await page.goto('/m/enex/')
+  // También está dentro de «Cambio de programa».
+  await page.getByRole('button', { name: /Combustible/ }).click()
+  await page.getByRole('button', { name: /Cambio de programa/ }).click()
+  await page.getByRole('button', { name: 'Crear orden de trabajo' }).click()
+  await expect(page.getByTestId('ot-emergencia')).toBeVisible()
+  await page.getByTestId('ot-emergencia').getByRole('button', { name: 'Cerrar', exact: true }).click()
+  await page.getByRole('dialog', { name: 'Cambio de programa' }).getByRole('button', { name: 'Cerrar', exact: true }).click()
+
+  await crearOt(page, { lugar: 'Bodega de lubricantes camionetas' })
+  expect(fake.tablas.ots).toHaveLength(0)
+  // Sin señal no hay cómo pedir el visto bueno; en Lomas Bayas el inicio seguro es opcional.
+  await page.getByRole('button', { name: /Saltar el inicio seguro/ }).click()
+  await llenarOt(page)
+  await expect(page.getByTestId('servicio-listo')).toContainText('Guardado en el teléfono, falta enviarlo')
+  expect(fake.tablas.ejecuciones_enex).toHaveLength(0)
+
+  await modoAvion(false)
+  await expect.poll(() => fake.tablas.ejecuciones_enex.length, { timeout: 60_000 }).toBe(1)
+  expect(fake.tablas.ots).toHaveLength(1)
+  const ot = fake.tablas.ots[0]
+  expect(ot).toMatchObject({ p_faena_id: 'f-lb', p_fecha: '2026-12-19', p_lugar: 'Bodega de lubricantes camionetas' })
+  // La OT llega al servidor antes que su trabajo.
+  const orden = fake.llamadas.filter((l) => /rpc_enex_terreno_ot|rpc_enex_ejecutar_pauta/.test(l.ruta)).map((l) => l.ruta)
+  expect(orden[0]).toContain('rpc_enex_terreno_ot')
+  await sinPantallaDeError(page)
+  expect(erroresJs).toEqual([])
+})
+
+// ── [MIG790] Inicio seguro: «Solo visita, no se interviene nada» ────────────
+test('Inicio seguro «Solo visita»: pide visto bueno sin EDC ni bloqueos, y la bandeja lo muestra', async ({ page, conSesion, fake, erroresJs }) => {
+  servidorEnex(fake)
+  fake.rpcs.fn_prevencion_habilitacion = () => ({ personas: [
+    { personal_id: 'p1', nombre: 'Técnico Uno', cargo: 'Mantenedor', habilitado: true, requisitos: [] },
+  ] })
+  let fila: Record<string, unknown> | null = null
+  fake.rpcs.rpc_inicio_seguro_estado = () => fila
+  fake.rpcs.rpc_inicio_seguro_solicitar = (a) => {
+    fila ??= { ...(a.p as object), id: 'is-sv', estado: 'pendiente', solicitado_at: new Date().toISOString(), escalado_at: null, minutos_escalamiento: 10 }
+    return fila
+  }
+  await page.route('**/api/inicio-seguro/correo/**', (r) => r.fulfill({ json: { ok: true } }))
+  await conSesion()
+  await page.goto(`/m/enex/servicio/?id=${PROG}`)
+  await expect(page.getByTestId('inicio-seguro')).toBeVisible({ timeout: 30_000 })
+
+  await page.getByTestId('solo-visita').check()
+  // Sin EDC, controles críticos ni bloqueos a la vista.
+  await expect(page.getByText('3. Controles críticos (EDC Centinela)')).toHaveCount(0)
+  await expect(page.getByText('5. Bloqueos y energía cero')).toHaveCount(0)
+  const pedir = page.getByRole('button', { name: /Pedir visto bueno/ })
+  await pedir.click()
+  await expect(page.getByText(/falta: qué se va a verificar en la visita · la cuadrilla/)).toBeVisible()
+  expect(fila).toBeNull()
+
+  await page.getByLabel('Tarea a realizar').fill('Verificar surtidor de gasolina reportado por ESM')
+  await page.getByText('Técnico Uno', { exact: true }).click()
+  await pedir.click()
+  await expect(page.getByTestId('inicio-seguro-esperando')).toBeVisible()
+  expect(fila).toMatchObject({ solo_visita: true, psgcc: [], bloqueos: [] })
+
+  // La bandeja de Hersaly dice que es solo visita.
+  fake.rpcs.fn_inicio_seguro_es_aprobador = () => true
+  fake.rpcs.rpc_inicio_seguro_bandeja = () => [{ ...fila, instalacion: 'Estanque LB-01', faena: 'Lomas Bayas', solicitado_por_nombre: 'Mantenedor ENEX',
+    cuadrilla: [{ personal_id: 'p1', nombre: 'Técnico Uno', habilitado: true, pendientes: [], leyo_art: false }] }]
+  await page.goto('/m/inicio-seguro/')
+  await expect(page.getByTestId('badge-solo-visita')).toBeVisible({ timeout: 20_000 })
+  await expect(page.getByText(/Solo visita de verificación: no lleva bloqueos/)).toBeVisible()
+  await sinPantallaDeError(page)
+  expect(erroresJs).toEqual([])
+})
+
+test('OT emergencia desde «Cambio de programa»: se crea y queda guardada en el servidor', async ({ page, conSesion, fake, erroresJs }) => {
+  servidorOt(fake)
+  await page.clock.setFixedTime(SABADO)
+  await conSesion()
+  await page.goto('/m/enex/')
+  await crearOt(page, 'EDS Gasolina', async () => {
+    await page.getByRole('button', { name: /Combustible/ }).click()
+    await page.getByRole('button', { name: /Cambio de programa/ }).click()
+    await page.getByRole('button', { name: 'Crear orden de trabajo' }).click()
+  })
+  await expect.poll(() => fake.tablas.ots.length, { timeout: 20_000 }).toBe(1)
+  expect(fake.tablas.ots[0]).toMatchObject({ p_instalacion_id: 'i-eds', p_fecha: '2026-12-19' })
+  await expect(page.getByText('Lomas Bayas · OT emergencia')).toBeVisible()
+  await sinPantallaDeError(page)
+  expect(erroresJs).toEqual([])
+})
