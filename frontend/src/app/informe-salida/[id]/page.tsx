@@ -14,6 +14,7 @@ import { Printer, ShieldCheck, AlertTriangle, XCircle, MinusCircle, CheckCircle2
 import { supabase } from '@/lib/supabase'
 import { getInformeSalida, type InformeSalida, type InformeSalidaItem } from '@/lib/services/informe-salida'
 import { resumenMediciones } from '@/lib/calidad-neumaticos'
+import { admiteVersionCliente, versionCliente } from '@/lib/informe-salida-cliente'
 
 const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio',
   'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre']
@@ -52,6 +53,18 @@ export default function InformeSalidaPage() {
   const [sesionOk, setSesionOk] = useState<boolean | null>(null)
   const [inf, setInf] = useState<InformeSalida | null>(null)
   const [error, setError] = useState<string | null>(null)
+  // Versión cliente (?version=cliente): sin las observaciones internas de Pillado.
+  const [paraCliente, setParaCliente] = useState(false)
+  useEffect(() => {
+    setParaCliente(new URLSearchParams(window.location.search).get('version') === 'cliente')
+  }, [])
+  const cambiarVersion = (cliente: boolean) => {
+    const url = new URL(window.location.href)
+    if (cliente) url.searchParams.set('version', 'cliente')
+    else url.searchParams.delete('version')
+    window.history.replaceState(null, '', url)
+    setParaCliente(cliente)
+  }
 
   useEffect(() => {
     let cancel = false
@@ -74,6 +87,21 @@ export default function InformeSalidaPage() {
   if (error) return <div className="p-10 text-center text-sm text-red-600">{error}</div>
   if (!inf) return <div className="p-10 text-center text-sm text-gray-400">Cargando informe…</div>
 
+  const puedeCliente = admiteVersionCliente(inf)
+  const esCliente = paraCliente && puedeCliente
+  return <InformeVista inf={esCliente ? versionCliente(inf) : inf} esCliente={esCliente}
+                       puedeCliente={puedeCliente} onVersion={cambiarVersion} />
+}
+
+interface InformeVistaProps {
+  inf: InformeSalida
+  esCliente: boolean
+  puedeCliente: boolean
+  onVersion: (cliente: boolean) => void
+}
+
+function InformeVista({ inf, esCliente, puedeCliente, onVersion }: InformeVistaProps) {
+
   const eq = inf.equipo
   const aprobado = inf.resultado === 'aprobado' || inf.resultado === 'aprobado_con_observaciones'
   const totalFotos = inf.bloques.reduce(
@@ -87,7 +115,24 @@ export default function InformeSalidaPage() {
         body { background: white; }
       }`}</style>
 
-      <div className="no-print mb-4 flex justify-end">
+      <div className="no-print mb-4 flex items-center justify-end gap-2">
+        {puedeCliente && (
+          <div className="mr-auto flex overflow-hidden rounded border text-xs font-semibold">
+            <button onClick={() => onVersion(false)}
+                    className={`px-3 py-1.5 ${!esCliente ? 'bg-gray-900 text-white' : 'bg-white text-gray-700'}`}>
+              Versión interna
+            </button>
+            <button onClick={() => onVersion(true)}
+                    className={`px-3 py-1.5 ${esCliente ? 'bg-emerald-700 text-white' : 'bg-white text-gray-700'}`}>
+              Versión cliente
+            </button>
+          </div>
+        )}
+        {esCliente && (
+          <span className="text-[11px] text-emerald-800">
+            Sin observaciones internas: lista para enviar al cliente.
+          </span>
+        )}
         <button onClick={() => window.print()}
                 className="flex items-center gap-2 rounded bg-gray-900 px-3 py-1.5 text-xs font-semibold text-white">
           <Printer className="h-4 w-4" /> Imprimir / guardar PDF
