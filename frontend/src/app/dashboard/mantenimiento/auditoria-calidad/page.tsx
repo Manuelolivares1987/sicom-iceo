@@ -42,6 +42,7 @@ import {
   posicionesNeumatico, medicionesDe, parseMedida, bandaBajoUmbral, fueraDeRango, fmt,
   CAMPOS_NEUMATICO, UMBRAL_BANDA_MM, type MedicionNeumatico, type CampoMedicion,
 } from '@/lib/calidad-neumaticos'
+import { motivoChecklistNoCierra } from '@/lib/calidad-cierre'
 import { etiquetaEstadoActivo } from '@/lib/alertas-labels'
 import { useConfirm } from '@/contexts/confirm-context'
 
@@ -923,16 +924,6 @@ function AuditoriaDetalle({ sel, puedeAuditar, terreno = false, onDone }: {
   const marcados = items.filter((it: AuditoriaItem) => itemState(it).resultado !== 'pendiente').length
   const noAplican = items.filter((it: AuditoriaItem) => !it.aplica_tipo).length
 
-  const resumen = useMemo(() => {
-    let critFail = 0, oblPend = 0
-    for (const it of items) {
-      const r = itemState(it).resultado
-      if (it.critico && r === 'no_ok') critFail++
-      if (it.obligatorio && r !== 'ok' && r !== 'na') oblPend++
-    }
-    return { critFail, oblPend }
-  }, [items, estado])
-
   const criticosPendientes = diferidos.filter((d: any) => d.diferible === false && d.estado === 'pendiente').length
 
   // [MIG263] Puntos que no pueden ir sin foto: el hallazgo y los que el
@@ -952,8 +943,11 @@ function AuditoriaDetalle({ sel, puedeAuditar, terreno = false, onDone }: {
       return
     }
     if (resultado !== 'rechazado') {
-      if (resumen.critFail > 0) { setErr('Hay ítems críticos en NO OK: no se puede aprobar.'); return }
-      if (resumen.oblPend > 0) { setErr('Faltan ítems obligatorios por marcar.'); return }
+      const motivoChecklist = motivoChecklistNoCierra(
+        items.map((it) => ({
+          resultado: itemState(it).resultado, obligatorio: it.obligatorio, critico: it.critico,
+        })), resultado)
+      if (motivoChecklist) { setErr(motivoChecklist); return }
       if (criticosPendientes > 0) { setErr(`Hay ${criticosPendientes} pendiente(s) crítico(s) sin resolver. Bloquean la liberación.`); return }
       if (!firma) { setErr('Falta la firma del auditor: es la que respalda el informe de salida.'); return }
     }
