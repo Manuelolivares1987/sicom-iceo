@@ -325,7 +325,7 @@ function LoQueViene({ rows, hoy }: { rows: EnexPanelRow[]; hoy: string }) {
           <ul className="max-h-28 space-y-0.5 overflow-y-auto text-xs">
             {atrasados.map((r) => (
               <li key={r.programacion_id} className="flex justify-between gap-2">
-                <span className="truncate">{nombre(r)} · {r.tipo_servicio === 'mantencion' ? 'Mant.' : r.tipo_servicio === 'obra_civil' ? 'Obra civil' : 'Calib.'}</span>
+                <span className="truncate">{nombre(r)} · {r.tipo_servicio === 'mantencion' ? 'Mant.' : r.tipo_servicio === 'obra_civil' ? 'Obra civil' : r.tipo_servicio === 'ot_emergencia' ? 'OT emergencia' : 'Calib.'}</span>
                 <span className="shrink-0 tabular-nums text-red-700">{r.fecha_programada?.slice(8, 10)}/{r.fecha_programada?.slice(5, 7)}</span>
               </li>
             ))}

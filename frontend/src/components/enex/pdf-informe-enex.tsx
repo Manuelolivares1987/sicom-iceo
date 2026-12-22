@@ -194,7 +194,8 @@ export async function generarYGuardarInformeEnex(
   ])
 
   const fecha = (reporte.fecha_ejecucion ?? new Date().toISOString()).slice(0, 10)
-  const nombre = esCalibracion ? 'certificado-calibracion' : 'ot-mantenimiento'
+  const nombre = esCalibracion ? 'certificado-calibracion'
+    : reporte.programacion?.tipo_servicio === 'ot_emergencia' ? 'ot-emergencia' : 'ot-mantenimiento'
   // Nombre único por generación (sin upsert: el x-upsert de Storage exige
   // políticas extra y falla con RLS; además así queda histórico de versiones).
   const num = reporte.numero_servicio ? `${reporte.numero_servicio}_` : ''

@@ -3,7 +3,7 @@
 // y los avisos salían de a uno, así que en faena «la app no dejaba cerrar».
 
 export type CodigoFaltante =
-  | 'patente' | 'hoja_papel' | 'sin_actividad' | 'fotos' | 'dato' | 'detalle_no_ok' | 'retiro_bloqueos' | 'firma_mandante'
+  | 'patente' | 'hoja_papel' | 'dato_servicio' | 'sin_actividad' | 'fotos' | 'dato' | 'detalle_no_ok' | 'retiro_bloqueos' | 'firma_mandante'
 
 export type FaltanteCierre = { codigo: CodigoFaltante; texto: string; itemId?: string }
 
@@ -27,6 +27,8 @@ export type DatosCierre = {
   actividades: ActividadCierre[]
   faltaRetiro: boolean
   faltaFirma: boolean
+  /** [MIG790] Datos obligatorios del encabezado en blanco (OT de emergencia). */
+  datosFaltantes?: { id: string; descripcion: string }[]
 }
 
 const LARGO_DESCRIPCION = 60
@@ -47,6 +49,7 @@ function deActividad(a: ActividadCierre): FaltanteCierre[] {
 export function faltantesCierre(d: DatosCierre): FaltanteCierre[] {
   return [
     ...(d.faltaPatente ? [{ codigo: 'patente' as const, texto: 'Falta la patente del camión calibrado' }] : []),
+    ...(d.datosFaltantes ?? []).map((x) => ({ codigo: 'dato_servicio' as const, itemId: x.id, texto: `Falta llenar «${corta(x.descripcion)}»` })),
     ...(d.faltaHojaPapel ? [{ codigo: 'hoja_papel' as const, texto: 'Falta la foto de la hoja de calibración en papel' }]
       : d.actividadesTrabajadas === 0
         ? [{ codigo: 'sin_actividad' as const, texto: 'No hay ninguna actividad de la pauta marcada: llenar los datos del servicio no basta' }] : []),

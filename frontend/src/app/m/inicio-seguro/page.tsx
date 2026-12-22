@@ -56,6 +56,11 @@ function Tarjeta({ s, puedeDecidir }: { s: InicioSeguro; puedeDecidir: boolean }
             {et.t}{s.estado === 'pendiente' ? ` · ${minutos} min` : ''}
           </span>
         </div>
+        {s.solo_visita && (
+          <span className="mt-1 inline-block rounded bg-blue-100 px-1.5 py-0.5 text-[11px] font-bold text-blue-800" data-testid="badge-solo-visita">
+            Solo visita · no se interviene nada
+          </span>
+        )}
         <p className="mt-1 text-sm text-gray-800">{s.tarea}</p>
       </button>
 
@@ -79,7 +84,9 @@ function Tarjeta({ s, puedeDecidir }: { s: InicioSeguro; puedeDecidir: boolean }
 
           <div>
             <p className="text-xs font-bold uppercase text-gray-600">Bloqueos</p>
-            {s.bloqueos.length === 0
+            {s.solo_visita
+              ? <p className="mt-1 rounded-lg bg-blue-50 p-2 text-blue-900">Solo visita de verificación: no lleva bloqueos ni controles críticos.</p>
+              : s.bloqueos.length === 0
               ? <p className="mt-1 rounded-lg bg-amber-50 p-2 text-amber-900">Sin bloqueo: {s.sin_bloqueo_motivo}</p>
               : s.bloqueos.map((b, i) => (
                 <div key={i} className="mt-1">

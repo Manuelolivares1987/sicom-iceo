@@ -7,7 +7,7 @@ import { haySesionServidor } from '@/lib/supabase'
 import {
   getTerrenoPendientes, getPautaItems, ejecutarPauta, getEjecucionItems, getPendientePorId,
   subirEvidenciaEnex, subirFirmaEnex, getPlanTareasDia, guardarRepuestosEnex, subirCertificadoFirmado, cerrarConCertificado,
-  terrenoCamion, terrenoServicio, porReprogramar, zonaTerreno, getTerrenoInstalaciones, getLugarItemsTodas,
+  terrenoCamion, terrenoServicio, terrenoOt, porReprogramar, zonaTerreno, getTerrenoInstalaciones, getLugarItemsTodas,
   type EnexPendiente, type EnexPautaItem, type EnexItemResultado, type EnexPlanTarea,
   type EnexTerrenoInstalacion, type EnexLugarItem, type TipoServicio,
 } from '@/lib/services/enex'
@@ -182,7 +182,7 @@ export async function prepararEnexOffline(anio: number, mes: number): Promise<nu
   const puntos = await bajarParaCambios().catch(() => [] as EnexTerrenoInstalacion[])
   const pautas = Array.from(new Set([
     ...todos.map((p) => p.pauta_id),
-    ...puntos.flatMap((i) => [i.pauta_mantencion_id, i.pauta_calibracion_id]),
+    ...puntos.flatMap((i) => [i.pauta_mantencion_id, i.pauta_calibracion_id, i.pauta_ot_id]),
   ].filter(Boolean))) as string[]
   for (const pid of pautas) { try { await getPautaItemsOffline(pid) } catch { /* sigue */ } }
   const ejecuciones = todos.map((p) => p.ejecucion_id).filter(Boolean) as string[]
@@ -703,7 +703,7 @@ export async function pantallasDisponiblesOffline(): Promise<boolean> {
 
 export type EnexOp = {
   id: string
-  tipo: 'camion' | 'servicio' | 'por_reprogramar' | 'zona' | 'certificado'
+  tipo: 'camion' | 'servicio' | 'ot' | 'por_reprogramar' | 'zona' | 'certificado'
   titulo: string
   programacion_id?: string
   patente?: string
@@ -714,6 +714,8 @@ export type EnexOp = {
   motivo?: string | null
   lugar_id?: string
   hacer?: boolean
+  /** [MIG790] OT en un lugar escrito a mano (no estaba en la lista). */
+  lugar?: string | null
   // Certificado firmado en papel: un PDF, o las fotos de las hojas.
   blob_ids?: string[]
   /** Ya subido: si se corta después, el reintento no lo vuelve a subir. */
@@ -728,7 +730,7 @@ export type EnexOp = {
 }
 
 const ETIQUETA_OP: Record<EnexOp['tipo'], string> = {
-  camion: 'Patente', servicio: 'Servicio nuevo', por_reprogramar: 'No se hizo', zona: 'Zona',
+  camion: 'Patente', servicio: 'Servicio nuevo', ot: 'OT emergencia', por_reprogramar: 'No se hizo', zona: 'Zona',
   certificado: 'Certificado',
 }
 const keyLocal = (progId: string) => `local:${progId}`
@@ -789,6 +791,9 @@ async function enviarCambiosTerreno(): Promise<SyncResult> {
       } else if (o.tipo === 'servicio') {
         await withTimeout(terrenoServicio({ programacionId: o.programacion_id!, instalacionId: o.instalacion_id!,
           tipoServicio: o.tipo_servicio!, fecha: o.fecha!, motivo: o.motivo }), REGISTRO_MS, 'servicio')
+      } else if (o.tipo === 'ot') {
+        await withTimeout(terrenoOt({ programacionId: o.programacion_id!, instalacionId: o.instalacion_id!,
+          faenaId: o.faena_id!, lugar: o.lugar ?? null, fecha: o.fecha!, motivo: o.motivo ?? '' }), REGISTRO_MS, 'orden de trabajo')
       } else if (o.tipo === 'por_reprogramar') {
         await withTimeout(porReprogramar(o.programacion_id!, o.motivo ?? null, o.hacer === false), REGISTRO_MS, 'reprogramar')
       } else {
@@ -947,10 +952,14 @@ export function normalizarPatente(p: string): string {
  */
 export async function crearServicioTerreno(p: {
   punto: EnexTerrenoInstalacion; tipoServicio: TipoServicio; motivo: string; patente?: string | null
+  /** [MIG790] OT en un lugar que no estaba en la lista: el servidor lo crea con este nombre. */
+  lugarNuevo?: string | null
 }): Promise<string> {
   const id = newId()
   const fecha = hoyIso()
-  const pautaId = p.tipoServicio === 'mantencion' ? p.punto.pauta_mantencion_id : p.punto.pauta_calibracion_id
+  const pautaId = p.tipoServicio === 'mantencion' ? p.punto.pauta_mantencion_id
+    : p.tipoServicio === 'ot_emergencia' ? p.punto.pauta_ot_id ?? null
+    : p.punto.pauta_calibracion_id
   const items: EnexPautaItem[] = pautaId ? await getPautaItemsOffline(pautaId).catch(() => []) : []
   const pat = p.patente ? normalizarPatente(p.patente) : null
   const local: EnexPendiente = {
@@ -966,7 +975,10 @@ export async function crearServicioTerreno(p: {
     local: true,
   }
   await enexDB().cache.put({ key: keyLocal(id), value: local, updated_at: new Date().toISOString() })
-  if (p.punto.instalacion_tipo === 'camion' && pat) {
+  if (p.tipoServicio === 'ot_emergencia') {
+    await encolarOp({ tipo: 'ot', titulo: `OT emergencia · ${p.punto.instalacion} · ${p.punto.faena}`, programacion_id: id,
+      instalacion_id: p.punto.instalacion_id, faena_id: p.punto.faena_id, lugar: p.lugarNuevo ?? null, fecha, motivo: p.motivo })
+  } else if (p.punto.instalacion_tipo === 'camion' && pat) {
     await encolarOp({ tipo: 'camion', titulo: `Calibración ${pat} · ${p.punto.faena}`, programacion_id: id, patente: pat,
       faena_id: p.punto.faena_id, fecha, motivo: p.motivo })
   } else {

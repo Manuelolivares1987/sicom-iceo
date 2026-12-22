@@ -39,8 +39,8 @@ import { ReprogramacionModal } from '@/components/enex/reprogramacion-modal'
 
 const hoy = () => { const d = new Date(); return { anio: d.getFullYear(), mes: d.getMonth() + 1 } }
 const SERVICIOS: TipoServicio[] = ['mantencion', 'calibracion']
-const SERVICIO_LABEL: Record<TipoServicio, string> = { mantencion: 'Mantención', calibracion: 'Calibración y certificación', obra_civil: 'Obra civil' }
-const SERVICIO_CORTO: Record<TipoServicio, string> = { mantencion: 'Mant.', calibracion: 'Calib.', obra_civil: 'OOCC' }
+const SERVICIO_LABEL: Record<TipoServicio, string> = { mantencion: 'Mantención', calibracion: 'Calibración y certificación', obra_civil: 'Obra civil', ot_emergencia: 'OT emergencia' }
+const SERVICIO_CORTO: Record<TipoServicio, string> = { mantencion: 'Mant.', calibracion: 'Calib.', obra_civil: 'OOCC', ot_emergencia: 'OT' }
 
 function kpiColor(pct: number | null): string {
   if (pct == null) return 'text-gray-400'

@@ -96,6 +96,8 @@ export default function EnexInformesPage() {
   }, [informes, tipoSel, dia, buscar])
 
   const conPdf = filtrados.filter((r) => r.informe_pdf_url).length
+  // [MIG790] Emergencias pedidas por ESM: van fuera del KPI y se cobran aparte.
+  const otEmergencia = filtrados.filter((r) => r.tipo_servicio === 'ot_emergencia').length
 
   // [MIG740] Días con 2 o más servicios en una faena: se firman con un solo link.
   const dias = useMemo(() => {
@@ -144,7 +146,7 @@ export default function EnexInformesPage() {
     if (zipAvance !== null) return
     const faena = faenaSel ? faenas.find((f) => f.id === faenaSel)?.nombre : ''
     const nombre = ['Informes ENEX', `${anio}-${String(mes).padStart(2, '0')}`, faena,
-      tipoSel === 'calibracion' ? 'Calibración' : tipoSel === 'mantencion' ? 'Mantención' : '',
+      tipoSel ? labelServicio(tipoSel) : '',
       dia ? fmtFecha(dia) : ''].filter(Boolean).join(' ')
     setZipAvance('Preparando…')
     try {
@@ -262,6 +264,8 @@ export default function EnexInformesPage() {
               <option value="">Todos</option>
               <option value="mantencion">Mantención</option>
               <option value="calibracion">Calibración</option>
+              <option value="ot_emergencia">OT emergencia (se cobra aparte)</option>
+              <option value="obra_civil">Obra civil</option>
             </select>
           </div>
           <div>
@@ -282,6 +286,7 @@ export default function EnexInformesPage() {
           <div className="text-xs text-gray-500 pb-2">
             {filtrados.length} servicio{filtrados.length !== 1 ? 's' : ''} · {conPdf} con PDF
             {conReq > 0 && <> · <span className="font-semibold text-amber-700">{conReq} con requerimientos</span></>}
+            {otEmergencia > 0 && <> · <span className="font-semibold text-red-700" data-testid="conteo-ot-emergencia">{otEmergencia} OT emergencia (se cobran aparte)</span></>}
           </div>
           <div className="flex items-center gap-2 pb-0.5">
             {filtrados.length - conPdf > 0 && (
@@ -421,7 +426,11 @@ export default function EnexInformesPage() {
                       <td className="p-2 whitespace-nowrap">{fmtFecha(r.fecha_ejecucion)}</td>
                       <td className="p-2 font-medium">{r.instalacion}{r.patente ? ` · ${r.patente}` : ''}</td>
                       <td className="p-2 text-gray-500">{r.faena}</td>
-                      <td className="p-2">{labelServicio(r.tipo_servicio)}</td>
+                      <td className="p-2">
+                        {r.tipo_servicio === 'ot_emergencia'
+                          ? <span className="rounded bg-red-100 px-1.5 py-0.5 text-xs font-semibold text-red-800" title="Emergencia pedida por ESM: fuera del KPI, se cobra aparte">OT emergencia</span>
+                          : labelServicio(r.tipo_servicio)}
+                      </td>
                       <td className="p-2 font-mono text-xs">{r.ot_numero ?? '—'}</td>
                       <td className="p-2 text-gray-600">{r.ejecutor ?? '—'}</td>
                       {/* Son DOS firmas: decir cuál falta, no un "Falta firma"

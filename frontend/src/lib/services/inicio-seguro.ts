@@ -24,6 +24,8 @@ export type InicioSeguro = {
   psgcc: RespuestaPsgcc[]
   bloqueos: Bloqueo[]
   sin_bloqueo_motivo: string | null
+  /** [MIG790] Solo visita de verificación: no se interviene nada. */
+  solo_visita?: boolean
   estado: EstadoInicio
   solicitado_at: string
   decidido_at: string | null

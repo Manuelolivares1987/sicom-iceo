@@ -19,7 +19,7 @@ import {
   programarLote, moverProgramacion, desprogramar, getReprogramaciones, TIPO_INSTALACION_LABEL,
   getFaenasConLugares, getLugarItems, getActividadesTrimestre, setActividadesTrimestre,
   type EnexFaena, type EnexInstalacion, type EnexPanelRow, type TipoServicio,
-  type EnexLugarItem, type EnexActividadTrimestre, CAMBIO_DESTINO_TXT, labelServicio,
+  type EnexLugarItem, type EnexActividadTrimestre, CAMBIO_DESTINO_TXT, labelServicio, fueraDelKpi,
 } from '@/lib/services/enex'
 import {
   codigoCelda, estadoProg, sumarDias, fechaDeIso, FERIADOS_CL, type EstadoProg, type Ventana,
@@ -630,6 +630,9 @@ function DetalleModal({ fila, fecha, rows, hoy, puedeEditar, reprogDe, todas, in
                 <span className="font-medium">{r.es_comodin ? 'Camión por asignar' : r.instalacion_tipo === 'camion' ? (r.patente ?? r.instalacion) : r.instalacion}</span>
                 {r.origen === 'terreno' && <span className="rounded bg-orange-100 px-1.5 text-[10px] font-semibold text-orange-800">fuera de plan (terreno)</span>}
                 <span className="text-gray-500">· {labelServicio(r.tipo_servicio)}</span>
+                {r.tipo_servicio === 'ot_emergencia' && (
+                  <span className="rounded bg-red-100 px-1.5 text-[10px] font-semibold text-red-800" title="Fuera del KPI y del avance del contrato">emergencia · se cobra aparte</span>
+                )}
                 <span className={`rounded px-1.5 text-[10px] font-semibold ${ESTILO[e]}`}>{ESTADO_TXT[e]}</span>
                 {reprogDe.has(r.programacion_id) && <span className="rounded bg-orange-500 px-1.5 text-[10px] font-semibold text-white">RP · original {reprogDe.get(r.programacion_id) || 's/f'}</span>}
               </div>
@@ -645,13 +648,13 @@ function DetalleModal({ fila, fecha, rows, hoy, puedeEditar, reprogDe, todas, in
                   <Button size="sm" variant="outline" disabled={busy !== null} onClick={() => mover(r)}>
                     {busy === r.programacion_id ? <Loader2 className="mr-1 h-3.5 w-3.5 animate-spin" /> : <CalendarClock className="mr-1 h-3.5 w-3.5" />} Mover
                   </Button>
-                  {r.tipo_servicio !== 'obra_civil' && (
+                  {!fueraDelKpi(r.tipo_servicio) && (
                     <Button size="sm" variant="outline" className="text-orange-700" disabled={busy !== null} onClick={() => setReprog(r)}
                             title="Reprogramación formal (registro + PDF para ESM), dentro del trimestre">
                       <Redo2 className="mr-1 h-3.5 w-3.5" /> Reprogramar
                     </Button>
                   )}
-                  {!r.cambio_tarea_id && r.tipo_servicio !== 'obra_civil' && (
+                  {!r.cambio_tarea_id && !fueraDelKpi(r.tipo_servicio) && (
                     <Button size="sm" variant="outline" className="text-violet-700" disabled={busy !== null} onClick={() => setCambio(r)}
                             title="ESM sacó esta tarea y pidió otra (no es reprogramación)">
                       <Replace className="mr-1 h-3.5 w-3.5" /> Cambio de tarea (ESM)

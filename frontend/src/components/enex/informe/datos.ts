@@ -225,6 +225,7 @@ const esConforme = (i: EnexReporteItem) =>
  * de los bloqueos que tienen su foto, y el retiro se compara con los bloqueos.
  */
 export function textoEnergias(s: EnexReporteSeguridad): string {
+  if (s.solo_visita) return 'Solo visita de verificación: no se intervino nada (sin bloqueos ni controles críticos)'
   if (s.bloqueos === 0) return `Sin bloqueo: ${s.sin_bloqueo_motivo ?? 'sin motivo registrado'}`
   const cero = s.energia_cero ?? 0
   return [

@@ -24,6 +24,7 @@ import { uuidV4 } from '@/lib/uuid'
 import { guardarFotoLocal, getFotoLocal } from '@/lib/offline/enex-offline'
 import { EDC_PSGCC, ENERGIAS, type EdcId } from '@/lib/inicio-seguro/psgcc'
 import { conId, faltantesBloqueos, type BloqueoLocal, type CampoBloqueo } from '@/lib/inicio-seguro/bloqueos'
+import { faltantesInicio } from '@/lib/inicio-seguro/faltantes'
 import {
   cerrarInicio, detenerInicio, getCuadrillaCalama, getEstadoInicio, pedirCorreo, solicitarInicio, subirFotoInicio,
   type InicioSeguro, type PersonaHabilitacion,
@@ -47,6 +48,8 @@ type Borrador = {
   bloqueos: BloqueoLocal[]
   sinBloqueo: boolean
   sinBloqueoMotivo: string
+  /** [MIG790] Solo visita de verificación: no se interviene nada. */
+  soloVisita?: boolean
 }
 
 const nuevoBloqueo = (): BloqueoLocal => ({ id: uuidV4(), energia: 'electrica', punto: '' })
@@ -167,26 +170,17 @@ export function InicioSeguroPanel({ prog, inicio, onCambio }: {
   const detenido = inicio?.estado === 'detenido'
 
   const controles = useMemo(() => b.edc.flatMap((e) => EDC_PSGCC[e].controles.map((c) => ({ ...c, edc: e }))), [b.edc])
-  const algunNo = controles.some((c) => b.psgcc[c.id] === 'no')
+  // [MIG790] En solo visita no se responden controles: un «No» de antes no cuenta.
+  const algunNo = !b.soloVisita && controles.some((c) => b.psgcc[c.id] === 'no')
   const sinResponder = controles.filter((c) => !b.psgcc[c.id])
   const seleccion = personas.filter((p) => b.cuadrilla.includes(p.personal_id))
   const noHabilitados = seleccion.filter((p) => !p.habilitado)
-  const motivoCorto = b.sinBloqueo && b.sinBloqueoMotivo.trim().length < 10
-  const faltanBloqueos = b.sinBloqueo ? [] : faltantesBloqueos(b.bloqueos)
+  const solo = !!b.soloVisita
+  const faltanBloqueos = b.sinBloqueo || solo ? [] : faltantesBloqueos(b.bloqueos)
 
   // Cada faltante sabe en qué sección está: el botón nunca queda mudo (02-12:
   // Roberto tocaba «Pedir visto bueno» apagado y no pasaba nada).
-  const pendientes = ([
-    !b.tarea.trim() && { s: 1, t: 'qué tarea se hará' },
-    b.cuadrilla.length === 0 && { s: 2, t: 'la cuadrilla' },
-    b.edc.length === 0 && { s: 3, t: 'las EDC que aplican' },
-    sinResponder.length > 0 && { s: 3, t: `${sinResponder.length} control(es) crítico(s) sin responder` },
-    b.art.trim().length < 30 && { s: 4, t: b.art.trim() ? `la ART (escribe al menos 30 letras, van ${b.art.trim().length})` : 'la ART (escríbela o usa «Armar con el copiloto»)' },
-    b.cuadrilla.some((id) => !b.leyoArt.includes(id)) && { s: 4, t: 'que toda la cuadrilla lea la ART' },
-    motivoCorto && { s: 5, t: `el motivo de por qué no hay bloqueo (al menos 10 letras${b.sinBloqueoMotivo.trim() ? `, van ${b.sinBloqueoMotivo.trim().length}` : ''})` },
-    !b.sinBloqueo && b.bloqueos.length === 0 && { s: 5, t: 'al menos un bloqueo con sus fotos' },
-    ...faltanBloqueos.map((x) => ({ s: 5, t: x.texto, id: `bloqueo-${x.indice}-${x.campo}` })),
-  ].filter(Boolean)) as { s: number; t: string; id?: string }[]
+  const pendientes = faltantesInicio({ ...b, sinResponder: sinResponder.length })
   const faltantes = pendientes.map((x) => x.t)
   const [intentado, setIntentado] = useState(false)
   const conFalta = (n: number) => intentado && pendientes.some((x) => x.s === n)
@@ -201,7 +195,7 @@ export function InicioSeguroPanel({ prog, inicio, onCambio }: {
     try {
       const { data: { session } } = await supabase.auth.getSession()
       const pregunta = `ART para: ${b.tarea.trim()}. Instalación: ${prog.instalacion} (${prog.faena}). ` +
-        `Servicio de ${prog.tipo_servicio === 'calibracion' ? 'calibración' : prog.tipo_servicio === 'obra_civil' ? 'obra civil: pintado de piso con pintura epóxica' : 'mantención'}. ` +
+        `Servicio de ${prog.tipo_servicio === 'calibracion' ? 'calibración' : prog.tipo_servicio === 'obra_civil' ? 'obra civil: pintado de piso con pintura epóxica' : prog.tipo_servicio === 'ot_emergencia' ? 'orden de trabajo de emergencia pedida por ESM' : 'mantención'}. ` +
         `EDC que aplican: ${b.edc.map((e) => EDC_PSGCC[e].nombre).join(', ') || 'por definir'}. ` +
         'Formato corto para leer en el teléfono: pasos, riesgo y control de cada paso, y las preguntas PSGCC.'
       const res = await fetch('/api/copiloto-sso/consulta', {
@@ -252,7 +246,7 @@ export function InicioSeguroPanel({ prog, inicio, onCambio }: {
         if (!blob) throw new Error('Una foto no está en el teléfono: vuelve a sacarla')
         return subirFotoInicio(blob)
       }
-      const bloqueos = b.sinBloqueo ? [] : await Promise.all(b.bloqueos.map(async (x) => ({
+      const bloqueos = b.sinBloqueo || solo ? [] : await Promise.all(b.bloqueos.map(async (x) => ({
         energia: x.energia, punto: x.punto.trim(),
         foto_bloqueo: await subir(x.fotoBloqueo), foto_energia_cero: await subir(x.fotoCero),
       })))
@@ -265,9 +259,10 @@ export function InicioSeguroPanel({ prog, inicio, onCambio }: {
           pendientes: p.requisitos.filter((q) => q.aplica_a === 'todos' && !q.ok).map((q) => q.nombre),
         })),
         art: { texto: b.art.trim(), asistida: b.artAsistida },
-        psgcc: controles.map((c) => ({ edc: c.edc, control: c.id, pregunta: c.pregunta, fuente: c.fuente, respuesta: b.psgcc[c.id] })),
+        psgcc: solo ? [] : controles.map((c) => ({ edc: c.edc, control: c.id, pregunta: c.pregunta, fuente: c.fuente, respuesta: b.psgcc[c.id] })),
         bloqueos,
-        sin_bloqueo_motivo: b.sinBloqueo ? b.sinBloqueoMotivo.trim() : null,
+        sin_bloqueo_motivo: solo ? 'Solo visita de verificación: no se interviene nada' : b.sinBloqueo ? b.sinBloqueoMotivo.trim() : null,
+        solo_visita: solo,
       })
       void pedirCorreo(r.id, 'solicitud')
       toast.success('Enviado a Hersaly. Espera el visto bueno antes de empezar.')
@@ -318,8 +313,9 @@ export function InicioSeguroPanel({ prog, inicio, onCambio }: {
       <section id="inicio-seccion-1" className={cajaDe(1)}>
         <h2 className={titulo}>1. ¿Qué se va a hacer?</h2>
         <textarea value={b.tarea} onChange={(e) => set({ tarea: e.target.value })} rows={2}
-                  aria-label="Tarea a realizar" placeholder="Ej. Cambio de filtro en bomba 2 de sala de bombas…"
+                  aria-label="Tarea a realizar" placeholder={solo ? 'Ej. Verificar surtidor de gasolina que ESM reportó sin despacho…' : 'Ej. Cambio de filtro en bomba 2 de sala de bombas…'}
                   className="mt-2 w-full rounded-lg border border-gray-300 px-3 py-2 text-sm" />
+        <SoloVisita activo={solo} onCambio={(v) => set({ soloVisita: v })} />
       </section>
 
       <section id="inicio-seccion-2" className={cajaDe(2)}>
@@ -350,6 +346,7 @@ export function InicioSeguroPanel({ prog, inicio, onCambio }: {
         )}
       </section>
 
+      {!solo && (<>
       <section id="inicio-seccion-3" className={cajaDe(3)}>
         <h2 className={titulo}>3. Controles críticos (EDC Centinela)</h2>
         <p className="text-xs text-gray-600">Marca las EDC que aplican a esta tarea.</p>
@@ -394,9 +391,11 @@ export function InicioSeguroPanel({ prog, inicio, onCambio }: {
         )}
       </section>
 
+      </>)}
+
       <section id="inicio-seccion-4" className={cajaDe(4)}>
         <div className="flex items-center justify-between gap-2">
-          <h2 className={titulo}>4. ART</h2>
+          <h2 className={titulo}>{solo ? 'ART (opcional en solo visita)' : '4. ART'}</h2>
           <button type="button" onClick={armarArt} disabled={armandoArt || !online}
                   className="inline-flex min-h-11 items-center gap-1 rounded-lg border border-emerald-400 bg-emerald-50 px-3 text-xs font-semibold text-emerald-800 disabled:opacity-40">
             {armandoArt ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <Sparkles className="h-4 w-4" aria-hidden="true" />} Armar con el copiloto
@@ -420,6 +419,7 @@ export function InicioSeguroPanel({ prog, inicio, onCambio }: {
         )}
       </section>
 
+      {!solo && (
       <section id="inicio-seccion-5" className={cajaDe(5)}>
         <h2 className={`${titulo} flex items-center gap-1.5`}><Lock className="h-4 w-4" aria-hidden="true" /> 5. Bloqueos y energía cero</h2>
         <label className="mt-2 flex min-h-11 items-center gap-2 text-sm">
@@ -471,6 +471,7 @@ export function InicioSeguroPanel({ prog, inicio, onCambio }: {
           </div>
         )}
       </section>
+      )}
 
       {faltantes.length > 0 && !algunNo && (
         <p className={`text-xs ${intentado ? 'font-semibold text-red-700' : 'text-gray-600'}`}>Falta: {faltantes.join(' · ')}</p>
@@ -480,6 +481,24 @@ export function InicioSeguroPanel({ prog, inicio, onCambio }: {
               className={`flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-blue-600 px-3 text-sm font-bold text-white disabled:opacity-40 ${faltantes.length ? 'opacity-60' : ''}`}>
         {enviando ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <ShieldCheck className="h-4 w-4" aria-hidden="true" />} Pedir visto bueno a Hersaly
       </button>
+    </div>
+  )
+}
+
+/** [MIG790] «Solo visita, no se interviene nada»: sin EDC, controles críticos ni bloqueos. */
+function SoloVisita({ activo, onCambio }: { activo: boolean; onCambio: (v: boolean) => void }) {
+  return (
+    <div className={`mt-2 rounded-lg border p-2 ${activo ? 'border-blue-400 bg-blue-50' : 'border-gray-200'}`}>
+      <label className="flex min-h-11 items-center gap-2 text-sm font-semibold text-gray-900">
+        <input type="checkbox" className="h-5 w-5" checked={activo} onChange={(e) => onCambio(e.target.checked)}
+               data-testid="solo-visita" />
+        Solo visita, no se interviene nada
+      </label>
+      <p className="text-[11px] text-gray-600">
+        {activo
+          ? 'Solo se verifica que esté funcionando. No se piden EDC, controles críticos ni bloqueos; sí la cuadrilla y el visto bueno de Hersaly. Si al llegar hay que intervenir, desmárcalo y completa todo.'
+          : 'Márcalo si ESM pidió ir a revisar y no se va a tocar ningún equipo.'}
+      </p>
     </div>
   )
 }

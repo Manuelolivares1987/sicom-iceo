@@ -50,6 +50,7 @@ import {
 } from '@/components/enex/inicio-seguro'
 import { esEstadoEquipo, soloHora } from '@/components/enex/informe/datos'
 import { EstadoEquipo } from '@/components/enex/estado-equipo'
+import { datosOtVacios } from '@/lib/enex-ot'
 
 function dataUrlToBlob(dataUrl: string): Blob {
   const [meta, b64] = dataUrl.split(',')
@@ -545,6 +546,9 @@ export function EjecutarServicio({ progId }: { progId: string }) {
     }),
     faltaRetiro,
     faltaFirma: !firmaMand,
+    // [MIG790] En la OT de emergencia el encabezado ES el informe: quién pidió, qué, qué se encontró y cómo quedó.
+    datosFaltantes: prog?.tipo_servicio === 'ot_emergencia'
+      ? datosOtVacios(items, (id) => estado[id]?.obs).map((it) => ({ id: it.id, descripcion: it.descripcion })) : [],
   })
   const faltanParaFirma = faltantesParaFirma(faltantes)
 

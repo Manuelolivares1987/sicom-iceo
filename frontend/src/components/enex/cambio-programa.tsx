@@ -9,7 +9,8 @@
 import { useMemo, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { X, Truck, MapPin, Ban, Undo2, ChevronRight, Loader2 } from 'lucide-react'
+import { X, Truck, MapPin, Ban, Undo2, ChevronRight, Loader2, Siren } from 'lucide-react'
+import { OtEmergencia } from '@/components/enex/ot-emergencia'
 import { useToast } from '@/contexts/toast-context'
 import {
   getPuntosOffline, getLugaresOffline, crearServicioTerreno, marcarNoSeHizo, marcarZonaTerreno, normalizarPatente,
@@ -43,6 +44,7 @@ export function CambioPrograma({ mundo, hoy, pend, planHoy, zonasDia, onClose }:
   const qc = useQueryClient()
   const [motivo, setMotivo] = useState(MOTIVO_DEFECTO)
   const [busy, setBusy] = useState<string | null>(null)
+  const [otAbierta, setOtAbierta] = useState(false)
 
   const { data: puntos = [], isLoading } = useQuery({
     queryKey: ['enex-puntos-terreno'], queryFn: getPuntosOffline, networkMode: 'always', staleTime: 5 * 60_000,
@@ -206,6 +208,17 @@ export function CambioPrograma({ mundo, hoy, pend, planHoy, zonasDia, onClose }:
             })}
           </div>
         </section>
+
+        {/* [MIG790] Emergencia pedida por ESM: fuera del KPI, se cobra aparte. */}
+        <section className="rounded-xl border-2 border-red-300 bg-white p-3">
+          <p className="flex items-center gap-1.5 text-sm font-bold text-gray-800"><Siren className="h-4 w-4 text-red-600" /> Orden de trabajo (emergencia)</p>
+          <p className="text-[11px] text-gray-500">ESM pidió atender una emergencia o un requerimiento puntual. No cuenta en el avance del contrato: se cobra aparte.</p>
+          <button type="button" onClick={() => setOtAbierta(true)}
+                  className="mt-2 flex min-h-11 w-full items-center justify-center gap-1 rounded-lg bg-red-600 py-2 text-sm font-semibold text-white">
+            Crear orden de trabajo <ChevronRight className="h-4 w-4" />
+          </button>
+        </section>
+        {otAbierta && <OtEmergencia onClose={() => setOtAbierta(false)} />}
 
         {/* 2. Lo que se hace en su lugar */}
         {mundo === 'combustible' ? (
