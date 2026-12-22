@@ -2,6 +2,7 @@ import { exigirFilas } from './escritura'
 // Módulo Calama-ENEX (MIG206) — control + KPI de cumplimiento del contrato de
 // mantención de instalaciones de combustibles/lubricantes ENEX/ESM.
 import { supabase } from '@/lib/supabase'
+import { FILTRO_FUERA_KPI } from '@/lib/enex-servicio'
 
 export type EnexFaena = {
   id: string
@@ -67,10 +68,12 @@ export const mundoDeLinea = (linea: string | null | undefined): Mundo =>
 // [MIG742] 'obra_civil' = trabajos de OOCC (pintado epóxico de piso en Spence):
 // se planifican en la misma Gantt y el mantenedor los ve en /m/enex, pero NO
 // cuentan en el KPI ni en el % de avance del contrato ENEX.
-export type TipoServicio = 'mantencion' | 'calibracion' | 'obra_civil'
+// [MIG790] 'ot_emergencia' = orden de trabajo de emergencia pedida por ESM
+// (fuera del KPI y del avance; se cobra aparte con otra tarifa).
+export type TipoServicio = 'mantencion' | 'calibracion' | 'obra_civil' | 'ot_emergencia'
 
 /** Nombre del servicio para pantallas e informes. */
-export { labelServicio } from '@/lib/enex-servicio'
+export { labelServicio, fueraDelKpi, esOtEmergencia } from '@/lib/enex-servicio'
 
 /** ¿Es un trabajo de obras civiles (fuera del KPI del contrato)? */
 export const esObraCivil = (r: { tipo_servicio?: string | null }): boolean => r.tipo_servicio === 'obra_civil'
@@ -154,7 +157,7 @@ export const TIPO_INSTALACION_LABEL: Record<string, string> = {
 }
 
 export const SERVICIO_LABEL_SHORT: Record<TipoServicio, string> = {
-  mantencion: 'Mantención', calibracion: 'Calibración', obra_civil: 'Obra civil',
+  mantencion: 'Mantención', calibracion: 'Calibración', obra_civil: 'Obra civil', ot_emergencia: 'OT emergencia',
 }
 
 // ── Catálogo ──────────────────────────────────────────────────────────────
@@ -201,9 +204,9 @@ export async function actualizarFrecuencias(instalacionId: string, p: {
 
 // ── Panel mensual + KPI ───────────────────────────────────────────────────
 export async function getPanelMensual(anio: number, mes: number, faenaId?: string): Promise<EnexPanelRow[]> {
-  // [MIG742] El control y KPI del contrato no ve las obras civiles.
+  // [MIG742 · MIG790] El control y KPI del contrato no ve obras civiles ni OT de emergencia.
   let q = supabase.from('v_enex_panel_mensual').select('*')
-    .eq('periodo_anio', anio).eq('periodo_mes', mes).neq('tipo_servicio', 'obra_civil')
+    .eq('periodo_anio', anio).eq('periodo_mes', mes).not('tipo_servicio', 'in', FILTRO_FUERA_KPI)
   if (faenaId) q = q.eq('faena_id', faenaId)
   const { data, error } = await q
   if (error) throw error
@@ -220,7 +223,7 @@ export async function getKpiMensual(anio: number, mes: number): Promise<EnexKpi[
 // Vista trimestral: panel y KPI de varios meses del mismo año de una vez.
 export async function getPanelMeses(anio: number, meses: number[], faenaId?: string): Promise<EnexPanelRow[]> {
   let q = supabase.from('v_enex_panel_mensual').select('*')
-    .eq('periodo_anio', anio).in('periodo_mes', meses).neq('tipo_servicio', 'obra_civil')
+    .eq('periodo_anio', anio).in('periodo_mes', meses).not('tipo_servicio', 'in', FILTRO_FUERA_KPI)
   if (faenaId) q = q.eq('faena_id', faenaId)
   const { data, error } = await q
   if (error) throw error
@@ -571,6 +574,21 @@ export async function terrenoServicio(p: {
   if (error) throw error
 }
 
+/**
+ * [MIG790] Orden de trabajo de emergencia creada en terreno (idempotente: el id
+ * lo genera el teléfono). Si el lugar no está en la base, `lugar` es su nombre y
+ * `instalacionId` un id nuevo del teléfono: el servidor crea el lugar.
+ */
+export async function terrenoOt(p: {
+  programacionId: string; instalacionId: string; faenaId: string; lugar?: string | null; fecha: string; motivo: string
+}): Promise<void> {
+  const { error } = await supabase.rpc('rpc_enex_terreno_ot', {
+    p_programacion_id: p.programacionId, p_instalacion_id: p.instalacionId, p_faena_id: p.faenaId,
+    p_lugar: p.lugar ?? null, p_fecha: p.fecha, p_motivo: p.motivo,
+  })
+  if (error) throw error
+}
+
 /** «No se hizo»: queda por reprogramar con el motivo (o se deshace). */
 export async function porReprogramar(programacionId: string, motivo: string | null, deshacer = false) {
   const { error } = await supabase.rpc('rpc_enex_por_reprogramar', {
@@ -600,6 +618,8 @@ export type EnexTerrenoInstalacion = {
   faena: string
   pauta_mantencion_id: string | null
   pauta_calibracion_id: string | null
+  /** [MIG790] Pauta de la orden de trabajo de emergencia (null antes de aplicar la migración). */
+  pauta_ot_id?: string | null
 }
 
 export async function getTerrenoInstalaciones(): Promise<EnexTerrenoInstalacion[]> {
@@ -1190,6 +1210,8 @@ export type EnexReporteSeguridad = {
   aprobador: string | null
   /** [19-12-2026] Evidencia del control de energías: bloqueo, energía cero y retiro. */
   fotos?: { url: string; titulo: string }[]
+  /** [MIG790] Solo visita de verificación: no se intervino nada. */
+  solo_visita?: boolean
 }
 
 export async function getEjecucionReporte(id: string): Promise<{
@@ -1252,7 +1274,8 @@ async function getSeguridadReporte(programacionId: string | null): Promise<EnexR
   try {
     const { data } = await supabase
       .from('enex_inicio_seguro')
-      .select('estado, tarea, cuadrilla, art, bloqueos, retiro_bloqueos, sin_bloqueo_motivo, psgcc, solicitado_at, decidido_at, decidido_por')
+      // '*': trae solo_visita (MIG790) sin romper el informe si la columna aún no existe.
+      .select('*')
       .eq('programacion_id', programacionId)
       .order('created_at', { ascending: false })
       .limit(1)
@@ -1263,6 +1286,7 @@ async function getSeguridadReporte(programacionId: string | null): Promise<EnexR
       art: { texto?: string } | null; bloqueos: unknown[] | null; retiro_bloqueos: unknown[] | null
       sin_bloqueo_motivo: string | null; psgcc: unknown[] | null
       solicitado_at: string | null; decidido_at: string | null; decidido_por: string | null
+      solo_visita?: boolean | null
     }
     let aprobador: string | null = null
     if (r.decidido_por) {
@@ -1275,7 +1299,7 @@ async function getSeguridadReporte(programacionId: string | null): Promise<EnexR
       cuadrilla: (r.cuadrilla ?? []).filter((c) => c?.nombre).map((c) => ({ nombre: c.nombre! })),
       art: r.art?.texto ?? null,
       bloqueos: r.bloqueos?.length ?? 0, retiros: r.retiro_bloqueos?.length ?? 0,
-      sin_bloqueo_motivo: r.sin_bloqueo_motivo, controles: r.psgcc?.length ?? 0,
+      sin_bloqueo_motivo: r.sin_bloqueo_motivo, controles: r.psgcc?.length ?? 0, solo_visita: !!r.solo_visita,
       solicitado_at: r.solicitado_at, decidido_at: r.decidido_at, aprobador,
       energia_cero: ((r.bloqueos ?? []) as BloqueoGuardado[]).filter((b) => b?.foto_energia_cero).length,
       fotos: fotosDeBloqueo(r.bloqueos, r.retiro_bloqueos),
@@ -1334,8 +1358,9 @@ export async function subirFotoInformeEnex(file: File): Promise<string> {
 
 /**
  * Panel de varios meses que pueden cruzar el año (Nov–Ene).
- * [MIG742] Las obras civiles quedan fuera (KPI, informes del contrato) salvo
- * que se pidan: la Gantt y el correo del plan semanal sí las muestran.
+ * [MIG742 · MIG790] Las obras civiles y las OT de emergencia quedan fuera (KPI,
+ * informes del contrato) salvo que se pidan: la Gantt y el correo del plan
+ * semanal sí las muestran (`incluirObraCivil` = incluir lo que va fuera del KPI).
  */
 export async function getPanelVentana(meses: { anio: number; mes: number }[], faenaId?: string,
   opts: { incluirObraCivil?: boolean } = {}): Promise<EnexPanelRow[]> {
@@ -1343,7 +1368,7 @@ export async function getPanelVentana(meses: { anio: number; mes: number }[], fa
   let q = supabase.from('v_enex_panel_mensual').select('*')
     .or(meses.map((m) => `and(periodo_anio.eq.${m.anio},periodo_mes.eq.${m.mes})`).join(','))
   if (faenaId) q = q.eq('faena_id', faenaId)
-  if (!opts.incluirObraCivil) q = q.neq('tipo_servicio', 'obra_civil')
+  if (!opts.incluirObraCivil) q = q.not('tipo_servicio', 'in', FILTRO_FUERA_KPI)
   const { data, error } = await q.limit(5000)
   if (error) throw error
   return (data ?? []) as EnexPanelRow[]

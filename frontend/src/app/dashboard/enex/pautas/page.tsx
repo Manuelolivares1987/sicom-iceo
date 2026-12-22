@@ -326,6 +326,7 @@ function PautaModal({ pauta, onClose, onDone }: { pauta?: EnexPauta; onClose: ()
             <option value="mantencion">Mantención</option>
             <option value="calibracion">Calibración y certificación</option>
             <option value="obra_civil">Obra civil (fuera del KPI)</option>
+            <option value="ot_emergencia">OT emergencia (fuera del KPI, se cobra aparte)</option>
           </select>
         </div>
         <div>

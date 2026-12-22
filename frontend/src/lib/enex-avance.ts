@@ -15,6 +15,8 @@
 //   · [MIG658] Justificada: ESM la cambió por otra tarea y el ADC lo autorizó
 //     por correo (Consideración 1 del KPI V8). No cuenta en ningún %.
 
+import { fueraDelKpi } from '@/lib/enex-servicio'
+
 export type ProgAvance = {
   programacion_id: string
   periodo_anio: number
@@ -31,7 +33,8 @@ export type EstadoProg = 'justificada' | 'cumplida' | 'sin_firma' | 'no_realizad
 
 /** Lo que cuenta para el KPI: todo menos lo justificado por el ADC. */
 // [MIG742] Las obras civiles (pintado epóxico) tampoco cuentan en el KPI.
-export const enKpi = <T extends ProgAvance>(rows: T[]): T[] => rows.filter((r) => !r.justificada && r.tipo_servicio !== 'obra_civil')
+// [MIG790] Ni las órdenes de trabajo de emergencia (se cobran aparte).
+export const enKpi = <T extends ProgAvance>(rows: T[]): T[] => rows.filter((r) => !r.justificada && !fueraDelKpi(r.tipo_servicio))
 
 const pad = (n: number) => String(n).padStart(2, '0')
 export const isoDe = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
@@ -268,11 +271,17 @@ export function tramoMulta(pctCumpl: number | null): { pct: number; revision: bo
 }
 
 // ── Códigos de celda (los mismos de la planilla) ────────────────────────────
-export type ServicioDia = { tipo_servicio: 'mantencion' | 'calibracion' | 'obra_civil'; esCamion: boolean }
+export type ServicioDia = { tipo_servicio: 'mantencion' | 'calibracion' | 'obra_civil' | 'ot_emergencia'; esCamion: boolean }
 
 /** CMP = calib.+mant. el mismo día · C = calibración · MP = mantención · CP/CP2/CP3 = camiones. */
 export function codigoCelda(servs: ServicioDia[]): string {
   if (servs.length === 0) return ''
+  // [MIG790] OT de emergencia: «OT», o «+OT» junto a lo programado ese día.
+  const ot = servs.filter((s) => s.tipo_servicio === 'ot_emergencia').length
+  if (ot > 0) {
+    const resto = codigoCelda(servs.filter((s) => s.tipo_servicio !== 'ot_emergencia'))
+    return resto ? `${resto}+OT` : 'OT'
+  }
   // [MIG742] Obra civil (pintado epóxico): su propia fila, código OC.
   if (servs.every((s) => s.tipo_servicio === 'obra_civil')) return 'OC'
   const cam = servs.filter((s) => s.esCamion).length

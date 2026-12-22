@@ -96,6 +96,8 @@ export function OtMantenimiento(d: Datos) {
   const { reporte, items, logoUrl, seguridad = null } = d
   const r = resumenMantencion(d)
   const tipo = reporte.programacion?.tipo_servicio
+  // [MIG790] OT de emergencia: mismo informe, con quién la pidió y qué se encontró.
+  const esOt = tipo === 'ot_emergencia'
   const portada = fotosPortada(r)
   // El cronómetro de la app solo va si el técnico no declaró sus horas: los dos
   // juntos se contradicen cuando el registro se llenó después del trabajo.
@@ -111,7 +113,7 @@ export function OtMantenimiento(d: Datos) {
     <Document title={`Informe ${reporte.numero_servicio ?? ''} · ${r.inst?.nombre ?? ''}`} author="Pillado y Cía. Ltda." subject="Contrato ENEX / ESM">
       <Hoja {...hoja}>
         <Titulo bajada={[r.inst?.nombre, r.inst?.faena?.nombre && `Faena ${r.inst.faena.nombre}`, 'Contratista Pillado', 'Mandante ESM / ENEX']}>
-          {tipo === 'obra_civil' ? labelServicio(tipo) : `Mantenimiento de instalación${r.inst?.tipo === 'semimovil' ? ' semimóvil' : ''}`}
+          {esOt ? 'Orden de trabajo de emergencia' : tipo === 'obra_civil' ? labelServicio(tipo) : `Mantenimiento de instalación${r.inst?.tipo === 'semimovil' ? ' semimóvil' : ''}`}
         </Titulo>
         {portada.length > 0 && <Grilla fotos={portada} porFila={FOTOS_PORTADA} alto={185} />}
         <Recuadro {...r.dictamen} />
@@ -126,7 +128,10 @@ export function OtMantenimiento(d: Datos) {
         <Seccion titulo="Datos del servicio">
           <Ficha datos={[
             ['Instalación', [r.inst?.nombre, r.inst?.patente].filter(Boolean).join(' · ')],
-            ['Motivo del servicio', observacionUtil(txt(items, 'DS.MOTIVO')) || labelServicio(tipo)],
+            ['Pedida por (ESM)', esOt ? observacionUtil(txt(items, 'DS.SOLICITANTE')) : ''],
+            [esOt ? 'Qué pidió ESM' : 'Motivo del servicio', observacionUtil(txt(items, 'DS.MOTIVO')) || labelServicio(tipo)],
+            ['Lo que se encontró', esOt ? observacionUtil(txt(items, 'DS.HALLAZGO')) : ''],
+            ['Tarifa', esOt ? 'Emergencia: fuera del programa del contrato, se cobra aparte' : ''],
             ['Fecha y horario', [fmtFecha(reporte.fecha_ejecucion), horarioDe(items, reporte)].filter(Boolean).join(' · ')],
             ['Tiempo registrado en la app', horasDeclaradas ? '' : fmtDuracion(reporte.duracion_segundos)],
             ['Medidor', ['DS.MED_EQUIPO', 'DS.MED_MARCA', 'DS.MED_SERIE'].map((c) => observacionUtil(txt(items, c))).filter(Boolean).join(' · ')],

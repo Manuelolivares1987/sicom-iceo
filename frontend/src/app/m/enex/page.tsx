@@ -18,6 +18,7 @@ import {
 } from '@/lib/services/enex'
 import { getPendientesOffline, prepararEnexOffline, getEnexPendingCount, ultimaDescargaEnex, getPlanDiaOffline, getZonasDia } from '@/lib/offline/enex-offline'
 import { CambioPrograma } from '@/components/enex/cambio-programa'
+import { BotonOtEmergencia, OtEmergencia } from '@/components/enex/ot-emergencia'
 import { useNetworkStatus } from '@/hooks/use-calama-offline'
 import { useExigirSesion } from '@/hooks/use-exigir-sesion'
 import { useAuth } from '@/contexts/auth-context'
@@ -140,6 +141,8 @@ export default function EnexTerrenoHome() {
 
   // [MIG651] Cambio de programa en terreno (pedido de ESM).
   const [cambioAbierto, setCambioAbierto] = useState(false)
+  // [MIG790] OT de emergencia: cualquier día, aunque no haya nada programado.
+  const [otAbierta, setOtAbierta] = useState(false)
   const { data: zonasDia = [] } = useQuery({
     queryKey: ['enex-zonas-dia', hoyISO], queryFn: () => getZonasDia(hoyISO),
     enabled: !!hoyISO, networkMode: 'always',
@@ -333,6 +336,9 @@ export default function EnexTerrenoHome() {
       {/* La descarga para trabajar sin señal es automática (al abrir, cada 10
           minutos y al volver la red): el botón «Descargar el mes» sobraba. */}
       {descargaMsg && <p className="text-center text-[11px] text-green-700">{descargaMsg}</p>}
+
+      <BotonOtEmergencia onAbrir={() => setOtAbierta(true)} />
+      {otAbierta && <OtEmergencia onClose={() => setOtAbierta(false)} />}
 
       {pendientesSync > 0 && <BandejaPorEnviar />}
       <ListoSinSenal anio={anio} mes={mes} pendientes={pendientesSync} />

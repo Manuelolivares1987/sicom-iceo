@@ -26,6 +26,8 @@ const esc = (s: unknown) =>
 type Fila = {
   id: string; tarea: string; estado: string; solicitado_at: string; detenido_motivo: string | null
   sin_bloqueo_motivo: string | null
+  /** [MIG790] Solo visita de verificación (no existe antes de la migración). */
+  solo_visita?: boolean | null
   cuadrilla: { nombre: string; habilitado: boolean; pendientes: string[] }[]
   bloqueos: { energia: string; punto: string; foto_bloqueo: string; foto_energia_cero: string }[]
   psgcc: { respuesta: string }[]
@@ -53,7 +55,7 @@ export async function POST(req: Request) {
   if (!ok) return NextResponse.json({ ok: true, enviado: false })
 
   const { data: f, error } = await sb.from('enex_inicio_seguro')
-    .select('id, tarea, estado, solicitado_at, detenido_motivo, sin_bloqueo_motivo, cuadrilla, bloqueos, psgcc, enex_programaciones(tipo_servicio, enex_instalaciones(nombre, enex_faenas(nombre)))')
+    .select('*, enex_programaciones(tipo_servicio, enex_instalaciones(nombre, enex_faenas(nombre)))')
     .eq('id', id).single<Fila>()
   if (error || !f) return NextResponse.json({ error: error?.message ?? 'No encontrado.' }, { status: 404 })
 
@@ -70,13 +72,15 @@ export async function POST(req: Request) {
 
   const lista = (xs: string[]) => xs.length ? `<ul style="margin:4px 0 12px 18px;padding:0">${xs.map((x) => `<li>${x}</li>`).join('')}</ul>` : ''
   const cuerpo = [
-    seccionTitulo('Tarea', MARCA.verdeOscuro, MARCA.verdeClaro),
+    seccionTitulo(f.solo_visita ? 'Solo visita de verificación (no se interviene nada)' : 'Tarea', MARCA.verdeOscuro, MARCA.verdeClaro),
     `<p>${esc(f.tarea)}</p>`,
     tipo === 'detencion' ? seccionTitulo('Motivo de la detención', MARCA.rojo, MARCA.rojoFondo) + `<p>${esc(f.detenido_motivo)}</p>` : '',
     seccionTitulo('Cuadrilla', MARCA.verdeOscuro, MARCA.verdeClaro),
     lista(f.cuadrilla.map((c) => `${esc(c.nombre)}${c.habilitado ? '' : ` — <span style="color:${MARCA.ambar}">aviso: falta ${esc(c.pendientes.join(', ') || 'requisito')}</span>`}`)),
     seccionTitulo('Bloqueos', MARCA.verdeOscuro, MARCA.verdeClaro),
-    f.bloqueos.length
+    f.solo_visita
+      ? '<p>Solo visita: no lleva bloqueos ni controles críticos.</p>'
+      : f.bloqueos.length
       ? lista(f.bloqueos.map((b) => `${esc(nombreEnergia(b.energia))} · ${esc(b.punto)} — <a href="${esc(b.foto_bloqueo)}">foto bloqueo</a> · <a href="${esc(b.foto_energia_cero)}">foto energía cero</a>`))
       : `<p>Sin bloqueo: ${esc(f.sin_bloqueo_motivo)}</p>`,
     `<p style="color:#555">${f.psgcc.length} controles críticos verificados.</p>`,
