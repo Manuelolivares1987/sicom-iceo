@@ -38,6 +38,7 @@ import { subirEvidencia } from '@/lib/image/evidencia'
 import { subirFotoItemAuditoria } from '@/lib/services/informe-salida'
 import { sincronizarNc } from '@/lib/services/calidad-avance'
 import { InformarOperaciones } from '@/components/calidad/informar-operaciones'
+import { NcPorVerificar, useNcPorVerificar } from '@/components/calidad/nc-por-verificar'
 import { InformesSalidaLista } from '@/components/calidad/informes-salida-lista'
 import { supabase } from '@/lib/supabase'
 import { cn, errorMessage, todayISO } from '@/lib/utils'
@@ -89,6 +90,7 @@ function AuditoriaCalidadPageInner() {
   // pantalla también habilitaba a quien aprueba mantenimiento, y ese perfil marcaba
   // todos los ítems para recibir el rechazo recién al apretar Aprobar.
   const puedeAuditar = rol === 'auditor_calidad' || rol === 'administrador'
+  const { data: porVerificar = [] } = useNcPorVerificar()
   // Planificar la semana de calidad lo permite un grupo más amplio
   // (fn_calidad_plan_autorizado); generar el chequeo masivo, la jefatura.
   const puedeGestionar = puedeAuditar || canApprove('mantenimiento')
@@ -129,10 +131,10 @@ function AuditoriaCalidadPageInner() {
   const [sel, setSel] = useState<SelAuditoria | null>(null)
   // ?tab=plan abre directo el plan semanal (entrada propia en el sidebar).
   const searchParams = useSearchParams()
-  const [tab, setTab] = useState<'auditorias' | 'informes' | 'plan' | 'salidas' | 'nc' | 'retencion'>('auditorias')
+  const [tab, setTab] = useState<'auditorias' | 'verificar' | 'informes' | 'plan' | 'salidas' | 'nc' | 'retencion'>('auditorias')
   useEffect(() => {
     const t = searchParams.get('tab')
-    if (t === 'informes' || t === 'plan' || t === 'salidas' || t === 'nc' || t === 'retencion') setTab(t)
+    if (t === 'verificar' || t === 'informes' || t === 'plan' || t === 'salidas' || t === 'nc' || t === 'retencion') setTab(t)
   }, [searchParams])
 
   return (
@@ -159,15 +161,19 @@ function AuditoriaCalidadPageInner() {
 
       {/* Tabs: Auditorías | Plan semanal */}
       <div className="-mx-1 flex gap-1 overflow-x-auto border-b px-1">
-        {([['auditorias', 'Auditorías', ShieldCheck], ['informes', 'Informes de salida', FileText], ['plan', 'Plan semanal', Layers], ['retencion', 'Puntos de retención', Hand], ['nc', 'No conformidades', FileWarning], ['salidas', 'Salidas a arriendo', Truck]] as const).map(([id, label, Icon]) => (
+        {([['auditorias', 'Auditorías', ShieldCheck], ['verificar', 'Por verificar', CheckCircle2], ['informes', 'Informes de salida', FileText], ['plan', 'Plan semanal', Layers], ['retencion', 'Puntos de retención', Hand], ['nc', 'No conformidades', FileWarning], ['salidas', 'Salidas a arriendo', Truck]] as const).map(([id, label, Icon]) => (
           <button key={id} onClick={() => setTab(id)}
                   className={cn('flex shrink-0 items-center gap-1 whitespace-nowrap px-3 py-2 text-sm font-medium border-b-2 transition-colors',
                     tab === id ? 'border-emerald-600 text-emerald-700' : 'border-transparent text-gray-500 hover:text-gray-700')}>
             <Icon className="h-4 w-4" /> {label}
+            {id === 'verificar' && porVerificar.length > 0 && (
+              <span className="rounded-full bg-red-600 px-1.5 text-[11px] font-bold text-white">{porVerificar.length}</span>
+            )}
           </button>
         ))}
       </div>
 
+      {tab === 'verificar' && <NcPorVerificar puedeVerificar={puedeAuditar} />}
       {tab === 'informes' && <InformesSalidaLista puedeEnviar={puedeAuditar} />}
       {tab === 'retencion' && <PuntosRetencionCalidad />}
       {tab === 'nc' && <NcPorEquipoCalidad puedeGestionar={puedeAuditar} />}

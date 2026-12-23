@@ -18,7 +18,9 @@ export type TallerPending = {
   local_id: string
   client_uuid: string
   ot_id: string
-  kind: 'item' | 'timing' | 'recurso' | 'nota' | 'medidores' | 'os'
+  kind: 'item' | 'timing' | 'recurso' | 'nota' | 'medidores' | 'os' | 'correccion'
+  /** [MIG790] kind='correccion': NC de Calidad corregida (foto en fotos_blob_ids, texto en comentario). */
+  nc_id?: string
   /** [22-11-2026] kind='os': reloj de una Orden de Servicio (ot_id = «os:<id>»). */
   os_id?: string
   os_accion?: 'iniciar' | 'pausar' | 'finalizar'

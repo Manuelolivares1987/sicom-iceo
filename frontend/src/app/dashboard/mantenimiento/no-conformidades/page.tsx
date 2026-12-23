@@ -50,6 +50,7 @@ import { PedidoManualBodega } from '@/components/mantenimiento/pedido-manual-bod
 import { NcEquipoCard } from '@/components/mantenimiento/nc-equipo-card'
 import { PlanificarOsModal } from '@/components/mantenimiento/planificar-os-modal'
 import { InformesRecobroEnCurso } from '@/components/mantenimiento/informes-recobro-en-curso'
+import { EstadoCalidadNc } from '@/components/mantenimiento/corregir-nc'
 import { cn } from '@/lib/utils'
 import { BarraArchivar } from '@/components/ui/barra-archivar'
 import { DatosDeHace } from '@/components/offline/datos-de-hace'
@@ -488,6 +489,7 @@ export default function NoConformidadesPage() {
                       {nc.observacion_item && (
                         <span className="mt-0.5 block text-[11px] text-gray-600">«{nc.observacion_item}»</span>
                       )}
+                      {nc.origen === 'auditoria_calidad' && <EstadoCalidadNc ncId={nc.id} />}
                       <span className="mt-0.5 block text-[10px] text-muted-foreground">
                         {ESTADO_BADGE[nc.estado_planificacion]?.t ?? nc.estado_planificacion} · {severidadLabel(nc.severidad)}
                       </span>
@@ -645,6 +647,7 @@ export default function NoConformidadesPage() {
                               {nc.observacion_item && (
                                 <p className="mt-0.5 text-[11px] text-gray-600">«{nc.observacion_item}»</p>
                               )}
+                              {nc.origen === 'auditoria_calidad' && <EstadoCalidadNc ncId={nc.id} />}
                               <p className="mt-0.5 text-[10px] text-muted-foreground">
                                 {new Date(nc.created_at).toLocaleDateString('es-CL')}
                                 {nc.registrada_por_nombre ? ` · ${nc.registrada_por_nombre}` : ''}
