@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
-import { sendMail, mailerConfigured } from '@/lib/email/mailer'
+import { sendMail, mailerConfigured, parseRecipients } from '@/lib/email/mailer'
 import { correoSimple, type ItemSimple } from '@/lib/email/simple'
 
 export const runtime = 'nodejs'
@@ -20,7 +20,7 @@ type Resumen = {
   faena: string
   para: string[]
   cc: string[]
-  ciclo: { turno: string; fecha_inicio: string; fecha_fin: string } | null
+  ciclo: { turno: string | null; fecha_inicio: string; fecha_fin: string } | null
   novedades_24h: { fecha_hora: string; autor: string | null; turno: string | null; categoria: string; severidad: string; texto: string; equipo: string | null }[]
   criticas_sin_acuse: { texto: string; autor: string | null; fecha_hora: string; faltan: string[] | null }[]
   pendientes: { titulo: string; prioridad: string; vence: string | null; responsable_turno: string | null; equipo: string | null; creado_nombre: string | null; dias: number; vencido: boolean | null }[]
@@ -107,7 +107,7 @@ export async function POST(req: Request) {
   const { html, text } = correoSimple({
     titulo,
     intro: [
-      r.ciclo ? `En faena: ${r.ciclo.turno}.` : '',
+      r.ciclo?.turno ? `En faena: ${r.ciclo.turno}.` : 'El turno en faena no está registrado en SICOM.',
       r.novedades_24h.length === 0 ? 'Últimas 24 horas: sin novedades registradas en la bitácora.' : `Últimas 24 horas: ${r.novedades_24h.length} novedad${r.novedades_24h.length === 1 ? '' : 'es'}, ${r.cerrados_24h} pendiente${r.cerrados_24h === 1 ? '' : 's'} cerrado${r.cerrados_24h === 1 ? '' : 's'}.`,
       r.bodega_bajo_minimo.length ? `Bodega bajo el mínimo: ${r.bodega_bajo_minimo.join(', ')}.` : '',
     ].filter(Boolean),
@@ -121,7 +121,10 @@ export async function POST(req: Request) {
     pie: 'SICOM · Franke. Este resumen llega todos los días a los supervisores de ambos turnos.',
   })
 
-  const to = previa ? ['manuel.olivares@pilladoempresas.cl'] : r.para
+  // La casilla que los supervisores leen. Sus correos de usuario (r.para) son
+  // para entrar a SICOM y no siempre son un buzón que revisen.
+  const casilla = parseRecipients(process.env.FRANKE_EMAIL_TO)
+  const to = previa ? ['manuel.olivares@pilladoempresas.cl'] : casilla.length > 0 ? casilla : r.para
   const cc = previa ? [] : r.cc
   const envio = await sendMail({ to, cc, subject: (previa ? '[VISTA PREVIA] ' : '') + titulo, html, text })
   return NextResponse.json({ ok: envio.ok, error: envio.error, para: to.length, novedades: r.novedades_24h.length, sin_leer: r.criticas_sin_acuse.length })
