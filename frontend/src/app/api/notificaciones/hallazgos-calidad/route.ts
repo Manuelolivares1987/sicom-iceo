@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
 import { sendMail, parseRecipients, mailerConfigured } from '@/lib/email/mailer'
-import { correoHallazgos, hallazgosPorInformar, ncPorReabrir, type NcDeAuditoria } from '@/lib/calidad-avance'
+import { correoHallazgos, hallazgosPorInformar, type NcDeAuditoria } from '@/lib/calidad-avance'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -73,14 +73,6 @@ export async function POST(req: Request) {
   const porInformar = hallazgosPorInformar(items, (antes.data ?? []) as NcDeAuditoria[])
   if (porInformar.length === 0) return NextResponse.json({ ok: true, nuevos: 0, enSicom: true })
 
-  const reabrir = ncPorReabrir(items, (antes.data ?? []) as NcDeAuditoria[])
-  if (reabrir.length > 0) {
-    const { error } = await sb.from('no_conformidades').update({
-      resuelto: false, resuelto_en: null, resuelto_por: null, accion_correctiva: null,
-      estado_planificacion: 'registrada', plan_ot_id: null, email_notificada_at: null,
-    }).in('id', reabrir)
-    if (error) return falla(500, error.message)
-  }
   const { error: genErr } = await sb.rpc('fn_generar_nc_desde_auditoria', { p_auditoria_id: auditoriaId })
   if (genErr) return falla(500, genErr.message)
 

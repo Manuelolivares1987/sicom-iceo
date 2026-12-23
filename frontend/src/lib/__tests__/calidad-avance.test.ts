@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { NOTA_VERIFICADO, correoHallazgos, hallazgosPorInformar, ncPorCerrar, ncPorReabrir } from '../calidad-avance'
+import { NOTA_VERIFICADO, correoHallazgos, datosReapertura, hallazgosPorInformar, ncPorCerrar, ncPorReabrir } from '../calidad-avance'
 
 const nc = (id: string, item: string, extra = {}) =>
   ({ id, auditoria_item_id: item, email_notificada_at: null, resuelto: false, accion_correctiva: null, ...extra })
@@ -30,6 +30,17 @@ describe('cierre y reapertura', () => {
       nc('2', 'b', { resuelto: true, accion_correctiva: 'Cambiado' })]
     expect(ncPorReabrir(items, ncs)).toEqual(['1'])
     expect(hallazgosPorInformar(items, ncs).map((i) => i.id)).toEqual(['a'])
+  })
+})
+
+describe('datosReapertura', () => {
+  const cerrada = nc('1', 'a', { resuelto: true, plan_ot_id: 'ot1', accion_correctiva: `Se cambió el filtro · ${NOTA_VERIFICADO}` })
+  test('conserva la nota del taller y la OT que sigue abierta', () => {
+    expect(datosReapertura(cerrada, 'en_ejecucion')).toMatchObject({
+      resuelto: false, accion_correctiva: 'Se cambió el filtro', plan_ot_id: 'ot1', estado_planificacion: 'planificada' })
+  })
+  test('con la OT terminada vuelve a la bandeja para planificarla', () => {
+    expect(datosReapertura(cerrada, 'ejecutada_ok')).toMatchObject({ plan_ot_id: null, estado_planificacion: 'registrada' })
   })
 })
 

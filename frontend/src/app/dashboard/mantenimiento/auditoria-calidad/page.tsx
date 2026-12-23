@@ -36,7 +36,7 @@ import {
 import { subirFirma } from '@/lib/services/verificacion'
 import { subirEvidencia } from '@/lib/image/evidencia'
 import { subirFotoItemAuditoria } from '@/lib/services/informe-salida'
-import { cerrarNcVerificadas } from '@/lib/services/calidad-avance'
+import { sincronizarNc } from '@/lib/services/calidad-avance'
 import { InformarOperaciones } from '@/components/calidad/informar-operaciones'
 import { InformesSalidaLista } from '@/components/calidad/informes-salida-lista'
 import { supabase } from '@/lib/supabase'
@@ -814,6 +814,19 @@ function AuditoriaDetalle({ sel, puedeAuditar, terreno = false, onDone }: {
   const [fotos, setFotos] = useState<Record<string, string>>({})
   const [subiendo, setSubiendo] = useState<string | null>(null)
   const [folioEmitido, setFolioEmitido] = useState<string | null>(null)
+  const [rechazada, setRechazada] = useState(false)
+  const qc = useQueryClient()
+
+  // Las NC ya informadas siguen al punto: OK las cierra, volver a fallar las
+  // reabre. No frena al auditor: si falla, se reintenta al informar o al cerrar.
+  const alinearNc = async () => {
+    if (!puedeAuditar) return
+    try {
+      if (await sincronizarNc(sel.auditoria_id, sel.activo_id) > 0) {
+        qc.invalidateQueries({ queryKey: ['nc-auditoria', sel.activo_id] })
+      }
+    } catch (e) { reportarError('calidad_sincronizar_nc', e, { auditoria: sel.auditoria_id }) }
+  }
 
   const persistir = (items: Array<{ id: string; resultado?: string; observacion?: string | null; foto_url?: string; mediciones?: MedicionNeumatico[] }>) => {
     if (!puedeMarcar || items.length === 0) return
@@ -821,6 +834,7 @@ function AuditoriaDetalle({ sel, puedeAuditar, terreno = false, onDone }: {
       onSuccess: () => {
         setGuardarErr(null)
         setGuardadoAt(new Date().toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit' }))
+        if (items.some((it) => it.resultado)) void alinearNc()
       },
       onError: (e) => setGuardarErr((e as Error).message),
     })
@@ -958,12 +972,12 @@ function AuditoriaDetalle({ sel, puedeAuditar, terreno = false, onDone }: {
       })
       // Lo que se informó antes y quedó OK no sigue abierto en el taller. La
       // auditoría ya está cerrada: si esto falla no se presenta como error de cierre.
-      await cerrarNcVerificadas(sel.activo_id, items.map((it) => ({ id: it.id, resultado: itemState(it).resultado })))
-        .catch((e) => reportarError('calidad_nc_verificadas', e, { auditoria: sel.auditoria_id }))
+      await alinearNc()
       // [MIG263] Aprobada = informe de salida emitido. Se muestra el folio con
       // el enlace, en vez de cerrar la ficha y dejar al auditor buscándolo.
       const folio = (r as { folio?: string } | null)?.folio
       if (folio) { setFolioEmitido(folio); return }
+      if (items.some((it) => itemState(it).resultado === 'no_ok')) { setRechazada(true); return }
       onDone()
     } catch (e: unknown) {
       const motivoError = errorMessage(e, 'Error al resolver la auditoría')
@@ -1149,7 +1163,7 @@ function AuditoriaDetalle({ sel, puedeAuditar, terreno = false, onDone }: {
       auditoriaId={sel.auditoria_id}
       activoId={sel.activo_id}
       items={items.map((it) => ({ id: it.id, resultado: itemState(it).resultado }))}
-      antesDeEnviar={folioEmitido ? undefined : async () => {
+      antesDeEnviar={folioEmitido || rechazada ? undefined : async () => {
         const hallados = items.filter((it) => estado[it.id]?.resultado === 'no_ok')
         if (hallados.length === 0) return
         await guardarAvance.mutateAsync({
@@ -1185,6 +1199,20 @@ function AuditoriaDetalle({ sel, puedeAuditar, terreno = false, onDone }: {
           </button>
         </div>
         <div className="mt-3">{avisoOperaciones}</div>
+      </div>
+    )
+  }
+
+  if (rechazada) {
+    return (
+      <div role="status" ref={(el) => el?.scrollIntoView({ block: 'center' })}
+        className="space-y-3 rounded-lg border border-red-300 bg-red-50 p-4 text-sm">
+        <div className="text-base font-semibold text-red-800">{sel.label} quedó rechazado</div>
+        {avisoOperaciones}
+        <button type="button" onClick={onDone}
+          className="rounded border border-red-300 bg-white px-4 py-2.5 text-sm font-medium text-red-800">
+          Volver a la lista
+        </button>
       </div>
     )
   }

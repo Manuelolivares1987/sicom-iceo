@@ -6,7 +6,7 @@ import { CheckCircle2, Send } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { errorMessage } from '@/lib/utils'
 import { hallazgosPorInformar } from '@/lib/calidad-avance'
-import { cerrarNcVerificadas, getNcDeAuditoria, informarOperaciones } from '@/lib/services/calidad-avance'
+import { getNcDeAuditoria, informarOperaciones, sincronizarNc } from '@/lib/services/calidad-avance'
 
 type Aviso = { tono: 'ok' | 'parcial' | 'error'; texto: string }
 const TONO = {
@@ -38,7 +38,7 @@ export function InformarOperaciones({ auditoriaId, activoId, items, antesDeEnvia
     setEnviando(true); setAviso(null)
     try {
       await antesDeEnviar?.()
-      await cerrarNcVerificadas(activoId, items)
+      await sincronizarNc(auditoriaId, activoId)
       const r = await informarOperaciones(auditoriaId)
       if (r.ok) {
         setAviso({ tono: 'ok', texto: `Listo: ${plural(r.nuevos)} ${r.nuevos === 1 ? 'enviado' : 'enviados'} por correo y SICOM al jefe de taller y al planificador.` })
@@ -68,7 +68,7 @@ export function InformarOperaciones({ auditoriaId, activoId, items, antesDeEnvia
                   : 'El taller ya tiene todos los hallazgos'}
           </div>
           <div className="text-xs text-sky-900">
-            Llega al jefe de taller y al planificador, con las fotos. No cierra la auditoría.
+            Llega al jefe de taller y al planificador, con las fotos. El aviso no cambia la auditoría.
           </div>
         </div>
         <Button className="w-full sm:w-auto" disabled={enviando || nuevos === 0} onClick={enviar}>

@@ -94,6 +94,37 @@ test('al aprobar, el aviso reemplaza la ficha y no se puede aprobar dos veces', 
   expect(erroresJs).toEqual([])
 })
 
+test('un punto informado que pasa a OK cierra su NC y si vuelve a fallar la reabre', async ({ page, conSesion, fake }) => {
+  preparar(fake)
+  fake.rpcs.rpc_guardar_avance_auditoria = (a, db) => {
+    for (const it of a.p_items as Record<string, unknown>[]) Object.assign(db.tablas.auditoria_calidad_items.find((r) => r.id === it.id)!, it)
+    return { guardados: 1, marcados: 3, total: 3 }
+  }
+  fake.rpcs.rpc_calidad_nc_gestionar = (a, db) => {
+    for (const id of a.p_ids as string[]) Object.assign(db.tablas.no_conformidades.find((r) => r.id === id)!, { resuelto: true, accion_correctiva: a.p_nota })
+    return { n: 1 }
+  }
+  await conSesion()
+  await abrir(page)
+  await page.getByText('Cabina', { exact: true }).click()
+  const punto = page.locator('div').filter({ hasText: /Punto 2 del estándar/ }).filter({ has: page.getByRole('button', { name: 'OK', exact: true }) }).last()
+  await punto.getByRole('button', { name: 'OK', exact: true }).click()
+  await expect.poll(() => fake.tablas.no_conformidades[0].resuelto).toBe(true)
+  await punto.getByRole('button', { name: /^NO OK$/i }).click()
+  await expect.poll(() => fake.tablas.no_conformidades[0].resuelto).toBe(false)
+  await expect(page.getByText('2 hallazgos sin informar al taller').first()).toBeVisible()
+})
+
+test('al rechazar, todavía se puede informar lo que falta', async ({ page, conSesion, fake }) => {
+  preparar(fake)
+  fake.rpcs.fn_resolver_auditoria_calidad = () => ({ ok: true })
+  await conSesion()
+  await abrir(page)
+  await page.getByRole('button', { name: /^Rechazar/ }).click()
+  await expect(page.getByText('HHWB-44 quedó rechazado')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Informar a Operaciones' })).toBeEnabled()
+})
+
 test('los informes emitidos se buscan por patente', async ({ page, conSesion, fake, erroresJs }) => {
   preparar(fake)
   const informe = (n: number, patente: string) => ({

@@ -15,6 +15,7 @@ export type NcDeAuditoria = {
   email_notificada_at: string | null
   resuelto: boolean | null
   accion_correctiva?: string | null
+  plan_ot_id?: string | null
 }
 
 type PuntoAuditoria = { id: string; resultado: string }
@@ -41,6 +42,24 @@ export function ncPorReabrir(items: PuntoAuditoria[], ncs: NcDeAuditoria[]): str
   const malos = new Set(items.filter((i) => i.resultado === 'no_ok').map((i) => i.id))
   return ncs.filter((n) => n.resuelto && cerradaPorCalidad(n) && n.auditoria_item_id && malos.has(n.auditoria_item_id))
     .map((n) => n.id)
+}
+
+/** Estados en que la OT ya no va a ejecutar más trabajo. */
+const OT_TERMINADA = ['ejecutada_ok', 'ejecutada_con_observaciones', 'cerrada', 'cancelada', 'no_ejecutada']
+
+/**
+ * Cómo queda la NC al reabrirla. Conserva lo que escribió el taller y, si su OT
+ * sigue viva, el vínculo con ella; con la OT terminada hay que planificarla de nuevo.
+ */
+export function datosReapertura(nc: NcDeAuditoria, estadoOt: string | null) {
+  const nota = (nc.accion_correctiva ?? '').split(' · ').filter((t) => t !== NOTA_VERIFICADO).join(' · ')
+  const otViva = Boolean(nc.plan_ot_id && estadoOt && !OT_TERMINADA.includes(estadoOt))
+  return {
+    resuelto: false, resuelto_en: null, resuelto_por: null, email_notificada_at: null,
+    accion_correctiva: nota || null,
+    plan_ot_id: otViva ? nc.plan_ot_id! : null,
+    estado_planificacion: otViva ? 'planificada' : 'registrada',
+  }
 }
 
 function cerradaPorCalidad(nc: NcDeAuditoria): boolean {
