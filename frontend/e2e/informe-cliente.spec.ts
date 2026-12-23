@@ -22,12 +22,13 @@ test('sin cuenta: ve el informe, amplía una foto y pasa a la siguiente', async 
   await page.goto('/informe-cliente/abc123/')
   await expect(page.getByRole('heading', { name: 'Informe de salida a arriendo' })).toBeVisible({ timeout: 30_000 })
   await expect(page.getByRole('button', { name: /Versión interna|Enlace para el cliente/ })).toHaveCount(0)
+  await expect(page.getByText('No conformes')).toHaveCount(0)
   if (CAPT) await page.screenshot({ path: `${CAPT}/cliente-informe.png` })
 
   await page.getByRole('button', { name: 'Ampliar foto: Punto 1 del estándar' }).click()
   const visor = page.getByRole('dialog', { name: 'Foto ampliada' })
   await expect(visor.getByText('Foto 1 de 2')).toBeVisible()
-  const foto = visor.getByRole('img')
+  const foto = visor.locator('img')
   const ancho = (await foto.boundingBox())!.width
   expect(ancho).toBeGreaterThan(300)
   if (CAPT) await page.screenshot({ path: `${CAPT}/cliente-foto.png` })

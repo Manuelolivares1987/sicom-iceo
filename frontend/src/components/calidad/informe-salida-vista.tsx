@@ -192,11 +192,12 @@ export function InformeVista({ inf, esCliente, puedeCliente, onVersion, esEnlace
       </table>
 
       {/* Resumen */}
-      <div className="mt-4 grid grid-cols-5 gap-2 text-center text-[12px]">
+      <div className={`mt-4 grid gap-2 ${esCliente ? 'grid-cols-4' : 'grid-cols-5'} text-center text-[12px]`}>
         {[
           ['Puntos revisados', inf.resumen.total],
           ['Conformes', inf.resumen.ok],
-          ['No conformes', inf.resumen.no_ok],
+          // Al cliente no se le muestran los NO OK: tampoco se afirma que sean cero.
+          ...(esCliente ? [] : [['No conformes', inf.resumen.no_ok]]),
           ['No aplica', inf.resumen.na],
           ['Fotos', totalFotos],
         ].map(([l, v]) => (
