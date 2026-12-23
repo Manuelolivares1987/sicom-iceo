@@ -37,7 +37,7 @@ import { subirFirma } from '@/lib/services/verificacion'
 import { subirEvidencia } from '@/lib/image/evidencia'
 import { subirFotoItemAuditoria, getInformesSalida } from '@/lib/services/informe-salida'
 import { supabase } from '@/lib/supabase'
-import { cn, todayISO } from '@/lib/utils'
+import { cn, errorMessage, todayISO } from '@/lib/utils'
 import {
   posicionesNeumatico, medicionesDe, parseMedida, bandaBajoUmbral, fueraDeRango, fmt,
   CAMPOS_NEUMATICO, UMBRAL_BANDA_MM, type MedicionNeumatico, type CampoMedicion,
@@ -768,7 +768,7 @@ function EnvioRemoto({ auditoriaId, pendientes, sinFoto, onEnviado }: {
       const urls: string[] = []
       for (const f of Array.from(files)) urls.push(await subirEvidencia('documentos', `auditoria-remota/${auditoriaId}/informe-taller`, f))
       setInformes((l) => [...l, ...urls])
-    } catch (e) { setErr(e instanceof Error ? e.message : 'No se pudo subir el informe') } finally { setBusy(false) }
+    } catch (e) { setErr(errorMessage(e, 'No se pudo subir el informe')) } finally { setBusy(false) }
   }
 
   const enviar = async () => {
@@ -788,7 +788,7 @@ function EnvioRemoto({ auditoriaId, pendientes, sinFoto, onEnviado }: {
       })
       if (error) throw error
       onEnviado()
-    } catch (e) { setErr(e instanceof Error ? e.message : 'No se pudo enviar') } finally { setBusy(false) }
+    } catch (e) { setErr(errorMessage(e, 'No se pudo enviar')) } finally { setBusy(false) }
   }
 
   return (
@@ -1001,7 +1001,10 @@ function AuditoriaDetalle({ sel, puedeAuditar, terreno = false, onDone }: {
       if (folio) { setFolioEmitido(folio); return }
       onDone()
     } catch (e: unknown) {
-      setErr(e instanceof Error ? e.message : 'Error al resolver la auditoría')
+      const motivoError = errorMessage(e, 'Error al resolver la auditoría')
+      setErr(/ya fue resuelta/i.test(motivoError)
+        ? 'Esta auditoría ya quedó cerrada; no hace falta aprobarla de nuevo. Vuelva a la lista para ver su informe.'
+        : motivoError)
     } finally { setSaving(false) }
   }
 
@@ -1016,7 +1019,7 @@ function AuditoriaDetalle({ sel, puedeAuditar, terreno = false, onDone }: {
       })
       setDDesc(''); setDSist(''); setDMot(''); setDSev('media'); setDSeg(false)
     } catch (e: unknown) {
-      setErr(e instanceof Error ? e.message : 'Error al diferir')
+      setErr(errorMessage(e, 'Error al diferir'))
     }
   }
 
@@ -1130,7 +1133,7 @@ function AuditoriaDetalle({ sel, puedeAuditar, terreno = false, onDone }: {
                     setFotos((f) => ({ ...f, [it.id]: url }))
                     persistir([{ id: it.id, foto_url: url }])
                   } catch (e2) {
-                    setGuardarErr(e2 instanceof Error ? e2.message : 'No se pudo subir la foto')
+                    setGuardarErr(errorMessage(e2, 'No se pudo subir la foto'))
                   } finally { setSubiendo(null) }
                 }} />
             </label>
@@ -1175,6 +1178,34 @@ function AuditoriaDetalle({ sel, puedeAuditar, terreno = false, onDone }: {
     </div>
   )
 
+  // [MIG263] Aprobada = informe de salida emitido. El aviso reemplaza la ficha
+  // completa: arriba de ~190 puntos el auditor no lo veía, volvía a tocar
+  // «Aprobar» y recibía un error aunque el equipo ya estaba liberado.
+  if (folioEmitido) {
+    return (
+      <div role="status" ref={(el) => el?.scrollIntoView({ block: 'center' })}
+        className="rounded-lg border border-emerald-300 bg-emerald-50 p-4 text-sm">
+        <div className="flex items-center gap-2 text-base font-semibold text-emerald-800">
+          <ShieldCheck className="h-5 w-5" /> Equipo liberado · Informe de salida {folioEmitido}
+        </div>
+        <p className="mt-1 text-emerald-900">
+          {sel.label} quedó operativo con su verificación vigente. El informe lleva la foto de
+          cada punto revisado y de cada hallazgo: es el documento que acompaña al equipo al arriendo.
+        </p>
+        <div className="mt-3 flex flex-wrap gap-2">
+          <a href={`/informe-salida/${sel.auditoria_id}`} target="_blank" rel="noreferrer"
+            className="rounded bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-emerald-700">
+            Ver / imprimir el informe
+          </a>
+          <button type="button" onClick={onDone}
+            className="rounded border border-emerald-400 px-4 py-2.5 text-sm font-medium text-emerald-700">
+            Volver a la lista
+          </button>
+        </div>
+      </div>
+    )
+  }
+
   return (
     <Card>
       <CardHeader>
@@ -1203,29 +1234,6 @@ function AuditoriaDetalle({ sel, puedeAuditar, terreno = false, onDone }: {
         {terreno && enviada && (
           <div className="rounded-lg border border-emerald-300 bg-emerald-50 p-3 text-sm text-emerald-900">
             Enviado a Calidad. Felipe recibe el aviso, revisa la evidencia y firma el informe de salida a distancia.
-          </div>
-        )}
-
-        {/* [MIG263] Aprobada: el informe de salida ya está emitido. */}
-        {folioEmitido && (
-          <div className="rounded-lg border border-emerald-300 bg-emerald-50 p-4 text-sm">
-            <div className="flex items-center gap-2 font-semibold text-emerald-800">
-              <ShieldCheck className="h-5 w-5" /> Equipo liberado · Informe de salida {folioEmitido}
-            </div>
-            <p className="mt-1 text-emerald-900">
-              {sel.label} quedó operativo con su verificación vigente. El informe lleva la foto de
-              cada punto revisado y de cada hallazgo: es el documento que acompaña al equipo al arriendo.
-            </p>
-            <div className="mt-3 flex flex-wrap gap-2">
-              <a href={`/informe-salida/${sel.auditoria_id}`} target="_blank" rel="noreferrer"
-                 className="rounded bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700">
-                Ver / imprimir el informe
-              </a>
-              <button onClick={onDone}
-                      className="rounded border border-emerald-400 px-3 py-1.5 text-xs font-medium text-emerald-700">
-                Cerrar
-              </button>
-            </div>
           </div>
         )}
 
