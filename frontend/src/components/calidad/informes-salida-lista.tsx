@@ -8,6 +8,7 @@ import { Spinner } from '@/components/ui/spinner'
 import { errorMessage } from '@/lib/utils'
 import { informarOperaciones } from '@/lib/services/calidad-avance'
 import { getInformesSalida } from '@/lib/services/informe-salida'
+import { EnlaceCliente } from '@/components/calidad/enlace-cliente'
 
 const MAX_INFORMES = 200
 const fecha = (iso: string) => new Date(iso).toLocaleDateString('es-CL', { day: '2-digit', month: '2-digit', year: 'numeric' })
@@ -86,6 +87,7 @@ export function InformesSalidaLista({ puedeEnviar }: { puedeEnviar: boolean }) {
                 className="flex items-center gap-1 rounded bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-emerald-700">
                 <FileText className="h-4 w-4" /> Ver informe
               </a>
+              <EnlaceCliente auditoriaId={i.auditoria_id} etiqueta={i.patente ?? i.codigo ?? i.folio} />
               {puedeEnviar && <EnviarInforme auditoriaId={i.auditoria_id} folio={i.folio} />}
             </div>
           </li>

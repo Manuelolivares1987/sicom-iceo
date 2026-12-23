@@ -84,8 +84,8 @@ export function avanceDesdePapeles(puntos: PuntoDocumental[], papeles: PapelSico
 }
 
 /** El papel que rige de cada tipo; los renovados y anulados no aparecen. */
-export async function getPapelesSicom(activoId: string): Promise<PapelSicom[]> {
-  const { data, error } = await supabase
+export async function getPapelesSicom(activoId: string, cliente: Pick<typeof supabase, 'from'> = supabase): Promise<PapelSicom[]> {
+  const { data, error } = await cliente
     .from('v_certificacion_actual')
     .select('id, tipo, tipo_otro, numero_certificado, entidad_certificadora, fecha_vencimiento, estado_real, archivo_url, bloqueante')
     .eq('activo_id', activoId)

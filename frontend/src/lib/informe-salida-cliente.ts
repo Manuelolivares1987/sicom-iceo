@@ -43,3 +43,34 @@ export function versionCliente(inf: InformeSalida): InformeSalida {
     resumen: { total: items.length, ok, no_ok: 0, na },
   }
 }
+
+/** Papeles que no se muestran a un cliente (igual que el portal y el QR). */
+const PAPELES_RESERVADOS = new Set(['factura_compra'])
+/** Se filtra por el tipo de SICOM, antes de que el nombre propio lo reemplace. */
+export const papelesParaCliente = <T extends { tipo: string }>(papeles: T[]): T[] =>
+  papeles.filter((p) => !PAPELES_RESERVADOS.has(p.tipo))
+
+/**
+ * Lo que viaja al navegador de quien abre el enlace: la versión cliente, sin
+ * identificadores internos, sin puntaje y sin papeles comerciales.
+ */
+export function informeParaEnlace(inf: InformeSalida): InformeSalida {
+  const c = versionCliente(inf)
+  return {
+    ...c,
+    auditoria_id: '',
+    puntaje: null,
+    calidad_tecnica_ok: null,
+    documentacion_ok: null,
+    equipo: { ...c.equipo, id: '' },
+    documentos: papelesParaCliente(c.documentos),
+  }
+}
+
+/** El equipo cambió de cliente después de crear el enlace: no se muestra el nuevo. */
+export function sinAsignacion(inf: InformeSalida): InformeSalida {
+  return {
+    ...inf,
+    equipo: { ...inf.equipo, cliente: null, contrato: null, faena: null, kilometraje: null, horas_uso: null },
+  }
+}

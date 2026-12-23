@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { admiteVersionCliente, versionCliente } from '@/lib/informe-salida-cliente'
+import { admiteVersionCliente, informeParaEnlace, papelesParaCliente, versionCliente } from '@/lib/informe-salida-cliente'
 import type { InformeSalida, InformeSalidaItem } from '@/lib/services/informe-salida'
 
 const item = (resultado: InformeSalidaItem['resultado'], descripcion: string, observacion: string | null = null): InformeSalidaItem => ({
@@ -85,5 +85,19 @@ describe('admiteVersionCliente', () => {
     expect(admiteVersionCliente({ resultado: 'aprobado_con_observaciones' })).toBe(true)
     expect(admiteVersionCliente({ resultado: 'rechazado' })).toBe(false)
     expect(admiteVersionCliente({ resultado: 'pendiente' })).toBe(false)
+  })
+})
+
+describe('informeParaEnlace', () => {
+  it('no manda al cliente nada interno', () => {
+    const texto = JSON.stringify(informeParaEnlace(base()))
+    for (const interno of ['no_ok":"', 'Pintura estanque', 'Mejorar pintura', 'nota interna', 'recomienda pintar', '"a1"', '"e1"']) {
+      expect(texto).not.toContain(interno)
+    }
+    expect(texto).toContain('Parabrisas')
+  })
+  it('deja fuera la factura de compra aunque tenga nombre propio', () => {
+    expect(papelesParaCliente([{ tipo: 'factura_compra', tipo_otro: 'Factura Volvo' }, { tipo: 'soap', tipo_otro: null }]))
+      .toEqual([{ tipo: 'soap', tipo_otro: null }])
   })
 })
