@@ -140,5 +140,12 @@ test('los informes emitidos se buscan por patente', async ({ page, conSesion, fa
   await page.getByLabel('Buscar informe').fill('jtyk88')
   await expect(page.getByText('SVBJ-55')).toHaveCount(0)
   await expect(page.getByRole('link', { name: /JTYK-88/ })).toHaveAttribute('href', /informe-salida\/10000000/)
+  let cuerpo: unknown = null
+  await page.route(RUTA, async (r) => { cuerpo = r.request().postDataJSON(); await r.fulfill({ json: { ok: true, nuevos: 5, enSicom: true } }) })
+  await page.getByRole('button', { name: /Enviar a Operaciones/ }).click()
+  await expect(page.getByText(/Informe enviado por correo/)).toBeVisible()
+  await expect(page.getByRole('button', { name: /Enviar a Operaciones/ })).toBeDisabled()
+  expect(cuerpo).toEqual({ auditoriaId: '10000000-0000-4000-8000-000000000790', informe: true })
+  await foto(page, '05-informe-enviado')
   expect(erroresJs).toEqual([])
 })

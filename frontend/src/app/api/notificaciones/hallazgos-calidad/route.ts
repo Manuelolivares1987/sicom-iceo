@@ -46,7 +46,8 @@ export async function POST(req: Request) {
   if (perfilErr) return falla(500, perfilErr.message)
   if (!perfil?.activo || !ROLES.includes(perfil.rol)) return falla(403, 'Solo Calidad puede informar los hallazgos.')
 
-  const { auditoriaId } = await req.json().catch(() => ({}))
+  // informe=true: la auditoría ya cerró y se envía su informe de salida completo.
+  const { auditoriaId, informe } = await req.json().catch(() => ({}))
   if (typeof auditoriaId !== 'string' || !/^[0-9a-f-]{36}$/i.test(auditoriaId)) {
     return falla(400, 'Falta la auditoría.')
   }
@@ -70,8 +71,17 @@ export async function POST(req: Request) {
 
   const antes = await leerNc()
   if (antes.error) return falla(500, antes.error.message)
-  const porInformar = hallazgosPorInformar(items, (antes.data ?? []) as NcDeAuditoria[])
-  if (porInformar.length === 0) return NextResponse.json({ ok: true, nuevos: 0, enSicom: true })
+  let folio: string | null = null
+  if (informe === true) {
+    const inf = await sb.from('v_informes_salida_arriendo').select('folio').eq('auditoria_id', auditoriaId).maybeSingle()
+    if (inf.error) return falla(500, inf.error.message)
+    folio = inf.data?.folio ?? null
+    if (!folio) return falla(409, 'Esta auditoría todavía no tiene informe de salida.')
+  }
+  const porInformar = folio
+    ? items.filter((i) => i.resultado === 'no_ok')
+    : hallazgosPorInformar(items, (antes.data ?? []) as NcDeAuditoria[])
+  if (porInformar.length === 0 && !folio) return NextResponse.json({ ok: true, nuevos: 0, enSicom: true })
 
   const { error: genErr } = await sb.rpc('fn_generar_nc_desde_auditoria', { p_auditoria_id: auditoriaId })
   if (genErr) return falla(500, genErr.message)
@@ -93,6 +103,7 @@ export async function POST(req: Request) {
     yaInformados: items.filter((i) => i.resultado === 'no_ok').length - n,
     cerrada: aud.data.resultado !== 'pendiente',
     url: `${base}/dashboard/mantenimiento/no-conformidades/?activo=${activoId}`,
+    informe: folio ? { folio, url: `${base}/informe-salida/${auditoriaId}/` } : undefined,
   })
   // Calidad va en copia y recibe las respuestas: la cuenta con que se entra a
   // SICOM no siempre es un buzón real.
@@ -103,6 +114,7 @@ export async function POST(req: Request) {
     return soloSicom('No se pudo enviar el correo.')
   }
 
+  if (n === 0) return NextResponse.json({ ok: true, nuevos: 0, enSicom: true })
   const { error: marcaErr } = await sb.from('no_conformidades')
     .update({ email_notificada_at: new Date().toISOString() })
     .in('auditoria_item_id', porInformar.map((h) => h.id))
