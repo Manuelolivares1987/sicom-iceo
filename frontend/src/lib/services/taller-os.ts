@@ -1,3 +1,4 @@
+import { getCorrecciones, type CorreccionNc } from './nc-correccion'
 import { supabase } from '@/lib/supabase'
 
 // ============================================================================
@@ -358,6 +359,8 @@ export type OSActividad = {
   item_id: string | null
   instance_id: string | null
   fotos: string[]
+  /** [MIG790] Solo en las NC que informó Calidad. */
+  correccion?: CorreccionNc | null
 }
 
 export type OSDetalle = {
@@ -383,7 +386,12 @@ export type OSDetalle = {
 export async function getOSDetalle(osId: string): Promise<OSDetalle> {
   const { data, error } = await supabase.rpc('rpc_taller_os_detalle', { p_os_id: osId })
   if (error) throw new Error(error.message)
-  return data as OSDetalle
+  const os = data as OSDetalle
+  const correcciones = await getCorrecciones(os.actividades.map((a) => a.nc_id))
+  return {
+    ...os,
+    actividades: os.actividades.map((a) => ({ ...a, correccion: correcciones.find((c) => c.id === a.nc_id) ?? null })),
+  }
 }
 
 /**

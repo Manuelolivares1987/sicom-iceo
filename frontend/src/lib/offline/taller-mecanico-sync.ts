@@ -15,6 +15,7 @@ import {
 } from '@/lib/services/taller-plan-semanal'
 import { getRecursosOT, solicitarRecurso, subirFotoRecurso, type OTRecurso } from '@/lib/services/ot-recursos'
 import { getNotasOT, subirFotoNota, agregarNotaOT, type OTNota } from '@/lib/services/ot-notas'
+import { marcarNcCorregida, subirFotoCorreccion } from '@/lib/services/nc-correccion'
 import { tallerDB, newId, type TallerPending } from './taller-db'
 import type { MedicionItem, RelojTaller } from '@/lib/services/taller-plan-semanal'
 
@@ -420,6 +421,45 @@ export async function queueOS(p: {
   }
 }
 
+/** [MIG790] El mecánico corrigió una NC de Calidad: foto y comentario, con o sin señal. */
+export async function queueCorreccion(p: {
+  otId: string; ncId: string; foto: File | Blob; nota?: string | null; nombre?: string | null
+}): Promise<void> {
+  const db = tallerDB()
+  // Una sola por NC: si había un intento anterior, manda este.
+  const previas = (await db.pending.where('ot_id').equals(p.otId).toArray())
+    .filter((x) => x.kind === 'correccion' && x.nc_id === p.ncId)
+  for (const x of previas) await quitarCorreccion(x)
+  const blobId = newId()
+  await db.blobs.put({ blob_id: blobId, blob: p.foto, mime: (p.foto as File).type || 'image/jpeg' })
+  const row: TallerPending = {
+    local_id: newId(), client_uuid: newId(), ot_id: p.otId, kind: 'correccion', nc_id: p.ncId,
+    comentario: p.nota ?? null, solicitado_nombre: p.nombre ?? null, fotos_blob_ids: [blobId],
+    sync_status: 'pending', retries: 0, last_error: null, created_at: new Date().toISOString(),
+  }
+  await db.pending.put(row)
+  if (!isOnline()) return
+  try { await syncTallerPending() } catch { /* queda en cola */ }
+  const despues = await db.pending.get(row.local_id)
+  if (despues?.sync_status !== 'error') return
+  // El servidor la rechazó: se muestra el motivo y el formulario queda para reintentar.
+  await quitarCorreccion(despues)
+  throw new Error(despues.last_error ?? 'El servidor rechazó la corrección')
+}
+
+async function quitarCorreccion(p: TallerPending): Promise<void> {
+  const db = tallerDB()
+  for (const bid of p.fotos_blob_ids ?? []) await db.blobs.delete(bid)
+  await db.pending.delete(p.local_id)
+}
+
+/** NC corregidas que siguen en el teléfono; `error` = por qué el sistema no la aceptó. */
+export async function correccionesEnTelefono(otId: string): Promise<{ ncId: string; error: string | null }[]> {
+  return (await tallerDB().pending.where('ot_id').equals(otId).toArray())
+    .flatMap((p) => (p.kind === 'correccion' && p.nc_id
+      ? [{ ncId: p.nc_id, error: p.sync_status === 'error' ? (p.last_error ?? 'El sistema no la aceptó') : null }] : []))
+}
+
 export async function queueMedidores(otId: string, v: { horometro: number | null; kilometraje: number | null; cuentaLitros?: number | null }): Promise<void> {
   const db = tallerDB()
   // Uno solo por OT: el último que se anotó manda.
@@ -722,6 +762,13 @@ async function syncTallerPendingUnaVuelta(): Promise<{ ok: number; failed: numbe
         } else {
           await finalizarOS(p.os_id!, p.observaciones ?? null)
         }
+      } else if (p.kind === 'correccion') {
+        const bid = p.fotos_blob_ids?.[0]
+        const b = bid ? await db.blobs.get(bid) : null
+        const url = bid ? (p.subidas?.[bid] ?? (b ? await subirUnaVez(p, bid, () => subirFotoCorreccion(p.nc_id!, b.blob)) : null)) : null
+        if (!url) throw new Error('Se perdió la foto de la corrección en este teléfono: tómela de nuevo.')
+        await marcarNcCorregida({ ncId: p.nc_id!, fotoUrl: url, nota: p.comentario, nombre: p.solicitado_nombre })
+        if (bid) await db.blobs.delete(bid)
       } else if (p.kind === 'medidores') {
         const { data, error } = await supabase.rpc('rpc_taller_registrar_medidores', {
           p_ot_id: p.ot_id, p_horometro: p.horometro ?? null, p_kilometraje: p.kilometraje ?? null,
@@ -825,7 +872,9 @@ async function syncTallerPendingUnaVuelta(): Promise<{ ok: number; failed: numbe
         continue
       }
       failed++
-      otsTrabadas.add(p.ot_id)
+      // [MIG790] Una corrección rechazada no depende de nada más de la OT: el
+      // checklist y el cierre tienen que seguir subiendo.
+      if (p.kind !== 'correccion' || esFallaDeRed(e)) otsTrabadas.add(p.ot_id)
       // Señal que se cae: sigue «pendiente» (sube sola). Solo un rechazo real
       // queda como error a la vista del mecánico.
       await db.pending.update(p.local_id, {

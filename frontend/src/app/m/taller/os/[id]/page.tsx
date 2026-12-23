@@ -26,8 +26,9 @@ import {
   ImageOff, ChevronRight, AlertTriangle, Camera, Package, StickyNote, Loader2, X, Check,
 } from 'lucide-react'
 import { Spinner } from '@/components/ui/spinner'
+import { CorregirNc } from '@/components/mantenimiento/corregir-nc'
 import {
-  useNetworkStatus, useMarcarItem, useSolicitarRecurso, useAgregarNota,
+  useNetworkStatus, useMarcarItem, useSolicitarRecurso, useAgregarNota, useAutoSyncTaller,
 } from '@/hooks/use-taller-mecanico'
 import {
   getOSDetalle, getMisOS, getMiTecnicoId,
@@ -189,6 +190,8 @@ function ActividadCard({ a, otId, onCambio }: {
             </button>
           )}
         </>
+      ) : a.correccion ? (
+        <CorregirNc ncId={a.nc_id} otId={otId} correccion={a.correccion} onCambio={onCambio} />
       ) : (
         <p className="mt-2 rounded-lg bg-gray-50 px-2 py-1.5 text-[11px] text-gray-500">
           Esta NC no nació de un checklist: la foto y el comentario van en la nota al jefe (abajo).
@@ -202,6 +205,7 @@ export default function OsDetallePage() {
   const params = useParams()
   const osId = params?.id as string
   const online = useNetworkStatus()
+  useAutoSyncTaller()
   const qc = useQueryClient()
   // [21-09] El jefe la abre desde la OT del panel (?desde=panel): «Volver» lo
   // devuelve a esa OT y no a la tira del taller.
@@ -300,7 +304,7 @@ export default function OsDetallePage() {
   }
 
   const f = os.fecha_programada ? fechaLegible(os.fecha_programada) : null
-  const pend = os.actividades.filter((a) => !a.resuelto).length
+  const pend = os.actividades.filter((a) => !a.resuelto && !a.correccion?.correccion_at).length
 
   return (
     <div className="p-3 space-y-3">
@@ -393,7 +397,7 @@ export default function OsDetallePage() {
         <h2 className="text-sm font-bold text-gray-900">Actividades</h2>
         <span className="text-[11px] text-gray-500">
           {os.actividades.length === 0 ? 'sin actividades ligadas'
-            : pend === 0 ? `${os.actividades.length} — todas resueltas`
+            : pend === 0 ? `${os.actividades.length} — todas listas`
             : `${pend} pendiente${pend > 1 ? 's' : ''} de ${os.actividades.length}`}
         </span>
       </div>

@@ -222,6 +222,7 @@ export function useSyncTaller() {
       qc.invalidateQueries({ queryKey: KEY_PENDING })
       qc.invalidateQueries({ queryKey: ['mec-checklist'] })
       qc.invalidateQueries({ queryKey: ['mec-recursos'] })
+      qc.invalidateQueries({ queryKey: ['os-detalle'] })
     },
   })
 }
@@ -237,6 +238,7 @@ export function useAutoSyncTaller() {
         qc.invalidateQueries({ queryKey: KEY_PENDING })
         qc.invalidateQueries({ queryKey: ['mec-checklist'] })
         qc.invalidateQueries({ queryKey: ['mec-recursos'] })
+        qc.invalidateQueries({ queryKey: ['os-detalle'] })
       }
     }
     // [22-11-2026] Como Franke: además de «online» (que con señal débil muchas

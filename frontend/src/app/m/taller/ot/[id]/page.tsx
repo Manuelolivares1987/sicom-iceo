@@ -978,6 +978,7 @@ function PendientesSubida({ otId, items }: { otId: string; items: ChecklistV3Ite
               <div className="font-medium text-gray-800">{p.kind === 'medidores' ? 'Horas del camión'
                 : p.kind === 'timing' && p.accion === 'finalizar' ? 'Cierre del trabajo (tu firma sigue guardada)'
                 : p.kind === 'nota' ? 'Nota para el jefe'
+                : p.kind === 'correccion' ? 'Corrección para Calidad'
                 : nombreItem(p.instance_item_id)}</div>
               <div className="mt-0.5 break-words text-red-700">{p.last_error ?? 'Error desconocido'}</div>
               <div className="mt-1.5 flex flex-wrap items-center justify-end gap-3">
