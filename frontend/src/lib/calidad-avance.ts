@@ -85,6 +85,8 @@ export function correoHallazgos(p: {
   yaInformados: number
   cerrada: boolean
   url: string
+  /** Informe de salida ya emitido: el correo lo entrega completo, no solo lo nuevo. */
+  informe?: { folio: string; url: string }
 }): { asunto: string; html: string } {
   const criticos = p.hallazgos.filter((h) => h.critico)
   const otros = p.hallazgos.filter((h) => !h.critico)
@@ -102,6 +104,25 @@ export function correoHallazgos(p: {
     </tr>`
   const tabla = (l: HallazgoCorreo[]) =>
     `<table role="presentation" cellpadding="0" cellspacing="0" style="width:100%;border-collapse:collapse">${l.map(fila).join('')}</table>`
+
+  if (p.informe) {
+    const obs = n === 0 ? 'sin observaciones' : `${n} ${n === 1 ? 'observación' : 'observaciones'}`
+    return {
+      asunto: `Calidad · ${p.equipo}: informe de salida ${p.informe.folio} (${obs})`,
+      html: emailShell({
+        titulo: `${p.equipo}: informe de salida`,
+        subtitulo: `${esc(p.informe.folio)} · equipo liberado, ${obs} · informa ${esc(p.auditor)}`,
+        cuerpo: n > 0
+          ? seccionTitulo('Observaciones por corregir', MARCA.ambar, MARCA.ambarFondo) + tabla([...criticos, ...otros])
+          : '<p style="font-size:14px;color:#111827">La auditoría terminó sin observaciones.</p>',
+        ctaUrl: p.informe.url,
+        ctaTexto: 'Ver el informe completo',
+        ctaExtra: n > 0
+          ? `<p style="text-align:center;font-size:13px"><a href="${esc(p.url)}" style="color:${MARCA.verdeOscuro}">Planificar las correcciones en SICOM</a></p>` : '',
+        pie: 'Informe enviado por Calidad desde SICOM. Para abrirlo, entre con su cuenta.',
+      }),
+    }
+  }
 
   return {
     asunto: `Calidad · ${p.equipo}: ${n} hallazgo${n === 1 ? '' : 's'} por corregir`

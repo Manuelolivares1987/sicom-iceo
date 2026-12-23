@@ -54,6 +54,15 @@ describe('correoHallazgos', () => {
     expect(html.indexOf('Extintor')).toBeLessThan(html.indexOf('Pintura'))
     expect(html).toContain('10 de 20 puntos')
   })
+  test('con informe emitido lleva el folio y el enlace al informe', () => {
+    const informe = { folio: 'INF-1', url: 'https://x.cl/informe-salida/a/' }
+    const { asunto, html } = correoHallazgos({ ...base, cerrada: true, informe, hallazgos: [
+      { descripcion: 'Pintura', observacion: null, foto_url: null, critico: false }] })
+    expect(asunto).toBe('Calidad · AAAA-11: informe de salida INF-1 (1 observación)')
+    expect(html).toContain(informe.url)
+    expect(html).toContain('Pintura')
+    expect(correoHallazgos({ ...base, informe, hallazgos: [] }).asunto).toContain('sin observaciones')
+  })
   test('escapa lo que escribe el auditor', () => {
     const { html } = correoHallazgos({ ...base, hallazgos: [
       { descripcion: '<script>x</script>', observacion: 'a "b"', foto_url: 'https://x.cl/"onerror="1', critico: false }] })

@@ -168,7 +168,7 @@ function AuditoriaCalidadPageInner() {
         ))}
       </div>
 
-      {tab === 'informes' && <InformesSalidaLista />}
+      {tab === 'informes' && <InformesSalidaLista puedeEnviar={puedeAuditar} />}
       {tab === 'retencion' && <PuntosRetencionCalidad />}
       {tab === 'nc' && <NcPorEquipoCalidad puedeGestionar={puedeAuditar} />}
       {tab === 'salidas' && <SalidasArriendoCalidad puedeRevisar={puedeAuditar} />}

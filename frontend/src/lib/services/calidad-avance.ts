@@ -53,7 +53,7 @@ export async function sincronizarNc(auditoriaId: string, activoId: string): Prom
 export type ResultadoAviso = { ok: boolean; nuevos: number; enSicom: boolean; error?: string }
 
 /** Crea las NC de lo hallado y avisa por correo. SICOM recibe todo aunque el correo falle. */
-export async function informarOperaciones(auditoriaId: string): Promise<ResultadoAviso> {
+export async function informarOperaciones(auditoriaId: string, informe = false): Promise<ResultadoAviso> {
   const { data: { session } } = await supabase.auth.getSession()
   if (!session?.access_token) return { ok: false, nuevos: 0, enSicom: false, error: 'Su sesión expiró: vuelva a entrar.' }
   try {
@@ -61,7 +61,7 @@ export async function informarOperaciones(auditoriaId: string): Promise<Resultad
     const res = await fetch('/api/notificaciones/hallazgos-calidad/', {
       method: 'POST',
       headers: { 'content-type': 'application/json', authorization: `Bearer ${session.access_token}` },
-      body: JSON.stringify({ auditoriaId }),
+      body: JSON.stringify(informe ? { auditoriaId, informe } : { auditoriaId }),
     })
     const j = await res.json().catch(() => ({}))
     return {
