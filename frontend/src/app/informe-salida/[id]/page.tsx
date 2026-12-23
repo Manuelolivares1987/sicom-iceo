@@ -108,6 +108,15 @@ export default function InformeSalidaPage() {
                        puedeCliente={puedeCliente} onVersion={cambiarVersion} />
 }
 
+/** Franja naranjo/verde de la hoja carta del manual de normas gráficas. */
+function Franja() {
+  return (
+    <div className="flex h-1.5" aria-hidden="true">
+      <div className="flex-1 bg-pillado-orange-500" /><div className="flex-1 bg-pillado-green-500" />
+    </div>
+  )
+}
+
 interface InformeVistaProps {
   inf: InformeSalida
   esCliente: boolean
@@ -123,11 +132,15 @@ function InformeVista({ inf, esCliente, puedeCliente, onVersion }: InformeVistaP
     (n, b) => n + b.items.filter((i) => !!i.foto_url && !esPdf(i.foto_url)).length, 0)
 
   return (
-    <div className="mx-auto max-w-[820px] bg-white p-8 text-[13px] leading-relaxed text-gray-900 print:p-0">
+    <div className="mx-auto max-w-[820px] bg-white p-8 text-[13px] leading-relaxed text-[#232121] print:max-w-none print:p-0">
       <style>{`@media print {
         .no-print { display: none !important; }
         .page-break { break-inside: avoid; }
         body { background: white; }
+        @page { size: letter portrait; margin: 12mm 13mm; }
+        html, body { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+        tr { break-inside: avoid; }
+        h2 { break-after: avoid; }
       }`}</style>
 
       <div className="no-print mb-4 flex items-center justify-end gap-2">
@@ -154,24 +167,24 @@ function InformeVista({ inf, esCliente, puedeCliente, onVersion }: InformeVistaP
         </button>
       </div>
 
-      {/* Membrete */}
-      <div className="flex items-start justify-between border-b-2 border-gray-800 pb-3">
-        <div>
-          <div className="text-lg font-bold tracking-tight">TRANSPORTES Y SERVICIOS PILLADO</div>
-          <div className="text-[11px] text-gray-600">Arriendo de flota industrial · SICOM-ICEO</div>
-        </div>
+      {/* Membrete según el manual de normas: logo sobre blanco y franja naranjo/verde */}
+      <div className="flex items-center justify-between pb-3">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src="/images/logo_pillado_impresion.png" alt="Pillado Empresas" className="h-16 w-auto" />
         <div className="text-right text-[11px]">
-          <div className="font-mono text-sm font-bold">{inf.folio ?? 'SIN FOLIO'}</div>
-          <div className="text-gray-600">{fechaLarga(inf.fecha)}</div>
+          <div className="text-sm font-bold">{inf.folio ?? 'SIN FOLIO'}</div>
+          <div className="text-[#5A5858]">{fechaLarga(inf.fecha)}</div>
         </div>
       </div>
+      <Franja />
 
-      <h1 className="mt-5 text-center text-base font-bold uppercase tracking-wide">
-        Informe de salida a arriendo
-      </h1>
-      <div className={`mt-2 rounded border px-3 py-2 text-center text-sm font-semibold ${
-        aprobado ? 'border-green-400 bg-green-50 text-green-800'
-                 : 'border-red-400 bg-red-50 text-red-800'}`}>
+      <div className="mt-5 text-[11px] font-bold uppercase text-pillado-orange-700">
+        {[eq.patente ?? eq.codigo, eq.nombre].filter(Boolean).join('  /  ')}
+      </div>
+      <h1 className="text-2xl font-bold">Informe de salida a arriendo</h1>
+      <div className={`mt-3 border-l-4 px-3 py-2 text-sm font-bold ${
+        aprobado ? 'border-pillado-green-500 bg-pillado-green-50 text-pillado-green-700'
+                 : 'border-red-600 bg-red-50 text-red-800'}`}>
         {RESULTADO_LABEL[inf.resultado] ?? inf.resultado}
       </div>
 
@@ -179,37 +192,37 @@ function InformeVista({ inf, esCliente, puedeCliente, onVersion }: InformeVistaP
       <table className="mt-5 w-full border-collapse text-[12px]">
         <tbody>
           <tr>
-            <td className="w-32 border bg-gray-50 px-2 py-1 font-semibold">Equipo</td>
+            <td className="w-32 border bg-[#F4F4F4] px-2 py-1 font-semibold">Equipo</td>
             <td className="border px-2 py-1">{eq.patente ?? eq.codigo} · {eq.nombre ?? '—'}</td>
-            <td className="w-32 border bg-gray-50 px-2 py-1 font-semibold">Código</td>
+            <td className="w-32 border bg-[#F4F4F4] px-2 py-1 font-semibold">Código</td>
             <td className="border px-2 py-1">{eq.codigo ?? '—'}</td>
           </tr>
           <tr>
-            <td className="border bg-gray-50 px-2 py-1 font-semibold">Marca / Modelo</td>
+            <td className="border bg-[#F4F4F4] px-2 py-1 font-semibold">Marca / Modelo</td>
             <td className="border px-2 py-1">{[eq.marca, eq.modelo].filter(Boolean).join(' ') || '—'}</td>
-            <td className="border bg-gray-50 px-2 py-1 font-semibold">Año</td>
+            <td className="border bg-[#F4F4F4] px-2 py-1 font-semibold">Año</td>
             <td className="border px-2 py-1">{eq.anio ?? '—'}</td>
           </tr>
           <tr>
-            <td className="border bg-gray-50 px-2 py-1 font-semibold">Kilometraje</td>
+            <td className="border bg-[#F4F4F4] px-2 py-1 font-semibold">Kilometraje</td>
             <td className="border px-2 py-1">{eq.kilometraje != null ? `${eq.kilometraje.toLocaleString('es-CL')} km` : '—'}</td>
-            <td className="border bg-gray-50 px-2 py-1 font-semibold">Horas de uso</td>
+            <td className="border bg-[#F4F4F4] px-2 py-1 font-semibold">Horas de uso</td>
             <td className="border px-2 py-1">{eq.horas_uso != null ? `${eq.horas_uso} h` : '—'}</td>
           </tr>
           <tr>
-            <td className="border bg-gray-50 px-2 py-1 font-semibold">Cliente / Contrato</td>
+            <td className="border bg-[#F4F4F4] px-2 py-1 font-semibold">Cliente / Contrato</td>
             <td className="border px-2 py-1">{[eq.cliente, eq.contrato].filter(Boolean).join(' · ') || '—'}</td>
-            <td className="border bg-gray-50 px-2 py-1 font-semibold">Faena</td>
+            <td className="border bg-[#F4F4F4] px-2 py-1 font-semibold">Faena</td>
             <td className="border px-2 py-1">{eq.faena ?? '—'}</td>
           </tr>
           <tr>
-            <td className="border bg-gray-50 px-2 py-1 font-semibold">Vigencia</td>
+            <td className="border bg-[#F4F4F4] px-2 py-1 font-semibold">Vigencia</td>
             <td className="border px-2 py-1">
               {inf.vigente_hasta
                 ? `Hasta el ${fechaCorta(inf.vigente_hasta)} (${inf.dias_vigencia ?? '—'} días)`
                 : '—'}
             </td>
-            <td className="border bg-gray-50 px-2 py-1 font-semibold">Auditor</td>
+            <td className="border bg-[#F4F4F4] px-2 py-1 font-semibold">Auditor</td>
             <td className="border px-2 py-1">{inf.auditor?.nombre ?? '—'}</td>
           </tr>
         </tbody>
@@ -225,8 +238,8 @@ function InformeVista({ inf, esCliente, puedeCliente, onVersion }: InformeVistaP
           ['Fotos', totalFotos],
         ].map(([l, v]) => (
           <div key={String(l)} className="rounded border px-2 py-1">
-            <div className="text-[10px] uppercase text-gray-500">{l}</div>
-            <div className="text-base font-bold">{v as number}</div>
+            <div className="text-[10px] text-[#5A5858]">{l}</div>
+            <div className="text-lg font-bold text-pillado-green-600">{v as number}</div>
           </div>
         ))}
       </div>
@@ -234,7 +247,7 @@ function InformeVista({ inf, esCliente, puedeCliente, onVersion }: InformeVistaP
       {/* Hallazgos primero: es lo que el cliente y el arriendo necesitan ver */}
       {inf.hallazgos.length > 0 && (
         <div className="page-break mt-6">
-          <h2 className="border-b border-gray-300 pb-1 text-sm font-bold uppercase">
+          <h2 className="border-b-2 border-pillado-green-500 pb-1 text-base font-bold">
             Hallazgos ({inf.hallazgos.length})
           </h2>
           <div className="mt-2 space-y-2">
@@ -262,12 +275,12 @@ function InformeVista({ inf, esCliente, puedeCliente, onVersion }: InformeVistaP
       {/* Pendientes diferidos */}
       {inf.pendientes.length > 0 && (
         <div className="page-break mt-6">
-          <h2 className="border-b border-gray-300 pb-1 text-sm font-bold uppercase">
+          <h2 className="border-b-2 border-pillado-green-500 pb-1 text-base font-bold">
             Pendientes con plazo ({inf.pendientes.length})
           </h2>
           <table className="mt-2 w-full border-collapse text-[12px]">
             <thead>
-              <tr className="bg-gray-100">
+              <tr className="bg-[#232121] text-white">
                 <th className="border px-2 py-1 text-left">Pendiente</th>
                 <th className="border px-2 py-1 text-left">Sistema</th>
                 <th className="border px-2 py-1 text-left">Severidad</th>
@@ -293,12 +306,12 @@ function InformeVista({ inf, esCliente, puedeCliente, onVersion }: InformeVistaP
       {/* Documentos del equipo */}
       {inf.documentos.length > 0 && (
         <div className="page-break mt-6">
-          <h2 className="border-b border-gray-300 pb-1 text-sm font-bold uppercase">
+          <h2 className="border-b-2 border-pillado-green-500 pb-1 text-base font-bold">
             Documentación del equipo
           </h2>
           <table className="mt-2 w-full border-collapse text-[12px]">
             <thead>
-              <tr className="bg-gray-100">
+              <tr className="bg-[#232121] text-white">
                 <th className="border px-2 py-1 text-left">Documento</th>
                 <th className="border px-2 py-1 text-left">Número</th>
                 <th className="border px-2 py-1 text-left">Entidad</th>
@@ -325,12 +338,12 @@ function InformeVista({ inf, esCliente, puedeCliente, onVersion }: InformeVistaP
 
       {/* Detalle completo del checklist */}
       <div className="mt-6">
-        <h2 className="border-b border-gray-300 pb-1 text-sm font-bold uppercase">
+        <h2 className="border-b-2 border-pillado-green-500 pb-1 text-base font-bold">
           Detalle de la revisión — Check-List Inspección y Recepción V03
         </h2>
         {inf.bloques.map((b) => (
           <div key={b.bloque} className="page-break mt-3">
-            <div className="bg-gray-100 px-2 py-1 text-[12px] font-bold capitalize">
+            <div className="border-l-4 border-pillado-orange-500 bg-[#F4F4F4] px-2 py-1 text-[12px] font-bold first-letter:uppercase">
               {tituloBloque(b.bloque)}
               <span className="ml-2 font-normal text-gray-500">
                 ({b.categoria === 'documentacion' ? 'documentación' : 'técnica'})
@@ -367,13 +380,13 @@ function InformeVista({ inf, esCliente, puedeCliente, onVersion }: InformeVistaP
 
       {inf.observaciones && (
         <div className="page-break mt-6">
-          <h2 className="border-b border-gray-300 pb-1 text-sm font-bold uppercase">Observaciones</h2>
+          <h2 className="border-b-2 border-pillado-green-500 pb-1 text-base font-bold">Observaciones</h2>
           <p className="mt-2 whitespace-pre-line">{inf.observaciones}</p>
         </div>
       )}
       {inf.motivo_rechazo && (
         <div className="page-break mt-6">
-          <h2 className="border-b border-red-300 pb-1 text-sm font-bold uppercase text-red-700">Motivo del rechazo</h2>
+          <h2 className="border-b-2 border-red-600 pb-1 text-base font-bold text-red-700">Motivo del rechazo</h2>
           <p className="mt-2 whitespace-pre-line">{inf.motivo_rechazo}</p>
         </div>
       )}
@@ -381,13 +394,12 @@ function InformeVista({ inf, esCliente, puedeCliente, onVersion }: InformeVistaP
       {/* Declaración + firma */}
       <div className="page-break mt-8 rounded border p-3 text-[12px]">
         <div className="flex items-start gap-2">
-          <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
+          <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-pillado-green-600" />
           <p>
             {aprobado ? (
               <>El equipo individualizado fue revisado según el Check-List de Inspección y Recepción V03 y
               se encuentra <strong>apto para su salida a arriendo</strong>, con la evidencia fotográfica
-              adjunta. La conformidad rige hasta el <strong>{fechaCorta(inf.vigente_hasta)}</strong>;
-              vencida esa fecha, el equipo debe volver a auditarse antes de salir.</>
+              adjunta.</>
             ) : (
               <>El equipo <strong>no fue liberado</strong>: presenta hallazgos que impiden su salida a
               arriendo. Debe resolverse lo indicado y auditarse nuevamente.</>
@@ -417,8 +429,12 @@ function InformeVista({ inf, esCliente, puedeCliente, onVersion }: InformeVistaP
         </div>
       )}
 
-      <div className="mt-8 text-center text-[10px] text-gray-400">
-        Documento generado por SICOM-ICEO · {inf.folio ?? '—'} · {fechaCorta(inf.fecha)}
+      <div className="page-break mt-8">
+        <div className="flex justify-between pb-2 text-[10px] text-[#5A5858]">
+          <span>Pillado Empresas / SICOM-ICEO</span>
+          <span>{inf.folio ?? '—'} / {fechaCorta(inf.fecha)}</span>
+        </div>
+        <Franja />
       </div>
     </div>
   )
