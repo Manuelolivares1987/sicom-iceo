@@ -311,6 +311,8 @@ export function useResolverAuditoria() {
       return data
     },
     onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['informes-salida'] })
+      qc.invalidateQueries({ queryKey: ['nc-auditoria'] })
       qc.invalidateQueries({ queryKey: ['aud-pendientes'] })
       qc.invalidateQueries({ queryKey: ['kpi-calidad-taller'] })
       qc.invalidateQueries({ queryKey: ['flota-vehicular'] })

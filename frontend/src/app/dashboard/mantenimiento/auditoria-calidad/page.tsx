@@ -5,7 +5,7 @@ import { useSearchParams } from 'next/navigation'
 import {
   ShieldCheck, AlertTriangle, CheckCircle2, XCircle, MinusCircle,
   ClipboardList, Clock, PlusCircle, FileWarning, Gauge,
-  Calendar, Truck, Hand, ChevronLeft, ChevronRight, ChevronDown, Play, Trash2, Layers, Save, Camera,
+  Calendar, Truck, Hand, ChevronLeft, ChevronRight, ChevronDown, Play, Trash2, Layers, Save, Camera, FileText,
 } from 'lucide-react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card'
@@ -35,9 +35,13 @@ import {
 } from '@/lib/services/calidad-plan'
 import { subirFirma } from '@/lib/services/verificacion'
 import { subirEvidencia } from '@/lib/image/evidencia'
-import { subirFotoItemAuditoria, getInformesSalida } from '@/lib/services/informe-salida'
+import { subirFotoItemAuditoria } from '@/lib/services/informe-salida'
+import { cerrarNcVerificadas } from '@/lib/services/calidad-avance'
+import { InformarOperaciones } from '@/components/calidad/informar-operaciones'
+import { InformesSalidaLista } from '@/components/calidad/informes-salida-lista'
 import { supabase } from '@/lib/supabase'
 import { cn, errorMessage, todayISO } from '@/lib/utils'
+import { reportarError } from '@/lib/reportar-error'
 import {
   posicionesNeumatico, medicionesDe, parseMedida, bandaBajoUmbral, fueraDeRango, fmt,
   CAMPOS_NEUMATICO, UMBRAL_BANDA_MM, type MedicionNeumatico, type CampoMedicion,
@@ -125,10 +129,10 @@ function AuditoriaCalidadPageInner() {
   const [sel, setSel] = useState<SelAuditoria | null>(null)
   // ?tab=plan abre directo el plan semanal (entrada propia en el sidebar).
   const searchParams = useSearchParams()
-  const [tab, setTab] = useState<'auditorias' | 'plan' | 'salidas' | 'nc' | 'retencion'>('auditorias')
+  const [tab, setTab] = useState<'auditorias' | 'informes' | 'plan' | 'salidas' | 'nc' | 'retencion'>('auditorias')
   useEffect(() => {
     const t = searchParams.get('tab')
-    if (t === 'plan' || t === 'salidas' || t === 'nc' || t === 'retencion') setTab(t)
+    if (t === 'informes' || t === 'plan' || t === 'salidas' || t === 'nc' || t === 'retencion') setTab(t)
   }, [searchParams])
 
   return (
@@ -155,7 +159,7 @@ function AuditoriaCalidadPageInner() {
 
       {/* Tabs: Auditorías | Plan semanal */}
       <div className="-mx-1 flex gap-1 overflow-x-auto border-b px-1">
-        {([['auditorias', 'Auditorías', ShieldCheck], ['plan', 'Plan semanal', Layers], ['retencion', 'Puntos de retención', Hand], ['nc', 'No conformidades', FileWarning], ['salidas', 'Salidas a arriendo', Truck]] as const).map(([id, label, Icon]) => (
+        {([['auditorias', 'Auditorías', ShieldCheck], ['informes', 'Informes de salida', FileText], ['plan', 'Plan semanal', Layers], ['retencion', 'Puntos de retención', Hand], ['nc', 'No conformidades', FileWarning], ['salidas', 'Salidas a arriendo', Truck]] as const).map(([id, label, Icon]) => (
           <button key={id} onClick={() => setTab(id)}
                   className={cn('flex shrink-0 items-center gap-1 whitespace-nowrap px-3 py-2 text-sm font-medium border-b-2 transition-colors',
                     tab === id ? 'border-emerald-600 text-emerald-700' : 'border-transparent text-gray-500 hover:text-gray-700')}>
@@ -164,6 +168,7 @@ function AuditoriaCalidadPageInner() {
         ))}
       </div>
 
+      {tab === 'informes' && <InformesSalidaLista />}
       {tab === 'retencion' && <PuntosRetencionCalidad />}
       {tab === 'nc' && <NcPorEquipoCalidad puedeGestionar={puedeAuditar} />}
       {tab === 'salidas' && <SalidasArriendoCalidad puedeRevisar={puedeAuditar} />}
@@ -317,9 +322,6 @@ function AuditoriaCalidadPageInner() {
               ))}
             </CardContent>
           </Card>
-
-          {/* [MIG263] Informes de salida emitidos: el documento del equipo. */}
-          <InformesSalidaCard />
         </div>
 
         {/* Detalle */}
@@ -696,47 +698,6 @@ function ProgramarTareaCalidadModal({ dias, equipos, inicial, onClose, onDone }:
   )
 }
 
-// [MIG263] Los informes ya emitidos, para encontrarlos sin buscar en la OT.
-function InformesSalidaCard() {
-  const { data: informes = [] } = useQuery({
-    queryKey: ['informes-salida'],
-    queryFn: () => getInformesSalida(15),
-    staleTime: 60_000,
-  })
-  return (
-    <Card>
-      <CardHeader className="pb-2">
-        <CardTitle className="text-base flex items-center gap-2">
-          <ClipboardList className="h-4 w-4" /> Informes de salida ({informes.length})
-        </CardTitle>
-      </CardHeader>
-      <CardContent className="space-y-1.5 max-h-72 overflow-auto">
-        {informes.length === 0 && (
-          <p className="py-3 text-center text-xs text-muted-foreground">
-            Todavía no se emite ninguno. Se genera al aprobar una auditoría.
-          </p>
-        )}
-        {informes.map((i) => (
-          <a key={i.auditoria_id} href={`/informe-salida/${i.auditoria_id}`} target="_blank" rel="noreferrer"
-             className="block rounded border p-2 text-xs hover:bg-muted">
-            <div className="flex items-center justify-between gap-2">
-              <span className="font-semibold">{i.patente ?? i.codigo}</span>
-              <span className="font-mono text-[10px] text-gray-500">{i.folio}</span>
-            </div>
-            <div className="text-[11px] text-muted-foreground">
-              {i.items_ok}/{i.items_total} conformes · {i.fotos} fotos
-              {i.items_no_ok > 0 && <span className="text-red-600"> · {i.items_no_ok} hallazgos</span>}
-              {i.vigente
-                ? <span className="text-green-700"> · vigente</span>
-                : <span className="text-amber-700"> · vencido</span>}
-            </div>
-          </a>
-        ))}
-      </CardContent>
-    </Card>
-  )
-}
-
 interface RemotaInfo {
   enviada_calidad_at: string | null
   taller_externo: string | null
@@ -995,6 +956,10 @@ function AuditoriaDetalle({ sel, puedeAuditar, terreno = false, onDone }: {
         firma_url: firmaUrl,
         dias_vigencia: dias,
       })
+      // Lo que se informó antes y quedó OK no sigue abierto en el taller. La
+      // auditoría ya está cerrada: si esto falla no se presenta como error de cierre.
+      await cerrarNcVerificadas(sel.activo_id, items.map((it) => ({ id: it.id, resultado: itemState(it).resultado })))
+        .catch((e) => reportarError('calidad_nc_verificadas', e, { auditoria: sel.auditoria_id }))
       // [MIG263] Aprobada = informe de salida emitido. Se muestra el folio con
       // el enlace, en vez de cerrar la ficha y dejar al auditor buscándolo.
       const folio = (r as { folio?: string } | null)?.folio
@@ -1178,6 +1143,23 @@ function AuditoriaDetalle({ sel, puedeAuditar, terreno = false, onDone }: {
     </div>
   )
 
+  // Lo hallado llega al taller mientras la auditoría sigue, no recién al cerrarla.
+  const avisoOperaciones = puedeAuditar && items.length > 0 ? (
+    <InformarOperaciones
+      auditoriaId={sel.auditoria_id}
+      activoId={sel.activo_id}
+      items={items.map((it) => ({ id: it.id, resultado: itemState(it).resultado }))}
+      antesDeEnviar={folioEmitido ? undefined : async () => {
+        const hallados = items.filter((it) => estado[it.id]?.resultado === 'no_ok')
+        if (hallados.length === 0) return
+        await guardarAvance.mutateAsync({
+          auditoria_id: sel.auditoria_id,
+          items: hallados.map((it) => ({ id: it.id, ...itemState(it) })),
+        })
+      }}
+    />
+  ) : null
+
   // [MIG263] Aprobada = informe de salida emitido. El aviso reemplaza la ficha
   // completa: arriba de ~190 puntos el auditor no lo veía, volvía a tocar
   // «Aprobar» y recibía un error aunque el equipo ya estaba liberado.
@@ -1202,6 +1184,7 @@ function AuditoriaDetalle({ sel, puedeAuditar, terreno = false, onDone }: {
             Volver a la lista
           </button>
         </div>
+        <div className="mt-3">{avisoOperaciones}</div>
       </div>
     )
   }
@@ -1268,6 +1251,8 @@ function AuditoriaDetalle({ sel, puedeAuditar, terreno = false, onDone }: {
           </div>
         )}
 
+        {avisoOperaciones}
+
         {renderItems(tecnica, 'Calidad técnica')}
         {papelesErr && (
           <p className="text-sm text-red-700">No se pudieron leer los papeles de SICOM: {(papelesErr as Error).message}</p>
@@ -1331,6 +1316,8 @@ function AuditoriaDetalle({ sel, puedeAuditar, terreno = false, onDone }: {
             sinFoto={sinFoto.length}
             onEnviado={() => setEnviadaAhora(true)} />
         )}
+
+        {marcados > 0 && avisoOperaciones}
 
         {/* Cierre */}
         {puedeAuditar && (

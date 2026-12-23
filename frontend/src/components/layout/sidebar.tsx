@@ -310,6 +310,9 @@ const navGroups: NavGroup[] = [
           // semanal y las NC por equipo siguen como pestañas dentro.
           { label: 'Calidad: inspección de salida', href: '/dashboard/mantenimiento/auditoria-calidad', icon: ShieldCheck, module: 'mantenimiento',
             tooltip: 'Informe de salida, plan semanal de Calidad y no conformidades por equipo (pestañas)' },
+          // [23-12-2026] Vuelve una entrada propia: el auditor no encontraba el informe ya emitido.
+          { label: 'Informes de salida', href: '/dashboard/mantenimiento/auditoria-calidad?tab=informes', icon: FileText, module: 'mantenimiento',
+            tooltip: 'Informes de Calidad ya emitidos: buscar la patente, ver, imprimir' },
           { label: 'Firmas de Calidad en la OT', href: '/dashboard/mantenimiento/auditoria-calidad?tab=retencion', icon: ClipboardCheck, module: 'mantenimiento',
             tooltip: 'Puntos de retención: torque, frenos, dirección… que Calidad firma antes de cerrar' },
         ],
