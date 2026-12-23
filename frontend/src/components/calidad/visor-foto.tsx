@@ -63,7 +63,7 @@ export function VisorFoto({ fotos, foto, onCambiar }: VisorFotoProps) {
   return (
     <dialog ref={ref} onClose={() => onCambiar(null)} aria-label="Foto ampliada"
       onKeyDown={(e) => { if (e.key === 'ArrowLeft') mover(-1); if (e.key === 'ArrowRight') mover(1) }}
-      className="no-print m-0 h-dvh max-h-none w-screen max-w-none bg-black/95 p-0 text-white">
+      className="no-print m-0 h-dvh max-h-none w-screen max-w-none bg-black p-0 text-white">
       {foto && (
         <div className="flex h-full flex-col">
           <div className="flex items-start gap-3 p-3">
