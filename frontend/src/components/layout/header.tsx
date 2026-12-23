@@ -39,7 +39,9 @@ const accionDe: Record<string, string> = {
 // resolverse en pantallas distintas. Un papel sin vigencia (MIG413) cuelga de un
 // activo, pero mandarlo al mapa GPS no le sirve a nadie: se arregla en Control
 // documental.
-function rutaAlerta(entidadTipo: string | null, tipo?: string | null, entidadId?: string | null): string {
+function rutaAlerta(entidadTipo: string | null, tipo?: string | null, entidadId?: string | null, rol?: string | null): string {
+  // [MIG790] A Calidad las NC le avisan que el taller ya corrigió: va a verificarlas.
+  if (tipo === 'no_conformidad' && rol === 'auditor_calidad') return '/dashboard/mantenimiento/auditoria-calidad?tab=verificar'
   // [MIG676] Las NC llegan agrupadas por equipo: se abre la bandeja con ese equipo.
   if (tipo === 'no_conformidad' && entidadTipo === 'activo' && entidadId) {
     return `/dashboard/mantenimiento/no-conformidades?activo=${entidadId}`
@@ -118,7 +120,7 @@ export default function Header({ onMenuToggle }: HeaderProps) {
   function abrirAlerta(id: string, entidadTipo: string | null, tipo?: string | null, entidadId?: string | null) {
     marcarLeida.mutate(id)
     setShowNotif(false)
-    router.push(rutaAlerta(entidadTipo, tipo, entidadId))
+    router.push(rutaAlerta(entidadTipo, tipo, entidadId, perfil?.rol))
   }
 
   const displayName = perfil?.nombre_completo ?? 'Usuario'

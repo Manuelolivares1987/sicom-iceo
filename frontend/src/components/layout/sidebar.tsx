@@ -16,6 +16,7 @@ import {
   Landmark,
   LayoutDashboard,
   FileText,
+  CheckCircle2,
   Share2,
   ClipboardList,
   Wrench,
@@ -311,6 +312,8 @@ const navGroups: NavGroup[] = [
           { label: 'Calidad: inspección de salida', href: '/dashboard/mantenimiento/auditoria-calidad', icon: ShieldCheck, module: 'mantenimiento',
             tooltip: 'Informe de salida, plan semanal de Calidad y no conformidades por equipo (pestañas)' },
           // [23-12-2026] Vuelve una entrada propia: el auditor no encontraba el informe ya emitido.
+          { label: 'Correcciones por verificar', href: '/dashboard/mantenimiento/auditoria-calidad?tab=verificar', icon: CheckCircle2, module: 'mantenimiento',
+            tooltip: 'Lo que Calidad informó y el taller ya corrigió, con foto de antes y después' },
           { label: 'Informes de salida', href: '/dashboard/mantenimiento/auditoria-calidad?tab=informes', icon: FileText, module: 'mantenimiento',
             tooltip: 'Informes de Calidad ya emitidos: buscar la patente, ver, imprimir' },
           { label: 'Firmas de Calidad en la OT', href: '/dashboard/mantenimiento/auditoria-calidad?tab=retencion', icon: ClipboardCheck, module: 'mantenimiento',
