@@ -216,14 +216,8 @@ function InformeVista({ inf, esCliente, puedeCliente, onVersion }: InformeVistaP
             <td className="border px-2 py-1">{eq.faena ?? '—'}</td>
           </tr>
           <tr>
-            <td className="border bg-[#F4F4F4] px-2 py-1 font-semibold">Vigencia</td>
-            <td className="border px-2 py-1">
-              {inf.vigente_hasta
-                ? `Hasta el ${fechaCorta(inf.vigente_hasta)} (${inf.dias_vigencia ?? '—'} días)`
-                : '—'}
-            </td>
             <td className="border bg-[#F4F4F4] px-2 py-1 font-semibold">Auditor</td>
-            <td className="border px-2 py-1">{inf.auditor?.nombre ?? '—'}</td>
+            <td className="border px-2 py-1" colSpan={3}>{inf.auditor?.nombre ?? '—'}</td>
           </tr>
         </tbody>
       </table>
