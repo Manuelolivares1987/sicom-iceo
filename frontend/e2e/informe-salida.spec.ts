@@ -33,7 +33,7 @@ for (const version of ['interna', 'cliente']) {
     await expect(logo).toBeVisible({ timeout: 30_000 })
     expect(await logo.evaluate((i: HTMLImageElement) => i.naturalWidth)).toBeGreaterThan(0)
     await expect(page.getByText(/apto para su salida a arriendo/)).toBeVisible()
-    await expect(page.getByText(/conformidad rige|volver a auditarse/)).toHaveCount(0)
+    await expect(page.getByText(/conformidad rige|volver a auditarse|Vigencia|26\/12\/2026/)).toHaveCount(0)
     if (CAPT) await page.pdf({ path: `${CAPT}/informe-${version}.pdf`, preferCSSPageSize: true, printBackground: true })
     await sinPantallaDeError(page)
     expect(erroresJs).toEqual([])
