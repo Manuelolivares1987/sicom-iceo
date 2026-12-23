@@ -106,11 +106,11 @@ test('un punto informado que pasa a OK cierra su NC y si vuelve a fallar la reab
   }
   await conSesion()
   await abrir(page)
-  await page.getByText('Cabina', { exact: true }).click()
+  await page.getByRole('button', { name: 'cabina', exact: true }).click()
   const punto = page.locator('div').filter({ hasText: /Punto 2 del estándar/ }).filter({ has: page.getByRole('button', { name: 'OK', exact: true }) }).last()
   await punto.getByRole('button', { name: 'OK', exact: true }).click()
   await expect.poll(() => fake.tablas.no_conformidades[0].resuelto).toBe(true)
-  await punto.getByRole('button', { name: /^NO OK$/i }).click()
+  await punto.getByRole('button', { name: 'NO OK', exact: true }).click()
   await expect.poll(() => fake.tablas.no_conformidades[0].resuelto).toBe(false)
   await expect(page.getByText('2 hallazgos sin informar al taller').first()).toBeVisible()
 })

@@ -94,7 +94,10 @@ export async function POST(req: Request) {
     cerrada: aud.data.resultado !== 'pendiente',
     url: `${base}/dashboard/mantenimiento/no-conformidades/?activo=${activoId}`,
   })
-  const envio = await sendMail({ to, subject: asunto, html })
+  // Calidad va en copia y recibe las respuestas: la cuenta con que se entra a
+  // SICOM no siempre es un buzón real.
+  const cc = parseRecipients(process.env.CALIDAD_EMAIL_CC)
+  const envio = await sendMail({ to, cc, subject: asunto, html, replyTo: cc[0] })
   if (!envio.ok) {
     console.error('[hallazgos-calidad] correo', envio.error)
     return soloSicom('No se pudo enviar el correo.')

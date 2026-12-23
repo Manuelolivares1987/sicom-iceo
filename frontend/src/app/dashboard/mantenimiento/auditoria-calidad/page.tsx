@@ -1038,9 +1038,9 @@ function AuditoriaDetalle({ sel, puedeAuditar, terreno = false, onDone }: {
             )}
           </div>
           <div className="flex gap-1 shrink-0">
-            <Tg active={st.resultado === 'ok'} c="green" onClick={() => setItem(it, { resultado: 'ok' })}><CheckCircle2 className="h-4 w-4" /></Tg>
-            <Tg active={st.resultado === 'no_ok'} c="red" onClick={() => setItem(it, { resultado: 'no_ok' })}><XCircle className="h-4 w-4" /></Tg>
-            <Tg active={st.resultado === 'na'} c="gray" onClick={() => setItem(it, { resultado: 'na' })}><MinusCircle className="h-4 w-4" /></Tg>
+            <Tg active={st.resultado === 'ok'} c="green" onClick={() => setItem(it, { resultado: 'ok' })} label="OK"><CheckCircle2 className="h-4 w-4" /></Tg>
+            <Tg active={st.resultado === 'no_ok'} c="red" onClick={() => setItem(it, { resultado: 'no_ok' })} label="NO OK"><XCircle className="h-4 w-4" /></Tg>
+            <Tg active={st.resultado === 'na'} c="gray" onClick={() => setItem(it, { resultado: 'na' })} label="No aplica"><MinusCircle className="h-4 w-4" /></Tg>
           </div>
         </div>
         {papel && (
@@ -1478,11 +1478,11 @@ function MedicionesNeumatico({ posiciones, guardadas, resultado, disabled, onCha
   )
 }
 
-function Tg({ active, c, onClick, children }: { active: boolean; c: 'green' | 'red' | 'gray'; onClick: () => void; children: React.ReactNode }) {
+function Tg({ active, c, onClick, label, children }: { active: boolean; label: string; c: 'green' | 'red' | 'gray'; onClick: () => void; children: React.ReactNode }) {
   const colors = {
     green: active ? 'bg-green-600 text-white' : 'text-green-600 border-green-300',
     red: active ? 'bg-red-600 text-white' : 'text-red-600 border-red-300',
     gray: active ? 'bg-gray-500 text-white' : 'text-gray-500 border-gray-300',
   }[c]
-  return <button type="button" onClick={onClick} className={cn('rounded border p-1.5 transition-colors', colors)}>{children}</button>
+  return <button type="button" aria-label={label} aria-pressed={active} onClick={onClick} className={cn('rounded border p-1.5 transition-colors', colors)}>{children}</button>
 }
