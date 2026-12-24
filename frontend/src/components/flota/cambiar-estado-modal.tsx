@@ -30,7 +30,7 @@ import { cargarContratosActivos, crearContratoRapido, type ContratoOption } from
 import { Building2, Plus, MapPin } from 'lucide-react'
 import { LiberacionCalidadAviso } from '@/components/calidad/liberacion-calidad'
 
-type EstadoCodigo = 'A' | 'C' | 'D' | 'H' | 'R' | 'M' | 'T' | 'F' | 'V' | 'U' | 'L' | 'S'
+type EstadoCodigo = 'A' | 'C' | 'D' | 'H' | 'R' | 'M' | 'T' | 'F' | 'V' | 'U' | 'L' | 'S' | 'Q'
 
 // Ubicación real del equipo según el GPS (fn_activo_geocerca_actual)
 type GpsGeo = {
@@ -81,6 +81,7 @@ const ESTADO_OPTIONS: Array<{
   { value: 'V', label: 'V — En Venta',          group: 'no_productivo',  helpText: 'Marcado para baja o venta' },
   { value: 'M', label: 'M — Mantención (>1 día)', group: 'mantencion',   helpText: 'Mantención programada o que dura más de un día' },
   { value: 'T', label: 'T — Taller (correctivo)', group: 'mantencion',   helpText: 'Reparación correctiva, falla operativa' },
+  { value: 'Q', label: 'Q — Control de Calidad', group: 'mantencion',    helpText: 'Taller terminó y espera la revisión de Calidad. Cuenta como no disponible, pero no como falla' },
   { value: 'F', label: 'F — Fuera de Servicio', group: 'mantencion',     helpText: 'Equipo no operativo: documentación vencida, falla mayor o restricción normativa' },
   { value: 'S', label: 'S — Siniestrado / fuera de control', group: 'fuera_control', helpText: 'Robo, pérdida total o incautación. NO cuenta en disponibilidad: se excluye del cálculo en vez de sumarse a los días caídos' },
 ]

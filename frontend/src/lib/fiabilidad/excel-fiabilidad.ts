@@ -11,21 +11,24 @@ import {
   type ActivoFiabilidadDetalle,
   type EstadoDiaCelda,
 } from '@/lib/services/fiabilidad'
+import type { CeldaEstado } from '@/lib/fiabilidad/tiempo-en-estado'
 
-export const ESTADO_ORDEN = ['A', 'C', 'L', 'U', 'D', 'H', 'R', 'M', 'T', 'F', 'V', 'S']
+export const ESTADO_ORDEN = ['A', 'C', 'L', 'U', 'D', 'H', 'R', 'M', 'T', 'Q', 'F', 'V', 'S']
 export const ESTADO_LABELS: Record<string, string> = {
   A: 'Arrendado', C: 'En contrato', D: 'Disponible', H: 'Habilitación', R: 'Recepción',
-  M: 'Mantención', T: 'Taller', F: 'Fuera de servicio', V: 'Venta',
+  M: 'Mantención', T: 'Taller', Q: 'Control de calidad', F: 'Fuera de servicio', V: 'Venta',
   U: 'Uso interno', L: 'Leasing',
   // 'S' está fuera del cálculo de disponibilidad (MIG306), pero se sigue
   // dibujando: el equipo existe y hay que poder verlo en la matriz.
   S: 'Siniestrado / fuera de control',
 }
-const DOWN_LETRAS = new Set(['M', 'T', 'F', 'R', 'H'])
+// 'Q' baja la disponibilidad igual que R y H, pero no es una falla.
+export const DOWN_LETRAS = new Set(['M', 'T', 'F', 'R', 'H', 'Q'])
 const MESES = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic']
 
 export type DetalleCalc = ActivoFiabilidadDetalle & {
   dias_c: number
+  dias_q: number
   utilizacion: number
   fallas_taller: number
   reincidencias: number
@@ -46,28 +49,37 @@ export function calcularIndicadores(
   // Días en estado 'C' (en contrato) por activo — no viene en el detalle (OEE),
   // se cuenta desde la matriz. Cuenta como utilización (A + L + C).
   const diasC = new Map<string, number>()
+  const diasQ = new Map<string, number>()
   // ── Calidad del trabajo (taller): penaliza FALLAS REPETIDAS en el mismo mes ──
   // Una "falla" = un episodio (racha de días consecutivos) en estado M/T/F. Si en
   // un mismo mes calendario hay 2+ episodios, los extra son "reincidencias" y
   // bajan la nota. Calidad = fallas_primarias ÷ fallas_totales (1 si no hay fallas).
-  const downByActivo = new Map<string, string[]>()
+  // 'Q' (control de calidad) no abre una falla, pero tampoco la corta: si Calidad
+  // rechaza y el equipo vuelve al taller, sigue siendo la misma reparación.
+  const downByActivo = new Map<string, Map<string, boolean>>() // fecha → ¿es falla?
   for (const c of matriz) {
     if (!ids.has(c.activo_id)) continue
     if (c.estado_codigo === 'C') diasC.set(c.activo_id, (diasC.get(c.activo_id) ?? 0) + 1)
-    if (c.estado_codigo === 'M' || c.estado_codigo === 'T' || c.estado_codigo === 'F') {
-      const arr = downByActivo.get(c.activo_id) ?? []
-      arr.push(c.fecha.slice(0, 10))
-      downByActivo.set(c.activo_id, arr)
+    if (c.estado_codigo === 'Q') diasQ.set(c.activo_id, (diasQ.get(c.activo_id) ?? 0) + 1)
+    if (['M', 'T', 'F', 'Q'].includes(c.estado_codigo)) {
+      const dias = downByActivo.get(c.activo_id) ?? new Map<string, boolean>()
+      dias.set(c.fecha.slice(0, 10), c.estado_codigo !== 'Q')
+      downByActivo.set(c.activo_id, dias)
     }
   }
   const taller = new Map<string, { fallas: number; reincidencias: number; calidad: number }>()
-  downByActivo.forEach((raw, id) => {
-    const fechas = Array.from(new Set(raw)).sort()
+  downByActivo.forEach((dias, id) => {
+    const fechas = Array.from(dias.keys()).sort()
     const porMes: Record<string, number> = {}
     let prev: number | null = null
+    let fallaAbierta = false
     for (const f of fechas) {
       const t = new Date(f).getTime()
-      if (prev === null || t - prev > 86400000) porMes[f.slice(0, 7)] = (porMes[f.slice(0, 7)] ?? 0) + 1 // nuevo episodio
+      if (prev === null || t - prev > 86400000) fallaAbierta = false
+      if (dias.get(f) && !fallaAbierta) {
+        porMes[f.slice(0, 7)] = (porMes[f.slice(0, 7)] ?? 0) + 1 // nuevo episodio
+        fallaAbierta = true
+      }
       prev = t
     }
     const fallas = Object.values(porMes).reduce((a, b) => a + b, 0)
@@ -84,7 +96,7 @@ export function calcularIndicadores(
     const t = taller.get(d.activo_id)
     const calidadTaller = t?.calidad ?? 1
     return {
-      ...d, dias_c: c, utilizacion: util,
+      ...d, dias_c: c, dias_q: diasQ.get(d.activo_id) ?? 0, utilizacion: util,
       fallas_taller: t?.fallas ?? 0,
       reincidencias: t?.reincidencias ?? 0,
       calidad_taller: calidadTaller,
@@ -157,8 +169,8 @@ function cuentaLetras(matriz: EstadoDiaCelda[]): Map<string, Record<string, numb
 }
 
 // Días por letra desde la matriz diaria (incluye todas las letras: A..V).
-// UP = A,C,L,U,D,V ; DOWN = M,T,F,R,H (down operacional, incluye recepción
-// y habilitación). Suma de letras = días observados.
+// UP = A,C,L,U,D,V ; DOWN = M,T,F,R,H,Q (down operacional, incluye recepción,
+// habilitación y control de calidad). Suma de letras = días observados.
 function filaEquipo(e: DetalleCalc, cuenta: Record<string, number>, code: string | undefined) {
   const porLetra = Object.fromEntries(ESTADO_ORDEN.map((s) => [`dias_${s.toLowerCase()}`, cuenta[s] ?? 0]))
   const upCalc = ESTADO_ORDEN.reduce((a, s) => a + (DOWN_LETRAS.has(s) ? 0 : (cuenta[s] ?? 0)), 0)
@@ -214,6 +226,66 @@ export async function exportarExcelConsolidado(
   for (const e of rows) ws.addRow(filaEquipo(e, cuenta.get(e.activo_id) ?? {}, estado.get(e.activo_id)))
   encabezado(ws)
   await bajar(wb, `fiabilidad_equipos_${fechaInicio}_a_${fechaFin}.xlsx`)
+}
+
+/** Agrega o quita un valor de la selección (torta con varios estados a la vez). */
+export const alternar = (seleccion: string[], valor: string): string[] =>
+  seleccion.includes(valor) ? seleccion.filter((v) => v !== valor) : [...seleccion, valor]
+
+// ── Excel comercial ─────────────────────────────────────────────────────────
+// Solo las columnas que Comercial marcó en amarillo (24-12-2026). Lo usan el
+// tablero y el reporte del enlace: una lista, para que no entreguen distinto.
+export type EquipoComercial = {
+  activo_id: string
+  patente: string
+  equipamiento?: string | null
+  marca?: string | null
+  modelo?: string | null
+  anio?: number | null
+  capacidad?: string | null
+  ubicacion?: string | null
+  cliente?: string | null
+  ult_lugar?: string | null
+}
+const ESTADOS_COMERCIAL = ['A', 'C', 'L', 'U', 'D', 'M', 'T', 'Q', 'F', 'H', 'R', 'V']
+
+export async function libroComercial(equipos: EquipoComercial[], matriz: CeldaEstado[]) {
+  const ExcelJS = (await import('exceljs')).default
+  const wb = new ExcelJS.Workbook()
+  const ws = wb.addWorksheet('Equipos')
+  ws.columns = [
+    { header: 'Patente', key: 'patente', width: 12 },
+    { header: 'Equipamiento', key: 'equipamiento', width: 30 },
+    { header: 'Marca', key: 'marca', width: 16 },
+    { header: 'Modelo', key: 'modelo', width: 18 },
+    { header: 'Año', key: 'anio', width: 8 },
+    { header: 'Capacidad', key: 'capacidad', width: 20 },
+    { header: 'Estado del día', key: 'estado_dia', width: 24 },
+    { header: 'Ubicación (planificador)', key: 'ubicacion', width: 30 },
+    { header: 'Cliente actual', key: 'cliente', width: 34 },
+    { header: 'Últ. arriendo lugar', key: 'ult_lugar', width: 22 },
+    ...ESTADOS_COMERCIAL.map((s) => ({ header: `${s} — ${ESTADO_LABELS[s]}`, key: `dias_${s}`, width: 14 })),
+  ]
+  const celdas = matriz.map((c) => ({ ...c, estado_codigo: c.estado, fecha: c.fecha.slice(0, 10) }))
+  const cuenta = cuentaLetras(celdas)
+  const estado = estadoUltimoDia(celdas, new Set(equipos.map((e) => e.activo_id)))
+  for (const e of equipos) {
+    const code = estado.get(e.activo_id)
+    const dias = cuenta.get(e.activo_id) ?? {}
+    ws.addRow({
+      ...e,
+      estado_dia: code ? `${code} — ${ESTADO_LABELS[code] ?? code}` : '—',
+      ...Object.fromEntries(ESTADOS_COMERCIAL.map((s) => [`dias_${s}`, dias[s] ?? 0])),
+    })
+  }
+  encabezado(ws)
+  return wb
+}
+
+export async function exportarExcelComercial(
+  equipos: EquipoComercial[], matriz: CeldaEstado[], fechaInicio: string, fechaFin: string,
+) {
+  await bajar(await libroComercial(equipos, matriz), `flota_comercial_${fechaInicio}_a_${fechaFin}.xlsx`)
 }
 
 /** Meses calendario dentro del rango, recortados a sus bordes. */

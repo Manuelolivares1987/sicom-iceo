@@ -13,6 +13,7 @@ const estadoCodigoEnum = z.enum([
   'R', // En Recepcion
   'M', // Mantencion
   'T', // Taller (correctivo)
+  'Q', // Control de Calidad
   'F', // Fuera de Servicio
   'V', // En Venta
   'U', // Uso Interno

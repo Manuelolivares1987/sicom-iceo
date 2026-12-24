@@ -336,6 +336,7 @@ export const ESTADO_DIARIO_LABELS: Record<string, string> = {
   R: 'En Recepción',
   M: 'Mantención (>1 día)',
   T: 'Mantención (<1 día)',
+  Q: 'Control de Calidad',
   F: 'Fuera de Servicio',
   V: 'En Venta',
   U: 'Uso Interno',
@@ -350,6 +351,7 @@ export const ESTADO_DIARIO_COLORS: Record<string, string> = {
   R: 'bg-purple-500 text-white',
   M: 'bg-orange-500 text-white',
   T: 'bg-yellow-500 text-yellow-900',
+  Q: 'bg-pink-600 text-white',
   F: 'bg-red-600 text-white',
   V: 'bg-gray-500 text-white',
   U: 'bg-cyan-600 text-white',
@@ -358,7 +360,7 @@ export const ESTADO_DIARIO_COLORS: Record<string, string> = {
 
 export const ESTADO_DIARIO_SHORT: Record<string, string> = {
   A: 'A', C: 'C', D: 'D', H: 'H', R: 'R', M: 'M',
-  T: 'T', F: 'F', V: 'V', U: 'U', L: 'L',
+  T: 'T', Q: 'Q', F: 'F', V: 'V', U: 'U', L: 'L',
 }
 
 export const OEE_CLASSIFICATION_COLORS: Record<string, string> = {
@@ -466,7 +468,7 @@ export async function getEquiposPorFechaEstado(
 export interface HistorialMesActivo {
   mes: string  // YYYY-MM
   A: number; D: number; H: number; R: number; V: number
-  U: number; L: number; M: number; T: number; F: number
+  U: number; L: number; M: number; T: number; Q: number; F: number
   total: number
 }
 
@@ -492,7 +494,7 @@ export async function getHistorialEstadosActivo(
     if (!map.has(mes)) {
       map.set(mes, {
         mes, A: 0, D: 0, H: 0, R: 0, V: 0,
-        U: 0, L: 0, M: 0, T: 0, F: 0, total: 0,
+        U: 0, L: 0, M: 0, T: 0, Q: 0, F: 0, total: 0,
       })
     }
     const b = map.get(mes)!

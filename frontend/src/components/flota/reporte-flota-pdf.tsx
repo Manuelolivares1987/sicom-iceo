@@ -20,12 +20,12 @@ export interface ReporteFlotaData {
 
 const LABEL: Record<string, string> = {
   A: 'Arrendado', C: 'En contrato', D: 'Disponible', H: 'Habilitación', R: 'Recepción',
-  M: 'Mantención', T: 'Taller', F: 'Fuera de servicio', V: 'Venta', U: 'Uso interno', L: 'Leasing',
+  M: 'Mantención', T: 'Taller', Q: 'Control de calidad', F: 'Fuera de servicio', V: 'Venta', U: 'Uso interno', L: 'Leasing',
 }
-const ORDEN = ['A', 'C', 'L', 'U', 'D', 'M', 'T', 'F', 'H', 'R', 'V']
+const ORDEN = ['A', 'C', 'L', 'U', 'D', 'M', 'T', 'Q', 'F', 'H', 'R', 'V']
 const COLOR: Record<string, string> = {
   A: '#16A34A', C: '#15803D', L: '#4F46E5', U: '#0891B2', D: '#2563EB',
-  M: '#F59E0B', T: '#FB923C', F: '#DC2626', H: '#A855F7', R: '#06B6D4', V: '#9333EA',
+  M: '#F59E0B', T: '#FB923C', Q: '#DB2777', F: '#DC2626', H: '#A855F7', R: '#06B6D4', V: '#9333EA',
 }
 
 const s = StyleSheet.create({
