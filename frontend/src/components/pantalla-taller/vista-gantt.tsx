@@ -17,7 +17,7 @@ export const ALTO_CABECERA_GANTT = 92
 
 const ESTADO_CAMION: Record<string, string> = {
   M: 'Mantención', T: 'Taller', F: 'Fuera de servicio', A: 'Arrendado', C: 'Contrato', D: 'Disponible',
-  U: 'Uso interno', L: 'Leasing', H: 'Habilitación', R: 'Recepción', V: 'En venta', S: 'Siniestrado',
+  U: 'Uso interno', L: 'Leasing', H: 'Habilitación', R: 'Recepción', V: 'En venta', S: 'Siniestrado', Q: 'Control de calidad',
 }
 
 const ESTILO_BARRA: Record<VistaBarra, React.CSSProperties> = {

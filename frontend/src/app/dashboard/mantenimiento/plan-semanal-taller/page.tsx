@@ -79,6 +79,7 @@ const ESTADO_INFO: Record<string, { label: string; cls: string }> = {
   M: { label: 'Mantención',     cls: 'bg-amber-100 text-amber-800' },
   F: { label: 'Fuera servicio', cls: 'bg-red-100 text-red-800' },
   T: { label: 'Taller',         cls: 'bg-orange-100 text-orange-800' },
+  Q: { label: 'Control calidad', cls: 'bg-pink-100 text-pink-800' },
   A: { label: 'Arrendado',      cls: 'bg-green-100 text-green-700' },
   C: { label: 'En contrato',    cls: 'bg-green-100 text-green-700' },
   D: { label: 'Disponible',     cls: 'bg-blue-100 text-blue-700' },

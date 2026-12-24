@@ -17,6 +17,7 @@ import { useRequireAuth } from '@/hooks/use-require-auth'
 import {
   useFiabilidadFlota, useDetalleFiabilidadFlota, useMatrizEstadosFlota, useExcluidosFiabilidad,
 } from '@/hooks/use-fiabilidad'
+import { TiempoControlCalidad } from '@/components/fiabilidad/tiempo-control-calidad'
 import { AvisoFueraDeCalculo } from '@/components/fiabilidad/aviso-fuera-de-calculo'
 import {
   CATEGORIA_LABELS,
@@ -27,43 +28,43 @@ import {
 import { todayISO } from '@/lib/utils'
 import { copiarReporteFiabilidad } from '@/lib/reporte-fiabilidad-email'
 import {
-  calcularIndicadores, exportarExcelConsolidado, exportarExcelMensual,
+  alternar, calcularIndicadores, exportarExcelComercial, exportarExcelConsolidado, exportarExcelMensual,
 } from '@/lib/fiabilidad/excel-fiabilidad'
 
 // ─── Paleta ─────────────────────────────────────────────
 // ─── Estados diarios de flota (Confiabilidad) ───────────
 const ESTADO_COLORES: Record<string, string> = {
   A: '#16A34A', C: '#15803D', L: '#4F46E5', U: '#0891B2', D: '#2563EB',
-  H: '#A855F7', R: '#06B6D4', M: '#F59E0B', T: '#FB923C', F: '#DC2626', V: '#9333EA',
+  H: '#A855F7', R: '#06B6D4', M: '#F59E0B', T: '#FB923C', Q: '#DB2777', F: '#DC2626', V: '#9333EA',
   S: '#64748B',
 }
 const ESTADO_LABELS: Record<string, string> = {
   A: 'Arrendado', C: 'En contrato', D: 'Disponible', H: 'Habilitación', R: 'Recepción',
-  M: 'Mantención', T: 'Taller', F: 'Fuera de servicio', V: 'Venta',
+  M: 'Mantención', T: 'Taller', Q: 'Control de calidad', F: 'Fuera de servicio', V: 'Venta',
   U: 'Uso interno', L: 'Leasing',
   // 'S' está fuera del cálculo de disponibilidad (MIG306), pero se sigue
   // dibujando: el equipo existe y hay que poder verlo en la matriz.
   S: 'Siniestrado / fuera de control',
 }
-const ESTADO_ORDEN = ['A', 'C', 'L', 'U', 'D', 'H', 'R', 'M', 'T', 'F', 'V', 'S']
+const ESTADO_ORDEN = ['A', 'C', 'L', 'U', 'D', 'H', 'R', 'M', 'T', 'Q', 'F', 'V', 'S']
 
 // ─── Categorías de la torta/tabla: cada equipo se clasifica por su ESTADO del
 // último día (un estado = una categoría). Es la vista que ve la organización. ──
 const ESTADO_A_CATEGORIA: Record<string, string> = {
   A: 'Arriendo comercial', C: 'Contratos', D: 'Disponible', L: 'Leasing operativo',
   U: 'Uso interno', V: 'Venta', M: 'Mantención', T: 'Taller', F: 'Fuera de servicio',
-  H: 'Habilitación', R: 'Recepción', S: 'Fuera de flota',
+  H: 'Habilitación', R: 'Recepción', S: 'Fuera de flota', Q: 'Control de calidad',
 }
 const CATEGORIA_ORDEN = [
   'Arriendo comercial', 'Contratos', 'Leasing operativo', 'Uso interno', 'Disponible',
-  'Mantención', 'Taller', 'Fuera de servicio', 'Habilitación', 'Recepción', 'Venta',
+  'Mantención', 'Taller', 'Control de calidad', 'Fuera de servicio', 'Habilitación', 'Recepción', 'Venta',
   'Fuera de flota',
 ]
 const CATEGORIA_COLOR: Record<string, string> = {
   'Arriendo comercial': '#16A34A', 'Contratos': '#15803D', 'Leasing operativo': '#4F46E5',
   'Uso interno': '#0891B2', 'Disponible': '#2563EB', 'Mantención': '#F59E0B',
   'Taller': '#FB923C', 'Fuera de servicio': '#DC2626', 'Habilitación': '#A855F7',
-  'Recepción': '#06B6D4', 'Venta': '#9333EA', 'Fuera de flota': '#64748B',
+  'Recepción': '#06B6D4', 'Venta': '#9333EA', 'Control de calidad': '#DB2777', 'Fuera de flota': '#64748B',
 }
 
 // ─── Helpers ───────────────────────────────────────────
@@ -110,7 +111,7 @@ export function FiabilidadAnalisis({ readOnly = false }: { readOnly?: boolean } 
   const [fechaInicio, setFechaInicio] = useState(primerDiaMes)
   const [fechaFin, setFechaFin] = useState(todayISO())
   const [filtroCat, setFiltroCat] = useState<CategoriaUso | 'todas'>('todas')
-  const [filtroEstado, setFiltroEstado] = useState<string | null>(null) // bucket de la torta
+  const [filtroEstados, setFiltroEstados] = useState<string[]>([]) // buckets de la torta; vacío = todos
   const [equipoSel, setEquipoSel] = useState<string | null>(null)
   const [copiaMsg, setCopiaMsg] = useState<string | null>(null)
 
@@ -239,13 +240,13 @@ export function FiabilidadAnalisis({ readOnly = false }: { readOnly?: boolean } 
   const detallesFiltrados = useMemo(() => {
     let rows = detallesCalc
     if (filtroCat !== 'todas') rows = rows.filter((d) => d.categoria_uso === filtroCat)
-    if (filtroEstado) {
+    if (filtroEstados.length > 0) {
       rows = rows.filter(
-        (d) => ESTADO_A_CATEGORIA[estadoActualPorActivo.get(d.activo_id) ?? ''] === filtroEstado,
+        (d) => filtroEstados.includes(ESTADO_A_CATEGORIA[estadoActualPorActivo.get(d.activo_id) ?? ''] ?? ''),
       )
     }
     return rows
-  }, [detallesCalc, filtroCat, filtroEstado, estadoActualPorActivo])
+  }, [detallesCalc, filtroCat, filtroEstados, estadoActualPorActivo])
 
   // ─── Rankings ──────────────────────────────────────────
   const top5Criticos = useMemo(
@@ -333,7 +334,17 @@ export function FiabilidadAnalisis({ readOnly = false }: { readOnly?: boolean } 
       }
     })
   }, [detallesCalc, estadoActualPorActivo])
-  const toggleBucket = (key: string) => setFiltroEstado((prev) => (prev === key ? null : key))
+  const toggleBucket = (key: string) => setFiltroEstados((prev) => alternar(prev, key))
+  const apagado = (key: string) => filtroEstados.length > 0 && !filtroEstados.includes(key)
+
+  const celdas = useMemo(
+    () => matriz.map((c) => ({ activo_id: c.activo_id, fecha: c.fecha, estado: c.estado_codigo })),
+    [matriz],
+  )
+  const exportarComercial = () => exportarExcelComercial(
+    detallesFiltrados.map((d) => ({ ...d, anio: d.anio_fabricacion, cliente: d.cliente_actual })),
+    celdas, fechaInicio, fechaFin,
+  )
 
   // ─── Ranking por marca (según indicadores) ──
   const rankingMarcas = useMemo(() => {
@@ -546,11 +557,11 @@ export function FiabilidadAnalisis({ readOnly = false }: { readOnly?: boolean } 
                   <CardTitle className="text-base text-gray-700">
                     Distribución por estado{diasUnicos.length > 0 ? ` · ${diasUnicos[diasUnicos.length - 1]}` : ''}
                   </CardTitle>
-                  <p className="text-[11px] text-gray-400">Equipos por estado del último día. Click para filtrar el detalle.</p>
+                  <p className="text-[11px] text-gray-400">Equipos por estado del último día. Marca uno o varios para filtrar el detalle y los Excel.</p>
                 </div>
-                {filtroEstado && (
-                  <button className="text-xs text-blue-600 hover:underline" onClick={() => setFiltroEstado(null)}>
-                    Limpiar filtro
+                {filtroEstados.length > 0 && (
+                  <button className="text-xs text-blue-600 hover:underline" onClick={() => setFiltroEstados([])}>
+                    Limpiar filtro ({filtroEstados.length})
                   </button>
                 )}
               </CardHeader>
@@ -570,7 +581,7 @@ export function FiabilidadAnalisis({ readOnly = false }: { readOnly?: boolean } 
                       >
                         {distribucionCategoria.map((e) => (
                           <Cell key={e.key} fill={e.color}
-                            opacity={filtroEstado && filtroEstado !== e.key ? 0.3 : 1} />
+                            opacity={apagado(e.key) ? 0.3 : 1} />
                         ))}
                       </Pie>
                       <Tooltip formatter={(v: number, n: string) => [`${v} equipos`, n]} />
@@ -582,8 +593,9 @@ export function FiabilidadAnalisis({ readOnly = false }: { readOnly?: boolean } 
                     <button
                       key={e.key}
                       onClick={() => toggleBucket(e.key)}
+                      aria-pressed={filtroEstados.includes(e.key)}
                       className="flex items-center gap-1 text-[11px] text-gray-700 hover:underline"
-                      style={{ opacity: filtroEstado && filtroEstado !== e.key ? 0.4 : 1 }}
+                      style={{ opacity: apagado(e.key) ? 0.4 : 1 }}
                     >
                       <span className="inline-block h-3 w-3 rounded-sm" style={{ background: e.color }} />
                       {e.name}: <b>{e.value}</b>
@@ -631,6 +643,8 @@ export function FiabilidadAnalisis({ readOnly = false }: { readOnly?: boolean } 
               </CardContent>
             </Card>
           </div>
+
+          <TiempoControlCalidad equipos={detalles} matriz={celdas} />
 
           {/* ─── Rankings (Bar charts horizontales) ─── */}
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
@@ -768,8 +782,11 @@ export function FiabilidadAnalisis({ readOnly = false }: { readOnly?: boolean } 
                     · filtro: {CATEGORIA_LABELS[filtroCat as CategoriaUso]}
                   </span>
                 )}
+                {filtroEstados.length > 0 && (
+                  <span className="ml-2 text-xs text-gray-500">· estados: {filtroEstados.join(', ')}</span>
+                )}
               </CardTitle>
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <select
                   className="h-9 rounded border border-gray-300 px-2 text-sm"
                   value={filtroCat}
@@ -788,6 +805,14 @@ export function FiabilidadAnalisis({ readOnly = false }: { readOnly?: boolean } 
                   title="Exporta toda la información de cada patente a Excel"
                 >
                   ⬇ Exportar a Excel ({detallesFiltrados.length})
+                </button>
+                <button
+                  onClick={exportarComercial}
+                  disabled={detallesFiltrados.length === 0}
+                  className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-green-600 bg-white px-3 text-sm font-semibold text-green-700 hover:bg-green-50 disabled:opacity-50"
+                  title="Solo las columnas para Comercial: equipo, estado, ubicación, cliente y días por estado"
+                >
+                  ⬇ Excel comercial ({detallesFiltrados.length})
                 </button>
                 <button
                   onClick={exportarMensual}
@@ -817,6 +842,7 @@ export function FiabilidadAnalisis({ readOnly = false }: { readOnly?: boolean } 
                     <th className="px-2 py-2 text-right">L</th>
                     <th className="px-2 py-2 text-right">M</th>
                     <th className="px-2 py-2 text-right">T</th>
+                    <th className="px-2 py-2 text-right" title="Control de calidad">Q</th>
                     <th className="px-2 py-2 text-right">F</th>
                     <th className="px-2 py-2 text-right">UP</th>
                     <th className="px-2 py-2 text-right">DOWN</th>
@@ -863,6 +889,7 @@ export function FiabilidadAnalisis({ readOnly = false }: { readOnly?: boolean } 
                       <td className="px-2 py-1.5 text-right">{d.dias_l}</td>
                       <td className="px-2 py-1.5 text-right text-amber-700">{d.dias_m}</td>
                       <td className="px-2 py-1.5 text-right text-amber-700">{d.dias_t}</td>
+                      <td className="px-2 py-1.5 text-right text-pink-700">{d.dias_q}</td>
                       <td className="px-2 py-1.5 text-right text-red-700">{d.dias_f}</td>
                       <td className="px-2 py-1.5 text-right text-green-700">{d.dias_up}</td>
                       <td className="px-2 py-1.5 text-right text-red-700">{d.dias_down}</td>
@@ -891,7 +918,7 @@ export function FiabilidadAnalisis({ readOnly = false }: { readOnly?: boolean } 
                   ))}
                   {detallesFiltrados.length === 0 && (
                     <tr>
-                      <td colSpan={23} className="py-6 text-center text-gray-400">
+                      <td colSpan={24} className="py-6 text-center text-gray-400">
                         Sin equipos en esa categoría con datos en el período
                       </td>
                     </tr>
@@ -900,8 +927,8 @@ export function FiabilidadAnalisis({ readOnly = false }: { readOnly?: boolean } 
               </table>
               <div className="mt-2 space-y-1 text-[11px] text-gray-400">
                 <p>
-                  Columnas día-estado (nº de días): A=Arrendado · D=Disponible · U=Uso Interno · L=Leasing · M=Mantención (&gt;1d) · T=Taller (&lt;1d) · F=Fuera de Servicio.
-                  <b className="text-gray-600"> UP (operativo)</b> = A,C,L,U,D,V · <b className="text-gray-600">DOWN (no disponible)</b> = M,T,F,R,H (Habilitación y Recepción bajan la disponibilidad).
+                  Columnas día-estado (nº de días): A=Arrendado · D=Disponible · U=Uso Interno · L=Leasing · M=Mantención (&gt;1d) · T=Taller (&lt;1d) · Q=Control de calidad · F=Fuera de Servicio.
+                  <b className="text-gray-600"> UP (operativo)</b> = A,C,L,U,D,V · <b className="text-gray-600">DOWN (no disponible)</b> = M,T,F,R,H,Q (Habilitación, Recepción y Control de calidad bajan la disponibilidad, sin contar como falla).
                 </p>
                 <p>
                   <b className="text-gray-600">OEE = Disponibilidad Física × Calidad del trabajo</b> (la utilización es comercial y NO entra al OEE):
@@ -926,7 +953,7 @@ export function FiabilidadAnalisis({ readOnly = false }: { readOnly?: boolean } 
               <div className="grid gap-3 text-xs text-gray-600 sm:grid-cols-2 lg:grid-cols-3">
                 <div><b className="text-gray-800">Días-Equipo</b> — total de días observados sumando todos los equipos.<br /><span className="text-gray-400">= Σ (equipos × días del período)</span></div>
                 <div><b className="text-gray-800">Días UP (operativo)</b> — días en que el equipo pudo operar.<br /><span className="text-gray-400">Estados A, C, L, U, D, V</span></div>
-                <div><b className="text-gray-800">Días DOWN (no disponible)</b> — días detenido o en preparación.<br /><span className="text-gray-400">Estados M, T, F, R, H</span></div>
+                <div><b className="text-gray-800">Días DOWN (no disponible)</b> — días detenido o en preparación.<br /><span className="text-gray-400">Estados M, T, F, R, H, Q</span></div>
                 <div><b className="text-gray-800">Disponibilidad Física</b> — % del tiempo operativo.<br /><span className="text-gray-400">= Días UP ÷ Días-Equipo</span></div>
                 <div><b className="text-gray-800">Utilización Bruta</b> — % del tiempo generando ingreso.<br /><span className="text-gray-400">= (Días A + C + L) ÷ Días-Equipo</span></div>
                 <div><b className="text-gray-800">OEE</b> — eficiencia del equipo desde la gestión del taller.<br /><span className="text-gray-400">= Disp. Física × Calidad del trabajo</span></div>

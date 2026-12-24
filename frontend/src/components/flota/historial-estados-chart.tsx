@@ -24,6 +24,7 @@ const COLORS: Record<string, string> = {
   V: '#6B7280',  // Venta — gris
   M: '#F97316',  // Mantención — naranja
   T: '#EAB308',  // Taller — amarillo oscuro
+  Q: '#DB2777',  // Control de calidad — rosado
   F: '#DC2626',  // Fuera servicio — rojo
 }
 
@@ -66,7 +67,7 @@ export function HistorialEstadosChart({ activoId, titulo, year }: Props) {
       out.push(
         map.get(key) ?? {
           mes: key, A: 0, D: 0, H: 0, R: 0, V: 0,
-          U: 0, L: 0, M: 0, T: 0, F: 0, total: 0,
+          U: 0, L: 0, M: 0, T: 0, Q: 0, F: 0, total: 0,
         },
       )
     }
@@ -80,7 +81,7 @@ export function HistorialEstadosChart({ activoId, titulo, year }: Props) {
   }
 
   // Orden visual: los productivos abajo, los DOWN arriba
-  const orden = ['A', 'L', 'U', 'D', 'H', 'R', 'V', 'M', 'T', 'F'] as const
+  const orden = ['A', 'L', 'U', 'D', 'H', 'R', 'V', 'M', 'T', 'Q', 'F'] as const
 
   return (
     <Card>
@@ -134,7 +135,7 @@ export function HistorialEstadosChart({ activoId, titulo, year }: Props) {
         )}
         <p className="mt-1 text-[10px] text-gray-400">
           A = Arrendado · D = Disponible · H = Habilitación · R = Recepción · V = Venta ·
-          U = Uso interno · L = Leasing · M = Mantención &gt;1d · T = Taller &lt;1d · F = Fuera servicio.
+          U = Uso interno · L = Leasing · M = Mantención &gt;1d · T = Taller &lt;1d · Q = Control de calidad · F = Fuera servicio.
         </p>
       </CardContent>
     </Card>

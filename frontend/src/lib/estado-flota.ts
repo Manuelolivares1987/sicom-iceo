@@ -13,7 +13,7 @@
 // ============================================================================
 
 export type EstadoFlotaCodigo =
-  | 'A' | 'C' | 'D' | 'H' | 'R' | 'M' | 'T' | 'F' | 'V' | 'U' | 'L' | 'S' | 'B'
+  | 'A' | 'C' | 'D' | 'H' | 'R' | 'M' | 'T' | 'F' | 'V' | 'U' | 'L' | 'S' | 'B' | 'Q'
 
 export const ESTADO_FLOTA_COLOR: Record<string, string> = {
   A: '#16A34A', // Arrendado
@@ -25,6 +25,7 @@ export const ESTADO_FLOTA_COLOR: Record<string, string> = {
   R: '#06B6D4', // Recepción
   M: '#F59E0B', // Mantención
   T: '#FB923C', // Taller
+  Q: '#DB2777', // Control de calidad
   F: '#DC2626', // Fuera de servicio
   V: '#9333EA', // Venta
   S: '#7F1D1D', // Siniestrado / robado (MIG306)
@@ -39,6 +40,7 @@ export const ESTADO_FLOTA_LABEL: Record<string, string> = {
   R: 'Recepción',
   M: 'Mantención',
   T: 'Taller',
+  Q: 'Control de calidad',
   F: 'Fuera de servicio',
   V: 'Venta',
   U: 'Uso interno',
@@ -50,13 +52,13 @@ export const ESTADO_FLOTA_LABEL: Record<string, string> = {
 // Orden en que se ofrecen al planificador: primero lo comercial, después lo
 // transitorio, al final lo excepcional.
 export const ESTADO_FLOTA_OPCIONES: EstadoFlotaCodigo[] =
-  ['A', 'C', 'D', 'H', 'R', 'M', 'T', 'F', 'U', 'L', 'V', 'S', 'B']
+  ['A', 'C', 'D', 'H', 'R', 'M', 'T', 'Q', 'F', 'U', 'L', 'V', 'S', 'B']
 
 // Cómo se traduce el estado del planificador al estado operativo de la ficha.
 // Mismo mapeo que rpc_confirmar_estado_dia y rpc_actualizar_estado_diario_manual
 // en la base (MIG307). Se replica aquí sólo para explicarlo en pantalla.
 export const ESTADO_FLOTA_A_FICHA: Record<string, 'operativo' | 'en_mantenimiento' | 'fuera_servicio'> = {
-  M: 'en_mantenimiento', T: 'en_mantenimiento', H: 'en_mantenimiento',
+  M: 'en_mantenimiento', T: 'en_mantenimiento', H: 'en_mantenimiento', Q: 'en_mantenimiento',
   F: 'fuera_servicio', S: 'fuera_servicio',
 }
 

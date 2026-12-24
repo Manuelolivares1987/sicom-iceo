@@ -2,11 +2,11 @@ import { supabase } from '@/lib/supabase'
 
 // ── Estados del dia (estado_codigo) ────────────────────────
 export type EstadoCodigo =
-  | 'A' | 'C' | 'D' | 'H' | 'R' | 'M' | 'T' | 'F' | 'V' | 'U' | 'L' | 'S' | 'B'
+  | 'A' | 'C' | 'D' | 'H' | 'R' | 'M' | 'T' | 'F' | 'V' | 'U' | 'L' | 'S' | 'B' | 'Q'
 
 export const ESTADO_CODIGO_LABELS: Record<EstadoCodigo, string> = {
   A: 'Arrendado', C: 'En contrato', D: 'Disponible', H: 'Habilitación',
-  R: 'Recepción', M: 'Mantención', T: 'Taller', F: 'Fuera de servicio',
+  R: 'Recepción', M: 'Mantención', T: 'Taller', Q: 'Control de calidad', F: 'Fuera de servicio',
   V: 'Venta', U: 'Uso interno', L: 'Leasing',
   // 'S' NO cuenta en disponibilidad: se excluye del denominador (MIG306).
   S: 'Siniestrado / fuera de control',
@@ -23,6 +23,7 @@ export const ESTADO_CODIGO_COLORS: Record<EstadoCodigo, string> = {
   R: 'bg-cyan-100 text-cyan-700 border-cyan-300',
   M: 'bg-amber-100 text-amber-700 border-amber-300',
   T: 'bg-orange-100 text-orange-700 border-orange-300',
+  Q: 'bg-fuchsia-600 text-white border-fuchsia-700',
   F: 'bg-red-100 text-red-700 border-red-300',
   V: 'bg-pink-100 text-pink-700 border-pink-300',
   U: 'bg-teal-100 text-teal-700 border-teal-300',
@@ -32,7 +33,7 @@ export const ESTADO_CODIGO_COLORS: Record<EstadoCodigo, string> = {
 }
 
 export const ESTADO_CODIGO_ORDEN: EstadoCodigo[] =
-  ['A', 'C', 'L', 'U', 'D', 'R', 'H', 'M', 'T', 'F', 'V', 'S']
+  ['A', 'C', 'L', 'U', 'D', 'R', 'H', 'M', 'T', 'Q', 'F', 'V', 'S']
 
 // ── Tipos ──────────────────────────────────────────────────
 export interface PropuestaCierreRow {

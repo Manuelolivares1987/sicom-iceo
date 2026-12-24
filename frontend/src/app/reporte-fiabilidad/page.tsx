@@ -4,18 +4,20 @@ import { useEffect, useMemo, useState } from 'react'
 import { PieChart, Pie, Cell, Tooltip, ResponsiveContainer, BarChart, Bar, XAxis, YAxis } from 'recharts'
 import { supabase } from '@/lib/supabase'
 import { AvisoFueraDeCalculo, type FueraDeCalculo } from '@/components/fiabilidad/aviso-fuera-de-calculo'
+import { TiempoControlCalidad } from '@/components/fiabilidad/tiempo-control-calidad'
+import { alternar, DOWN_LETRAS, exportarExcelComercial } from '@/lib/fiabilidad/excel-fiabilidad'
 import { todayISO } from '@/lib/utils'
 
 // ── Estados ────────────────────────────────────────────────
 const COLOR: Record<string, string> = {
   A: '#16A34A', C: '#15803D', L: '#4F46E5', U: '#0891B2', D: '#2563EB',
-  H: '#A855F7', R: '#06B6D4', M: '#F59E0B', T: '#FB923C', F: '#DC2626', V: '#9333EA',
+  H: '#A855F7', R: '#06B6D4', M: '#F59E0B', T: '#FB923C', Q: '#DB2777', F: '#DC2626', V: '#9333EA',
 }
 const LABEL: Record<string, string> = {
   A: 'Arrendado', C: 'En contrato', D: 'Disponible', H: 'Habilitación', R: 'Recepción',
-  M: 'Mantención', T: 'Taller', F: 'Fuera de servicio', V: 'Venta', U: 'Uso interno', L: 'Leasing',
+  M: 'Mantención', T: 'Taller', Q: 'Control de calidad', F: 'Fuera de servicio', V: 'Venta', U: 'Uso interno', L: 'Leasing',
 }
-const ORDEN = ['A', 'C', 'L', 'U', 'D', 'M', 'T', 'F', 'H', 'R', 'V']
+const ORDEN = ['A', 'C', 'L', 'U', 'D', 'M', 'T', 'Q', 'F', 'H', 'R', 'V']
 
 type Categoria = {
   categoria: string | null
@@ -76,7 +78,7 @@ export default function ReporteFiabilidadPublicoPage() {
   const [error, setError] = useState<string | null>(null)
   const [cargando, setCargando] = useState(true)
   const [equipoSel, setEquipoSel] = useState<string | null>(null)
-  const [filtroEstado, setFiltroEstado] = useState<string | null>(null)
+  const [filtroEstados, setFiltroEstados] = useState<string[]>([]) // vacío = todos
   const [msg, setMsg] = useState<string | null>(null)
   // null = verificando sesión; false = sin sesión (el reporte es interno desde MIG186)
   const [sesionOk, setSesionOk] = useState<boolean | null>(null)
@@ -203,9 +205,13 @@ export default function ReporteFiabilidadPublicoPage() {
   }, [data])
 
   const equiposFiltrados = useMemo(
-    () => filtroEstado ? equipos.filter((e) => estadoActual.get(e.activo_id) === filtroEstado) : equipos,
-    [equipos, filtroEstado, estadoActual],
+    () => filtroEstados.length > 0
+      ? equipos.filter((e) => filtroEstados.includes(estadoActual.get(e.activo_id) ?? ''))
+      : equipos,
+    [equipos, filtroEstados, estadoActual],
   )
+  const toggleEstado = (key: string) => setFiltroEstados((prev) => alternar(prev, key))
+  const apagado = (key: string) => filtroEstados.length > 0 && !filtroEstados.includes(key)
 
   const histSel = useMemo(() => {
     if (!equipoSel) return null
@@ -320,10 +326,10 @@ export default function ReporteFiabilidadPublicoPage() {
     ws.getRow(1).font = { bold: true }
     ws.getRow(1).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF0B2A4A' } }
     ws.getRow(1).font = { bold: true, color: { argb: 'FFFFFFFF' } }
-    // DOWN operacional = M,T,F (fallas) + R (recepción) + H (habilitación).
+    // DOWN operacional = M,T,F (fallas) + R (recepción) + H (habilitación)
+    // + Q (control de calidad).
     // UP = A,C,L,U,D,V. (Difiere del UP/DOWN del backend, que solo cuenta M,T,F
     // para MTBF/MTTR; aquí se recalcula desde la matriz para el Excel.)
-    const DOWN_LETRAS = new Set(['M', 'T', 'F', 'R', 'H'])
     for (const e of equiposFiltrados) {
       const code = estadoActual.get(e.activo_id)
       const cuenta = diasPorLetra.get(e.activo_id) ?? {}
@@ -433,16 +439,16 @@ export default function ReporteFiabilidadPublicoPage() {
             </div>
 
             {/* Distribución por estado */}
-            <Card title={`Distribución por estado${diasUnicos.length ? ` · ${diasUnicos[diasUnicos.length - 1]}` : ''} — click para filtrar`}>
+            <Card title={`Distribución por estado${diasUnicos.length ? ` · ${diasUnicos[diasUnicos.length - 1]}` : ''} — marca uno o varios para filtrar`}>
               <div className="grid items-center gap-4 sm:grid-cols-2">
                 <div className="h-56">
                   <ResponsiveContainer width="100%" height="100%">
                     <PieChart>
                       <Pie data={distEstado} cx="50%" cy="50%" innerRadius={48} outerRadius={88} paddingAngle={2}
                         dataKey="value" cursor="pointer" label={({ value }) => `${value}`}
-                        onClick={(d: { key?: string }) => d?.key && setFiltroEstado(filtroEstado === d.key ? null : d.key)}>
+                        onClick={(d: { key?: string }) => d?.key && toggleEstado(d.key)}>
                         {distEstado.map((e) => (
-                          <Cell key={e.key} fill={e.color} opacity={filtroEstado && filtroEstado !== e.key ? 0.3 : 1} />
+                          <Cell key={e.key} fill={e.color} opacity={apagado(e.key) ? 0.3 : 1} />
                         ))}
                       </Pie>
                       <Tooltip formatter={(v: number, n: string) => [`${v} equipos`, n]} />
@@ -451,9 +457,10 @@ export default function ReporteFiabilidadPublicoPage() {
                 </div>
                 <div className="space-y-1">
                   {distEstado.map((e) => (
-                    <button key={e.key} onClick={() => setFiltroEstado(filtroEstado === e.key ? null : e.key)}
+                    <button key={e.key} onClick={() => toggleEstado(e.key)}
+                      aria-pressed={filtroEstados.includes(e.key)}
                       className="flex w-full items-center justify-between rounded px-1 text-sm hover:bg-gray-50"
-                      style={{ opacity: filtroEstado && filtroEstado !== e.key ? 0.4 : 1 }}>
+                      style={{ opacity: apagado(e.key) ? 0.4 : 1 }}>
                       <span className="flex items-center gap-2">
                         <span className="inline-block h-3 w-3 rounded-sm" style={{ background: e.color }} />
                         {e.name} <span className="text-gray-400">({e.key})</span>
@@ -489,6 +496,8 @@ export default function ReporteFiabilidadPublicoPage() {
                 </div>
               </Card>
             )}
+
+            <TiempoControlCalidad equipos={equipos} matriz={matriz} />
 
             {/* Stock de combustible (debajo de la torta) */}
             {combustible.length > 0 && (
@@ -545,7 +554,15 @@ export default function ReporteFiabilidadPublicoPage() {
 
             {/* Detalle por equipo (clickable) */}
             <Card title="Detalle por equipo — click en la patente para ver su historial">
-              <div className="mb-2 flex justify-end">
+              <div className="mb-2 flex flex-wrap justify-end gap-2">
+                <button
+                  onClick={() => exportarExcelComercial(equiposFiltrados, matriz, desde, hasta)}
+                  disabled={equiposFiltrados.length === 0}
+                  className="inline-flex py-1.5 items-center gap-1.5 rounded-lg border border-green-600 bg-white px-3 text-xs font-semibold text-green-700 hover:bg-green-50 disabled:opacity-50"
+                  title="Solo las columnas para Comercial: equipo, estado, ubicación, cliente y días por estado"
+                >
+                  ⬇ Excel comercial ({equiposFiltrados.length})
+                </button>
                 <button
                   onClick={exportarExcel}
                   disabled={equiposFiltrados.length === 0}
@@ -555,12 +572,12 @@ export default function ReporteFiabilidadPublicoPage() {
                   ⬇ Exportar a Excel ({equiposFiltrados.length})
                 </button>
               </div>
-              {filtroEstado && (
+              {filtroEstados.length > 0 && (
                 <div className="mb-2 flex items-center gap-2 text-xs">
                   <span className="rounded bg-blue-50 px-2 py-1 text-blue-700">
-                    Filtro: {LABEL[filtroEstado] ?? filtroEstado} ({equiposFiltrados.length})
+                    Filtro: {filtroEstados.map((s) => LABEL[s] ?? s).join(', ')} ({equiposFiltrados.length})
                   </span>
-                  <button onClick={() => setFiltroEstado(null)} className="text-blue-600 hover:underline">Limpiar filtro</button>
+                  <button onClick={() => setFiltroEstados([])} className="text-blue-600 hover:underline">Limpiar filtro</button>
                 </div>
               )}
               <div className="overflow-x-auto">
@@ -612,7 +629,7 @@ export default function ReporteFiabilidadPublicoPage() {
                       </tr>
                     ))}
                     {equiposFiltrados.length === 0 && (
-                      <tr><td colSpan={11} className="py-6 text-center text-gray-400">Sin equipos en ese estado.</td></tr>
+                      <tr><td colSpan={11} className="py-6 text-center text-gray-400">Sin equipos en los estados elegidos.</td></tr>
                     )}
                   </tbody>
                 </table>

@@ -43,7 +43,7 @@ export const pct = (n: number | null | undefined) =>
 export const ESTADO_LABEL: Record<string, string> = {
   A: 'Arrendado', C: 'En contrato', D: 'Disponible', L: 'Leasing',
   U: 'Uso interno', R: 'Recepción', H: 'Habilitación', M: 'Mantención',
-  T: 'Taller', F: 'Fuera de servicio', V: 'Venta',
+  T: 'Taller', Q: 'Control de calidad', F: 'Fuera de servicio', V: 'Venta',
 }
 
 /**
