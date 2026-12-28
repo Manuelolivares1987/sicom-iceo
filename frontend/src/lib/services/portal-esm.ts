@@ -26,16 +26,22 @@ export type ServicioEsm = {
 
 export type CitaEsm = Pick<ServicioEsm, 'id' | 'fecha' | 'faena' | 'instalacion' | 'patente' | 'tipo'>
 
-/** Trimestre vigente del contrato en una faena, con el criterio del informe semanal. */
-export type CumplimientoEsm = {
-  faena: string
-  trimestre: string
-  unidad: 'servicios' | 'actividades'
+export type AvanceEsm = {
   comprometidos: number
   realizados: number
   firmados: number | null
   pct_realizado: number
   pct_firmado: number | null
+}
+
+/** Trimestre vigente del contrato en una faena, con el criterio del informe semanal. */
+export type CumplimientoEsm = AvanceEsm & {
+  faena: string
+  trimestre: string
+  unidad: 'servicios' | 'actividades'
+  // MIG793: el total abierto como en el contrato. null = la faena no tiene de ese grupo.
+  instalaciones?: AvanceEsm | null
+  camiones?: AvanceEsm | null
 }
 
 export type DatosPortalEsm = {
