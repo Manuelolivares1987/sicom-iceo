@@ -25,8 +25,11 @@ test('Portal ESM: clave temporal → resumen, por firmar, filtros, agenda y sali
     ],
     agenda: [{ id: 'p-1', fecha: '2099-12-21', faena: 'Spence', instalacion: 'Petrolera P1', patente: null, tipo: 'calibracion' }],
     cumplimiento: [
-      { faena: 'Centinela', trimestre: 'Nov-Ene 2026', unidad: 'servicios', comprometidos: 45, realizados: 16, firmados: 12, pct_realizado: 35.6, pct_firmado: 26.7 },
-      { faena: 'Lomas Bayas — Lubricantes', trimestre: 'Oct-Dic 2026', unidad: 'actividades', comprometidos: 60, realizados: 30, firmados: null, pct_realizado: 50, pct_firmado: null },
+      { faena: 'Centinela', trimestre: 'Nov-Ene 2026', unidad: 'servicios', comprometidos: 45, realizados: 16, firmados: 12, pct_realizado: 35.6, pct_firmado: 26.7,
+        instalaciones: { comprometidos: 25, realizados: 10, firmados: 8, pct_realizado: 40, pct_firmado: 32 },
+        camiones: { comprometidos: 20, realizados: 6, firmados: 4, pct_realizado: 30, pct_firmado: 20 } },
+      { faena: 'Lomas Bayas — Lubricantes', trimestre: 'Oct-Dic 2026', unidad: 'actividades', comprometidos: 60, realizados: 30, firmados: null, pct_realizado: 50, pct_firmado: null,
+        instalaciones: { comprometidos: 60, realizados: 30, firmados: null, pct_realizado: 50, pct_firmado: null }, camiones: null },
     ],
   })
 
@@ -46,9 +49,15 @@ test('Portal ESM: clave temporal → resumen, por firmar, filtros, agenda y sali
   await expect(page.getByText(/Petrolera P1, Spence/)).toBeVisible()
   const cumplimiento = page.getByRole('region', { name: 'Cumplimiento del trimestre' })
   await expect(cumplimiento).toContainText('35,6 %')
-  await expect(cumplimiento).toContainText('16 de 45 servicios · 12 con firma')
-  await expect(cumplimiento).toContainText('30 de 60 actividades de la pauta')
-  await expect(cumplimiento.getByText('Firmado por ESM')).toHaveCount(1)
+  await expect(cumplimiento).toContainText('realizado (16 de 45)')
+  const camiones = cumplimiento.getByRole('group', { name: 'Camiones' })
+  await expect(camiones).toHaveCount(1) // Lubricantes no tiene camiones
+  await expect(camiones).toContainText('30 %')
+  await expect(camiones).toContainText('6 de 20 calibraciones · 4 con su firma (20 %)')
+  const instalaciones = cumplimiento.getByRole('group', { name: 'Instalaciones' })
+  await expect(instalaciones.first()).toContainText('10 de 25 servicios · 8 con su firma (32 %)')
+  await expect(instalaciones.last()).toContainText('30 de 60 actividades de la pauta')
+  await expect(instalaciones.last()).not.toContainText('con su firma') // Lubricantes no lleva firma por actividad
   expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0)
   await page.getByRole('button', { name: /1 Falta su firma/ }).click()
   const filas = page.getByRole('region', { name: 'Informes' }).getByRole('listitem')
