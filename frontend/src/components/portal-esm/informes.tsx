@@ -37,7 +37,7 @@ export function FilaServicio({ s, token }: { s: ServicioEsm; token: string }) {
         <div className="flex gap-2">
           <a href={s.informe_url} target="_blank" rel="noreferrer" onClick={() => void registrarDescargaEsm(token, `Abrió ${detalle}`)}
              aria-label={`Ver informe de ${s.instalacion}, ${formatDate(s.fecha)}`}
-             className="inline-flex min-h-11 items-center gap-1.5 rounded-lg bg-slate-900 px-3 text-xs font-semibold text-white hover:bg-slate-800">
+             className="inline-flex min-h-11 items-center gap-1.5 rounded-lg bg-pillado-green-solid px-3 text-xs font-semibold text-white hover:bg-pillado-green-solid-hover">
             <FileText className="h-4 w-4" aria-hidden="true" /> Ver
           </a>
           <a href={urlDescarga(s.informe_url, nombrePdf(s))} onClick={() => void registrarDescargaEsm(token, `Descargó ${detalle}`)}
@@ -107,7 +107,7 @@ export function InformesEsm({ servicios, token, filtro, onFiltro }: {
 
   return (
     <section aria-label="Informes" className="space-y-4">
-      <div className="grid gap-3 rounded-xl bg-white p-4 shadow-sm ring-1 ring-slate-200 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid gap-3 rounded-2xl bg-white p-4 shadow-sm ring-1 ring-slate-200 sm:grid-cols-2 lg:grid-cols-4">
         {selector('faena', 'Faena', unicos(servicios.map((s) => s.faena)).sort().map((f) => [f, f]))}
         {selector('mes', 'Mes', unicos(servicios.map((s) => mesDe(s.fecha))).sort().reverse().map((m) => [m, labelMes(m)]))}
         {selector('tipo', 'Servicio', unicos(servicios.map((s) => s.tipo)).map((t) => [t, labelServicio(t)]))}
@@ -127,12 +127,12 @@ export function InformesEsm({ servicios, token, filtro, onFiltro }: {
       </div>
 
       {filas.length === 0 ? (
-        <div className="rounded-xl bg-white px-4 py-10 text-center text-sm text-slate-600 ring-1 ring-slate-200">
+        <div className="rounded-2xl bg-white px-4 py-10 text-center text-sm text-slate-600 ring-1 ring-slate-200">
           <p>Ningún servicio coincide con esos filtros.</p>
-          <button type="button" onClick={() => onFiltro(FILTRO_VACIO)} className="mt-2 min-h-11 px-3 text-sm font-semibold text-blue-700 underline">Quitar filtros</button>
+          <button type="button" onClick={() => onFiltro(FILTRO_VACIO)} className="mt-2 min-h-11 px-3 text-sm font-semibold text-pillado-green-700 underline">Quitar filtros</button>
         </div>
       ) : (
-        <ul className="divide-y divide-slate-100 rounded-xl bg-white shadow-sm ring-1 ring-slate-200">
+        <ul className="divide-y divide-slate-100 rounded-2xl bg-white shadow-sm ring-1 ring-slate-200">
           {filas.map((s) => <FilaServicio key={s.id} s={s} token={token} />)}
         </ul>
       )}

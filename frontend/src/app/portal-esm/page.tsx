@@ -82,13 +82,14 @@ export default function PortalEsmPage() {
 
   return (
     <div className="min-h-screen bg-slate-100 pb-16">
-      <header className="border-b border-slate-300 bg-white">
-        <div className="mx-auto flex max-w-5xl items-center gap-3 px-4 py-3 sm:px-6">
+      <header className="border-b border-slate-200 bg-white shadow-sm">
+        <div className="flex h-1.5" aria-hidden="true"><div className="flex-1 bg-pillado-orange-500" /><div className="flex-1 bg-pillado-green-500" /></div>
+        <div className="mx-auto flex max-w-6xl items-center gap-3 px-4 py-3 sm:px-6">
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src="/images/logo_empresa_2.png" alt="Pillado Empresas" className="h-9 object-contain" />
           <div className="min-w-0 flex-1">
-            <h1 className="text-sm font-bold leading-tight text-slate-900">Portal ESM</h1>
-            <p className="text-xs text-slate-600">Todas las faenas</p>
+            <h1 className="text-base font-bold leading-tight text-slate-900">Portal ESM</h1>
+            <p className="text-xs text-slate-600">Mantención y calibración · Todas las faenas</p>
           </div>
           <button type="button" onClick={() => setCambiando(true)} aria-label="Cambiar contraseña"
                   className="inline-flex min-h-11 min-w-11 items-center justify-center gap-1 rounded-lg px-2 text-xs font-semibold text-slate-600 hover:bg-slate-100">
@@ -99,17 +100,17 @@ export default function PortalEsmPage() {
             <LogOut className="h-4 w-4" aria-hidden="true" /> Salir
           </button>
         </div>
-        <nav aria-label="Secciones" className="mx-auto flex max-w-5xl gap-1 px-4 sm:px-6">
+        <nav aria-label="Secciones" className="mx-auto flex max-w-6xl gap-1 px-4 sm:px-6">
           {PESTANAS.map(([clave, texto]) => (
             <button key={clave} type="button" onClick={() => ir(clave)} aria-current={pestana === clave ? 'page' : undefined}
-                    className={`min-h-11 flex-1 border-b-4 px-3 text-sm font-semibold sm:flex-none ${pestana === clave ? 'border-blue-700 text-blue-900' : 'border-transparent text-slate-600 hover:text-slate-900'}`}>
+                    className={`min-h-11 flex-1 border-b-4 px-3 text-sm font-semibold sm:flex-none ${pestana === clave ? 'border-pillado-green-500 text-pillado-green-800' : 'border-transparent text-slate-600 hover:text-slate-900'}`}>
               {texto}
             </button>
           ))}
         </nav>
       </header>
 
-      <main className="mx-auto max-w-5xl px-4 py-6 sm:px-6">
+      <main className="mx-auto max-w-6xl px-4 py-6 sm:px-6">
         {datos.isLoading ? (
           <div className="flex justify-center py-20"><Spinner className="h-7 w-7" /></div>
         ) : !datos.data ? (

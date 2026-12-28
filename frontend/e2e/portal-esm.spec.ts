@@ -53,11 +53,11 @@ test('Portal ESM: clave temporal → resumen, por firmar, filtros, agenda y sali
   const camiones = cumplimiento.getByRole('group', { name: 'Camiones' })
   await expect(camiones).toHaveCount(1) // Lubricantes no tiene camiones
   await expect(camiones).toContainText('30 %')
-  await expect(camiones).toContainText('6 de 20 calibraciones · 4 con firma')
+  await expect(camiones).toContainText('6 de 20 calibraciones · 4 con su firma (20 %)')
   const instalaciones = cumplimiento.getByRole('group', { name: 'Instalaciones' })
-  await expect(instalaciones.first()).toContainText('10 de 25 servicios · 8 con firma')
+  await expect(instalaciones.first()).toContainText('10 de 25 servicios · 8 con su firma (32 %)')
   await expect(instalaciones.last()).toContainText('30 de 60 actividades de la pauta')
-  await expect(cumplimiento.getByText('Firmado por ESM')).toHaveCount(2)
+  await expect(instalaciones.last()).not.toContainText('con su firma') // Lubricantes no lleva firma por actividad
   expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0)
   await page.getByRole('button', { name: /1 Falta su firma/ }).click()
   const filas = page.getByRole('region', { name: 'Informes' }).getByRole('listitem')
