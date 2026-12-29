@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { Fragment, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Pencil, Plus, Trash2 } from 'lucide-react'
 import { Card, CardContent } from '@/components/ui/card'
@@ -13,6 +13,7 @@ import {
   guardarRepuestos, parsearRepuestosPegados, puedeEditarPrograma, quitarOperacion, tocaEnServicio,
   type AccionOperacion, type Operacion, type ProgramaModelo, type Repuesto, type RepuestoInput,
 } from '@/lib/services/programa-servicio'
+import { CodigosSoftland } from '@/components/mantenimiento/preventivo/descripcion-softland'
 import { useConfirm } from '@/contexts/confirm-context'
 
 // ============================================================================
@@ -313,7 +314,8 @@ function ModalRepuestos({ op, actuales, puedeEditar, onClose, onListo }: {
             {filas.map((f, i) => {
               const act = actuales.find((a) => a.producto_id && a.producto_id === f.producto_id)
               return (
-                <tr key={i}>
+                <Fragment key={i}>
+                <tr>
                   <td className="py-0.5 pr-1"><input disabled={!puedeEditar} value={f.n_parte ?? ''} onChange={(e) => set(i, 'n_parte', e.target.value)}
                     className="w-full rounded border px-1.5 py-1 font-mono text-xs" /></td>
                   <td className="py-0.5 pr-1"><input disabled={!puedeEditar} value={f.cod_softland ?? ''} onChange={(e) => set(i, 'cod_softland', e.target.value)}
@@ -338,6 +340,10 @@ function ModalRepuestos({ op, actuales, puedeEditar, onClose, onListo }: {
                             className="p-1 text-gray-500 hover:text-red-600"><Trash2 className="h-3.5 w-3.5" /></button>
                   )}</td>
                 </tr>
+                {f.cod_softland && (
+                  <tr><td /><td colSpan={8} className="pb-2"><CodigosSoftland enEdicion rep={{ cod_softland: f.cod_softland, cods_equivalentes: f.cods_equivalentes ?? null }} /></td></tr>
+                )}
+                </Fragment>
               )
             })}
             {filas.length === 0 && (

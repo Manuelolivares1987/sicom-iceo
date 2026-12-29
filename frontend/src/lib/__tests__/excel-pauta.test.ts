@@ -26,9 +26,9 @@ const proyectar = (x: Partial<EquipoPrev> = {}) =>
   proyectarEquipo({ ...equipo, ...x }, OPS, REPS, { cambios: [], ots: [], registros: [{ id: 'r', activo_id: 'a1', operacion_id: 'caja', fecha: '2026-09-01', horas: 1900, nota: null, quien: null }] }, HOY)
 
 /** Lo que vería quien abre el archivo. */
-async function abrir(p: Proyeccion, visita?: Visita) {
+async function abrir(p: Proyeccion, visita?: Visita, descripciones = {}) {
   const wb = new ExcelJS.Workbook()
-  await wb.xlsx.load(await (await libroPauta(p, visita)).xlsx.writeBuffer())
+  await wb.xlsx.load(await (await libroPauta(p, visita, descripciones)).xlsx.writeBuffer())
   const ws = wb.getWorksheet('Pauta')!
   const filas: unknown[][] = []
   ws.eachRow((r) => { filas.push((r.values as unknown[]).slice(1)) })
@@ -39,14 +39,14 @@ async function abrir(p: Proyeccion, visita?: Visita) {
 describe('la pauta de un equipo en Excel', () => {
   it('trae solo lo que toca en la visita, una fila por repuesto', async () => {
     const p = proyectar()
-    const { ws, ficha, tabla } = await abrir(p, p.visitas[0])
+    const { ws, ficha, tabla } = await abrir(p, p.visitas[0], { 'SL-AC': 'ACEITE X / ALT-1' })
     expect(ficha[0][0]).toContain('AAAA-11')
     expect(ficha).toContainEqual(['OT', 'OT-9'])
     expect(tabla).toHaveLength(3)
     expect(tabla[0][0]).toBe('Cambiar aceite')
-    expect(tabla[0].slice(3, 9)).toEqual(['Aceite', 'NP-ac', 'SL-ac', 35, 'L', 'En bodega: 38 L'])
+    expect(tabla[0].slice(3, 10)).toEqual(['Aceite', 'NP-ac', 'SL-ac', 'ACEITE X / ALT-1', 35, 'L', 'En bodega: 38 L'])
     expect(tabla[1][0]).toBeFalsy()
-    expect(tabla[1].slice(3, 9)).toEqual(['Filtro', 'NP-fi', 'SL-fi', 1, 'un', 'Sin stock · hay 3 de un equivalente'])
+    expect(tabla[1].slice(3, 10)).toEqual(['Filtro', 'NP-fi', 'SL-fi', 'sin descripción en Softland', 1, 'un', 'Sin stock · hay 3 de un equivalente'])
     expect(tabla[2][0]).toBe('Engrasar')
     // Editable: nada combinado ni protegido.
     expect(ws.hasMerges).toBe(false)

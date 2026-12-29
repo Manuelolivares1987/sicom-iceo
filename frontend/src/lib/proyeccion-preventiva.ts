@@ -115,7 +115,7 @@ const sumarMeses = (iso: string, m: number) => sumarDias(iso, m * MES)
 const patenteNorm = (p: string | null) => (p ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '')
 const esLubricante = (cod: string) => cod.startsWith('CLU')
 
-const codigosDe = (r: RepuestoPrev) =>
+export const codigosDe = (r: Pick<RepuestoPrev, 'cod_softland' | 'cods_equivalentes'>) =>
   [r.cod_softland, ...(r.cods_equivalentes ?? [])].filter((c): c is string => !!c)
 
 /** Horómetro estimado en una fecha, pasando por los puntos que sí conocemos. */

@@ -29,7 +29,7 @@ function preparar(fake: FakeSupabase) {
   fake.tablas.programa_servicio_operacion = [operacion('op-aceite', 'Motor: aceite y filtro(s), sustituir', 1), operacion('op-secador', 'Cartucho secador de aire, sustituir', 3)]
   fake.tablas.v_programa_repuesto = [
     repuesto('op-aceite', 'CLUACEITE', 'Aceite de motor', { cantidad: 35, unidad: 'L', contenido_envase: 19, dias_entrega: 7 }),
-    repuesto('op-aceite', 'REPFILTRO', 'Filtro de aceite', { stock_total: 1 }),
+    repuesto('op-aceite', 'REPFILTRO', 'Filtro de aceite', { stock_total: 1, cods_equivalentes: ['REPVIEJO'] }),
     repuesto('op-secador', 'REPSECADOR', 'Cartucho secador'),
   ]
   const ficha = (id: string, operacion: string, tipo = 'camion') => ({ id, tipo, operacion, es_externo: false, estado_comercial: 'arrendado',
@@ -55,6 +55,9 @@ function preparar(fake: FakeSupabase) {
     ],
     ots: [], registros: [], softland_al: dia(-1), ve_precios: true,
     compras: [{ cod: 'CLUACEITE', fecha: dia(-60), proveedor: 'Proveedor Uno', precio: 1000, oc: 1 }],
+  })
+  fake.rpcs.rpc_preventivo_descripciones = () => ({
+    REPFILTRO: 'FILTRO ACEITE ORIGINAL-1 / ALTERNATIVO-A / ALTERNATIVO-B', REPVIEJO: 'NO USAR = REPFILTRO', CLUACEITE: 'ACEITE 10W30 BALDE 19 L',
   })
   fake.rpcs.rpc_preventiva_operacion_registrar = () => 'reg-1'
 }
@@ -120,8 +123,12 @@ test('Mantenimiento preventivo: cuándo toca, qué se hace y qué falta comprar'
   await page.getByRole('button', { name: 'Detalle de TEST-01' }).click()
   await expect(page.getByText('35 L · Aceite de motor')).toBeVisible()
   await expect(page.getByText('1 un · Cartucho secador')).toHaveCount(0)
+  // Softland: descripción completa, el equivalente y el código sin descripción.
+  await expect(page.getByText('REPFILTRO · FILTRO ACEITE ORIGINAL-1 / ALTERNATIVO-A / ALTERNATIVO-B')).toBeVisible()
+  await expect(page.getByText('Equivalente REPVIEJO · NO USAR = REPFILTRO')).toBeVisible()
   await page.getByRole('button', { name: 'Detalle de TEST-02' }).click()
   await expect(page.getByText('1 un · Cartucho secador')).toBeVisible()
+  await expect(page.getByText('REPSECADOR · sin descripción en Softland')).toBeVisible()
   if (CAPT) await page.screenshot({ path: `${CAPT}/preventivo-proximas.png`, fullPage: true })
 
   // La pauta que se está viendo baja en Excel, con el nombre de la patente.
@@ -148,6 +155,7 @@ test('Mantenimiento preventivo: cuándo toca, qué se hace y qué falta comprar'
   await expect(page.getByRole('row', { name: /Aceite de motor/ })).toContainText('4 envases de 19 L')
   await expect(page.getByRole('row', { name: /Aceite de motor/ })).toContainText('Proveedor Uno')
   await expect(page.getByRole('row', { name: /Filtro de aceite/ })).toContainText('1 un')
+  await expect(page.getByRole('row', { name: /Filtro de aceite/ })).toContainText('ALTERNATIVO-B')
   if (CAPT) await page.screenshot({ path: `${CAPT}/preventivo-compras.png`, fullPage: true })
 
   const descarga = page.waitForEvent('download')
@@ -163,5 +171,28 @@ test('Mantenimiento preventivo: cuándo toca, qué se hace y qué falta comprar'
   if (CAPT) await page.screenshot({ path: `${CAPT}/preventivo-horas.png`, fullPage: true })
 
   await sinPantallaDeError(page)
+  expect(erroresJs).toEqual([])
+})
+
+// Sin las descripciones (base sin la migración o caída) la página sigue igual, con el código a la vista.
+test('Mantenimiento preventivo: si fallan las descripciones de Softland, queda el código', async ({ page, conSesion, fake }) => {
+  preparar(fake)
+  fake.rpcs.rpc_preventivo_descripciones = () => { throw new Error('sin función') }
+  await conSesion()
+  await page.goto(RUTA)
+  await page.getByRole('button', { name: 'Detalle de TEST-02' }).click()
+  await expect(page.getByText(/REPFILTRO · no se pudo leer la descripción/)).toBeVisible()
+  await expect(page.getByText('1 un · Filtro de aceite')).toBeVisible()
+  await sinPantallaDeError(page)
+})
+
+test('Mantenimiento preventivo: el programa por modelo muestra la descripción de Softland', async ({ page, conSesion, fake, erroresJs }) => {
+  preparar(fake)
+  fake.tablas.programa_servicio = [{ modelo_id: 'mod', intervalo_horas: 400, meses_max: 12, fuente: null, notas: null, modelo: { nombre: 'Modelo', marca: { nombre: 'Marca' } } }]
+  await conSesion()
+  await page.goto(RUTA)
+  await page.getByRole('button', { name: 'Programa por modelo' }).click()
+  await page.getByRole('button', { name: '2 repuestos' }).click()
+  await expect(page.getByText('REPFILTRO · FILTRO ACEITE ORIGINAL-1 / ALTERNATIVO-A / ALTERNATIVO-B')).toBeVisible()
   expect(erroresJs).toEqual([])
 })

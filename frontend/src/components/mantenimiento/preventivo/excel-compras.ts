@@ -1,5 +1,6 @@
 import type { Worksheet } from 'exceljs'
 import type { PlanCompras } from '@/lib/compras-preventivas'
+import { textoSoftland, type DescripcionesSoftland } from '@/lib/descripciones-softland'
 import type { FiltroZona } from '@/lib/flota-zona'
 import { diasEntre, type Proyeccion } from '@/lib/proyeccion-preventiva'
 import { descargarExcel } from './descargar-excel'
@@ -17,8 +18,9 @@ function encabezar(ws: Worksheet) {
   ws.autoFilter = { from: { row: 1, column: 1 }, to: { row: 1, column: ws.columnCount } }
 }
 
-export async function exportarCompras({ plan, proyecciones, hoy, horizonte, precios, zona }: {
+export async function exportarCompras({ plan, proyecciones, hoy, horizonte, precios, zona, descripciones }: {
   plan: PlanCompras; zona: FiltroZona; proyecciones: Proyeccion[]; hoy: string; horizonte: number; precios: boolean
+  descripciones: DescripcionesSoftland | null
 }) {
   const ExcelJS = (await import('exceljs')).default
   const wb = new ExcelJS.Workbook()
@@ -28,7 +30,8 @@ export async function exportarCompras({ plan, proyecciones, hoy, horizonte, prec
   ws.columns = [
     { header: 'Pedir antes de', key: 'f', width: 14, style: { numFmt: FORMATO_FECHA } },
     { header: 'Repuesto', key: 'd', width: 48 }, { header: 'N° parte', key: 'np', width: 18 },
-    { header: 'Código Softland', key: 'c', width: 16 }, { header: 'Se necesita', key: 'n', width: 12 },
+    { header: 'Código Softland', key: 'c', width: 16 },
+    { header: 'Descripción en Softland', key: 'ds', width: 60, style: { alignment: { wrapText: true, vertical: 'top' } } }, { header: 'Se necesita', key: 'n', width: 12 },
     { header: 'En bodega', key: 's', width: 11 }, { header: 'Unidad', key: 'u', width: 8 },
     { header: 'Comprar', key: 'q', width: 10 }, { header: 'Contenido envase', key: 'e', width: 11 },
     { header: 'Para', key: 'p', width: 44 }, { header: 'Nota', key: 'nt', width: 40 },
@@ -41,7 +44,7 @@ export async function exportarCompras({ plan, proyecciones, hoy, horizonte, prec
   ]
   for (const l of plan.lineas.filter((x) => x.comprar > 0)) {
     ws.addRow({
-      f: alDia(l.pedirAntes), d: l.rep.descripcion, np: l.rep.n_parte, c: l.rep.cod_softland, n: l.necesita,
+      f: alDia(l.pedirAntes), d: l.rep.descripcion, np: l.rep.n_parte, c: l.rep.cod_softland, ds: textoSoftland(l.rep, descripciones), n: l.necesita,
       s: l.rep.producto_id ? l.stock - l.paraOtros : 'sin ficha', u: l.rep.unidad, q: l.comprar, e: Number(l.rep.contenido_envase),
       p: patentes(l.usos), nt: l.rep.nota, pr: l.ultimaCompra?.proveedor, v: l.ultimaCompra?.precio,
       fp: alDia(l.ultimaCompra?.fecha), t: l.costo,
@@ -52,9 +55,10 @@ export async function exportarCompras({ plan, proyecciones, hoy, horizonte, prec
   const wc = wb.addWorksheet('Confirmar antes')
   wc.columns = [
     { header: 'Repuesto', key: 'd', width: 48 }, { header: 'N° parte', key: 'np', width: 18 },
+    { header: 'Código Softland', key: 'c', width: 16 }, { header: 'Descripción en Softland', key: 'ds', width: 60, style: { alignment: { wrapText: true, vertical: 'top' } } },
     { header: 'Qué falta confirmar', key: 'm', width: 46 }, { header: 'Equipos', key: 'p', width: 44 },
   ]
-  plan.porConfirmar.forEach((x) => wc.addRow({ d: x.rep.descripcion, np: x.rep.n_parte, m: x.motivo, p: patentes(x.usos) }))
+  plan.porConfirmar.forEach((x) => wc.addRow({ d: x.rep.descripcion, np: x.rep.n_parte, c: x.rep.cod_softland, ds: textoSoftland(x.rep, descripciones), m: x.motivo, p: patentes(x.usos) }))
   encabezar(wc)
 
   const wm = wb.addWorksheet('Mantenciones')
