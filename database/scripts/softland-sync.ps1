@@ -3,7 +3,8 @@
 # ----------------------------------------------------------------------------
 # Lee las salidas de bodega (iw_gsaen + iw_gmovi, Tipo S, Estado V, conceptos
 # 07 consumo y 08 EPP), las ordenes de compra (owordencom + owordendet, MIG628)
-# los documentos de compra registrados en la contabilidad (cwmovim, MIG767)
+# los documentos de compra registrados en la contabilidad (cwmovim, MIG767),
+# el maestro de productos (iw_tprod, MIG794)
 # y los centros de costo (cwtccos) de
 # SERVERPILLADO\SQLEXPRESS por la LAN, y los sube a Supabase con las RPC de
 # MIG594 (anon key + secreto 'softland_sync'; nunca el service_role).
@@ -382,6 +383,23 @@ SELECT m.CodAux, m.TtdCod, m.NumDoc, Fecha = MIN(m.MovFe), Haber = MAX(m.MovHabe
         $cc = Rpc 'rpc_softland_cerrar_compras' @{ p_secreto = $cfg.secreto; p_run = $runCompras; p_desde = '2026-01-01' }
         Log "Documentos de compra en contabilidad: $nCompras ($($cc.borradas) borrados)"
     } catch { Log "Documentos de compra: no se pudieron copiar ($($_.Exception.Message)). Sigue el resto." }
+
+    # 3d) Maestro de productos (MIG794): la descripcion completa de cada codigo.
+    #     Softland la parte en dos campos de 60 caracteres y ahi se anotan los
+    #     codigos alternativos. Si falla, el resto de la copia sigue.
+    try {
+        $productos = Leer-Filas 'SELECT CodProd, DesProd, DesProd2 FROM pillado.softland.iw_tprod' {
+            param($r) [ordered]@{
+                cod_prod = (Txt $r['CodProd'])
+                descripcion = ("$(Txt $r['DesProd']) $(Txt $r['DesProd2'])").Trim() } }
+        $cambiados = 0
+        for ($i = 0; $i -lt $productos.Count; $i += 2000) {
+            $lote = $productos[$i..([Math]::Min($i + 1999, $productos.Count - 1))]
+            $rp = Rpc 'rpc_softland_cargar_productos' @{ p_secreto = $cfg.secreto; p_filas = @($lote) }
+            $cambiados += [int]$rp.cambiados
+        }
+        Log "Productos: $($productos.Count) leidos, $cambiados nuevos o cambiados"
+    } catch { Log "Productos: no se pudieron copiar ($($_.Exception.Message)). Sigue el resto." }
 
     # 4) Cierre: borra lo anulado en la ventana, refresca el resumen y deja bitacora.
     $stats = @{ docs = $tot.docs; cambiados = $tot.cambiados; lineas = $tot.lineas; equipo = $env:COMPUTERNAME; centros_costo = $ccs.Count

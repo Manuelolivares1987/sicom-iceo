@@ -7,6 +7,7 @@
 // ============================================================================
 
 import { supabase } from '@/lib/supabase'
+import type { DescripcionesSoftland } from '@/lib/descripciones-softland'
 import type { DatosPreventivo, OperacionPrev, RepuestoPrev } from '@/lib/proyeccion-preventiva'
 
 export type AccionOperacion = 'sustituir' | 'lubricar' | 'ajustar' | 'inspeccionar' | 'otro'
@@ -72,6 +73,13 @@ export async function getRepuestos(): Promise<Repuesto[]> {
   const { data, error } = await supabase.from('v_programa_repuesto').select('*').order('orden')
   if (error) throw new Error(error.message)
   return (data ?? []) as Repuesto[]
+}
+
+/** Lo que dice Softland de cada código del programa y de sus equivalentes. */
+export async function getDescripcionesSoftland(): Promise<DescripcionesSoftland> {
+  const { data, error } = await supabase.rpc('rpc_preventivo_descripciones')
+  if (error) throw new Error(error.message)
+  return (data ?? {}) as DescripcionesSoftland
 }
 
 /** Equipos, últimos cambios por patente, OT cerradas, registros y última compra: una sola lectura. */

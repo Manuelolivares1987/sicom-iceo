@@ -8,6 +8,7 @@ import { useToast } from '@/hooks/use-toast'
 import { planDeCompras, type LineaCompra, type Urgencia, type UsoRepuesto } from '@/lib/compras-preventivas'
 import type { FiltroZona } from '@/lib/flota-zona'
 import { MARGEN_DIAS, type DatosPreventivo, type Proyeccion } from '@/lib/proyeccion-preventiva'
+import { CodigosSoftland, useDescripcionesSoftland } from './descripcion-softland'
 import { exportarCompras } from './excel-compras'
 import { fecha, n1, pesos, textoCompra, usePreciosPreventivo } from './comun'
 
@@ -33,6 +34,7 @@ export function TabComprasPreventivas({ proyecciones, zona, datos, hoy }: {
   const [exportando, setExportando] = useState(false)
   const { data: valores } = usePreciosPreventivo()
   const precios = valores?.ve === true
+  const { leer: leerDescripciones } = useDescripcionesSoftland()
   const compras = useMemo(() => valores?.compras ?? [], [valores])
 
   const plan = useMemo(() => planDeCompras(proyecciones, compras, hoy, horizonte,
@@ -50,7 +52,7 @@ export function TabComprasPreventivas({ proyecciones, zona, datos, hoy }: {
     setExportando(true)
     try {
       await exportarCompras({
-        plan, hoy, horizonte, precios, zona,
+        plan, hoy, horizonte, precios, zona, descripciones: await leerDescripciones(),
         proyecciones: proyecciones.filter((p) => zona === 'todas' || p.equipo.zona === zona),
       })
     }
@@ -107,6 +109,7 @@ export function TabComprasPreventivas({ proyecciones, zona, datos, hoy }: {
             {plan.porConfirmar.map((x) => (
               <li key={x.clave} className="py-1.5">
                 <b>{x.rep.descripcion}</b>{x.rep.n_parte && <span className="font-mono"> {x.rep.n_parte}</span>} — {x.motivo}
+                <CodigosSoftland rep={x.rep} />
                 <span className="block text-gray-600">{textoEquipos(x.usos)}</span>
               </li>
             ))}
@@ -163,7 +166,9 @@ function TablaCompras({ lineas, precios }: { lineas: LineaCompra[]; precios: boo
               <tr key={l.clave} className="align-top">
                 <td className="min-w-[14rem] px-3 py-2">
                   <div className="text-gray-900">{l.rep.descripcion}</div>
-                  <div className="font-mono text-xs text-gray-500">{[l.rep.n_parte, l.rep.cod_softland].filter(Boolean).join(' · ') || 'sin código'}</div>
+                  {l.rep.n_parte && <div className="font-mono text-xs text-gray-500">{l.rep.n_parte}</div>}
+                  {!l.rep.n_parte && !l.rep.cod_softland && <div className="font-mono text-xs text-gray-500">sin código</div>}
+                  <CodigosSoftland rep={l.rep} />
                   {l.rep.nota && <div className="text-xs text-amber-700">{l.rep.nota}</div>}
                 </td>
                 <td className="whitespace-nowrap px-3 py-2 text-right tabular-nums">{n1(l.necesita)} {l.rep.unidad}</td>

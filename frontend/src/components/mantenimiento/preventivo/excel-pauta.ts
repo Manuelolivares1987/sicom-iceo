@@ -2,6 +2,7 @@ import type { Workbook } from 'exceljs'
 import { cadencia } from '@/lib/services/programa-servicio'
 import type { Proyeccion, Visita } from '@/lib/proyeccion-preventiva'
 import { estadoRepuesto, fecha, n0, notasRepuesto, textoUltimaVez } from './comun'
+import { textoSoftland, type DescripcionesSoftland } from '@/lib/descripciones-softland'
 import { descargarExcel } from './descargar-excel'
 
 // La pauta de un equipo en Excel, para editarla: una fila por repuesto, sin
@@ -9,15 +10,15 @@ import { descargarExcel } from './descargar-excel'
 
 const COLUMNAS: [titulo: string, ancho: number][] = [
   ['Trabajo', 48], ['Cada', 16], ['Última vez', 34], ['Repuesto', 42], ['N° parte', 18], ['Código Softland', 16],
-  ['Cantidad', 10], ['Unidad', 9], ['Estado del repuesto', 38], ['Hecho', 9], ['Observaciones', 36],
+  ['Descripción en Softland', 46],  ['Cantidad', 10], ['Unidad', 9], ['Estado del repuesto', 38], ['Hecho', 9], ['Observaciones', 36],
 ]
-const COL_HECHO = 10
+const COL_HECHO = 11
 const FILAS_EXTRA = 15
 const BORDE = { style: 'thin', color: { argb: 'FFD1D5DB' } } as const
 const GRIS = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFE5E7EB' } } as const
 
 /** Sin `visita`, el programa completo del equipo (p. ej. uno detenido). */
-export async function libroPauta(p: Proyeccion, visita?: Visita): Promise<Workbook> {
+export async function libroPauta(p: Proyeccion, visita?: Visita, descripciones: DescripcionesSoftland | null = null): Promise<Workbook> {
   const ExcelJS = (await import('exceljs')).default
   const wb = new ExcelJS.Workbook()
   const ws = wb.addWorksheet('Pauta', { pageSetup: { orientation: 'landscape', paperSize: 9, fitToPage: true, fitToWidth: 1, fitToHeight: 0 } })
@@ -48,7 +49,7 @@ export async function libroPauta(p: Proyeccion, visita?: Visita): Promise<Workbo
   for (const o of visita?.operaciones ?? p.operaciones) {
     const trabajo = [[o.op.operacion, o.op.nota].filter(Boolean).join('\n'), cadencia(o.op), textoUltimaVez(reales.get(o.op.id) ?? o.ultima).replace(/^Última vez: /, '')]
     const filas = o.repuestos.length
-      ? o.repuestos.map((r) => [r.rep.descripcion, r.rep.n_parte, r.rep.cod_softland, Number(r.rep.cantidad), r.rep.unidad, [estadoRepuesto(r)?.texto, ...notasRepuesto(r)].filter(Boolean).join(' · ') || null])
+      ? o.repuestos.map((r) => [r.rep.descripcion, r.rep.n_parte, r.rep.cod_softland, textoSoftland(r.rep, descripciones), Number(r.rep.cantidad), r.rep.unidad, [estadoRepuesto(r)?.texto, ...notasRepuesto(r)].filter(Boolean).join(' · ') || null])
       : [['Sin repuestos en la lista']]
     filas.forEach((f, i) => {
       const fila = ws.addRow([...(i === 0 ? trabajo : [null, null, null]), ...f])
@@ -66,8 +67,8 @@ export async function libroPauta(p: Proyeccion, visita?: Visita): Promise<Workbo
   return wb
 }
 
-export async function exportarPauta(p: Proyeccion, visita: Visita | undefined, hoy: string) {
+export async function exportarPauta(p: Proyeccion, visita: Visita | undefined, hoy: string, descripciones: DescripcionesSoftland | null) {
   const patente = (p.equipo.patente ?? p.equipo.codigo ?? 'equipo').replace(/[^\w-]/g, '-')
-  await descargarExcel(await libroPauta(p, visita), visita
+  await descargarExcel(await libroPauta(p, visita, descripciones), visita
     ? `pauta-${patente}-${visita.fecha}.xlsx` : `programa-${patente}-${hoy}.xlsx`)
 }

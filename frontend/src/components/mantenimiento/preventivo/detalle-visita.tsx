@@ -10,6 +10,7 @@ import { useToast } from '@/hooks/use-toast'
 import { anularOperacionHecha, cadencia, registrarOperacionHecha } from '@/lib/services/programa-servicio'
 import type { OperacionPrev, OperacionVisita, Proyeccion, Registro, RepuestoVisita } from '@/lib/proyeccion-preventiva'
 import { estadoRepuesto, fecha, hoyISO, n0, n1, notasRepuesto, textoUltimaVez } from './comun'
+import { CodigosSoftland, useDescripcionesSoftland } from './descripcion-softland'
 import { exportarPauta } from './excel-pauta'
 
 const VISITAS_A_MOSTRAR = 5
@@ -33,8 +34,9 @@ export function DetalleProyeccion({ p, registros, puedeEditar, onHorometro }: {
   // Se descarga lo que se está viendo: la visita elegida o el programa completo.
   const enPantalla = verHistorial ? undefined : visita
   const toast = useToast()
+  const { leer: leerDescripciones } = useDescripcionesSoftland()
   const excel = useMutation({
-    mutationFn: () => exportarPauta(p, enPantalla, hoyISO()),
+    mutationFn: async () => exportarPauta(p, enPantalla, hoyISO(), await leerDescripciones()),
     onError: (e) => toast.error(`No se pudo crear el Excel: ${(e as Error).message}`),
   })
 
@@ -116,6 +118,7 @@ function FilaRepuesto({ r }: { r: RepuestoVisita }) {
       {rep.n_parte && <span className="font-mono text-gray-500">{rep.n_parte}</span>}
       {etiqueta && <span className={`rounded px-1.5 font-medium ${etiqueta.clase}`}>{etiqueta.texto}</span>}
       {notasRepuesto(r).map((t) => <span key={t} className="text-gray-500">{t}</span>)}
+      <CodigosSoftland rep={rep} className="basis-full" />
     </li>
   )
 }
