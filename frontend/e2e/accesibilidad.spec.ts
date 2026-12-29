@@ -18,7 +18,7 @@ const PANTALLAS: Array<{ ruta: string; preparar: (f: FakeSupabase) => void }> = 
   ...['', 'inicial/', 'recepcion/', 'trasvasije/', 'cierre/'].map((p) => ({
     ruta: `/m/romeral/${p}`, preparar: (f: FakeSupabase) => f.comoPerfil({ rol: 'operador_combustible', nombre_completo: 'Operador Romeral' }, ROMERAL),
   })),
-  ...['', 'insumos/'].map((p) => ({
+  ...['', 'insumos/', 'buscar/'].map((p) => ({
     ruta: `/m/taller/${p}`, preparar: (f: FakeSupabase) => f.comoPerfil({ rol: 'operador_taller', nombre_completo: 'Mecánico Taller' }, null),
   })),
   { ruta: '/m/enex/', preparar: (f) => f.comoPerfil({ rol: 'supervisor', app_terreno: '/m/enex', nombre_completo: 'Supervisor ENEX' }, null) },

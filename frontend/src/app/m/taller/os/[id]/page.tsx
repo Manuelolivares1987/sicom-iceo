@@ -16,6 +16,7 @@
 import { queueOS } from '@/lib/offline/taller-mecanico-sync'
 import { getTecnicosActivos } from '@/lib/services/taller-plan-semanal'
 import { conRespaldo } from '@/lib/offline/terreno-cache'
+import { rutaBuscador } from '@/lib/taller-buscador'
 import { useEffect, useRef, useState, useMemo } from 'react'
 import { MotivoPausaModal } from '@/components/mantenimiento/motivo-pausa-modal'
 import Link from 'next/link'
@@ -210,8 +211,11 @@ export default function OsDetallePage() {
   // [21-09] El jefe la abre desde la OT del panel (?desde=panel): «Volver» lo
   // devuelve a esa OT y no a la tira del taller.
   const [desdePanel, setDesdePanel] = useState(false)
+  // Si se llegó desde el buscador, «volver» regresa al mismo camión.
+  const [patenteBuscada, setPatenteBuscada] = useState<string | null>(null)
   useEffect(() => {
     setDesdePanel(new URLSearchParams(window.location.search).get('desde') === 'panel')
+    setPatenteBuscada(new URLSearchParams(window.location.search).get('p'))
   }, [])
 
   // [22-11-2026] Todo guardado en el teléfono: la OS abre sin señal.
@@ -310,9 +314,9 @@ export default function OsDetallePage() {
     <div className="p-3 space-y-3">
       <MotivoPausaModal open={pausando} onClose={() => setPausando(false)} ocupado={parar.isPending}
                         onElegir={(tipo, texto) => parar.mutate({ tipo, texto })} />
-      <Link href={desdePanel ? `/dashboard/ordenes-trabajo/${os.ot_id}` : '/m/taller'}
+      <Link href={desdePanel ? `/dashboard/ordenes-trabajo/${os.ot_id}` : patenteBuscada ? rutaBuscador(patenteBuscada) : '/m/taller'}
             className="inline-flex items-center gap-1 text-sm text-gray-500">
-        <ArrowLeft className="h-4 w-4" /> {desdePanel ? `Volver a la ${os.ot_folio}` : 'Taller'}
+        <ArrowLeft className="h-4 w-4" /> {desdePanel ? `Volver a la ${os.ot_folio}` : patenteBuscada ?? 'Taller'}
       </Link>
 
       {/* Cabecera — la misma lógica de la OT: qué equipo, qué día, cuánto */}

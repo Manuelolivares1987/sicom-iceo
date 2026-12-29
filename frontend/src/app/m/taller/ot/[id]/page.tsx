@@ -18,6 +18,7 @@ import { SignaturePad } from '@/components/ui/signature-pad'
 import { useAuth } from '@/contexts/auth-context'
 import { BLOQUE_LABELS } from '@/lib/services/checklist-v2'
 import { useQuery } from '@tanstack/react-query'
+import { rutaBuscador } from '@/lib/taller-buscador'
 import {
   medicionesNeumaticos, respuestaCaptura, getTecnicosActivos,
   type ChecklistV3Item, type RespuestaCaptura, type MedicionItem,
@@ -1020,6 +1021,10 @@ export default function MecanicoOTPage() {
   const userId = user?.id ?? ''
   const online = useNetworkStatus()
 
+  // Si se llegó desde el buscador, «volver» regresa al mismo camión.
+  const [patenteBuscada, setPatenteBuscada] = useState<string | null>(null)
+  useEffect(() => { setPatenteBuscada(new URLSearchParams(window.location.search).get('p')) }, [])
+
   const { data: ots } = useMecanicoOTs()
   const ot = useMemo(() => (ots ?? []).find((o) => o.ot_id === otId), [ots, otId])
   const { data: items, isLoading } = useMecanicoChecklist(otId)
@@ -1301,8 +1306,8 @@ export default function MecanicoOTPage() {
   return (
     <div className="space-y-3 p-3">
       <div className="flex items-center justify-between gap-2">
-        <Link href="/m/taller" className="inline-flex min-h-[48px] items-center gap-1.5 pr-3 text-base font-semibold text-gray-700">
-          <ArrowLeft className="h-5 w-5" /> Tu trabajo
+        <Link href={patenteBuscada ? rutaBuscador(patenteBuscada) : '/m/taller'} className="inline-flex min-h-[48px] items-center gap-1.5 pr-3 text-base font-semibold text-gray-700">
+          <ArrowLeft className="h-5 w-5" /> {patenteBuscada ?? 'Tu trabajo'}
         </Link>
         {/* Copiloto Técnico: diagnóstico con manuales + historial del equipo */}
         {ot?.activo_id && (
