@@ -5,7 +5,7 @@ import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import {
   Wrench, ChevronRight, ChevronDown, RefreshCw, Play, Pause, User, LogOut,
-  ArrowLeft, PackageSearch, Download, ChevronLeft, Calendar, Bot,
+  ArrowLeft, PackageSearch, Download, ChevronLeft, Calendar, Bot, Search,
 } from 'lucide-react'
 import { useQuery } from '@tanstack/react-query'
 import { Spinner } from '@/components/ui/spinner'
@@ -463,6 +463,17 @@ export default function MecanicoHomePage() {
       />
 
       <EstadoEnvio online={online} pendientes={pendientes} enviando={sync.isPending} onEnviar={() => sync.mutate()} />
+
+      {/* Historial de un camión: todas sus OT y OS, también las antiguas. */}
+      <Link href="/m/taller/buscar"
+            className="flex min-h-[56px] items-center gap-3 rounded-2xl border-2 border-gray-300 bg-white px-4 active:bg-gray-50">
+        <Search className="h-6 w-6 shrink-0 text-pillado-green-600" />
+        <span className="min-w-0">
+          <span className="block text-[17px] font-semibold text-pillado-ink">Buscar camión por patente</span>
+          <span className="block truncate text-sm text-gray-600">todas sus OT y OS</span>
+        </span>
+        <ChevronRight className="ml-auto h-5 w-5 shrink-0 text-gray-400" />
+      </Link>
 
       {/* Lo suyo de hoy: una tarjeta por camión, un botón «Abrir». */}
       <section className="space-y-3" aria-label="Tu trabajo de hoy">
