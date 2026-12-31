@@ -595,3 +595,162 @@ test('OT emergencia desde «Cambio de programa»: se crea y queda guardada en el
   await sinPantallaDeError(page)
   expect(erroresJs).toEqual([])
 })
+
+// Roberto (Lomas Bayas, 29-12-2026): ESM cambia el programa y pide calibrar un
+// camión. Cambio de programa → calibrar → saltar el inicio seguro → hoja → cerrar.
+function servidorCamion(fake: FakeSupabase, faena: string) {
+  servidorEnex(fake)
+  fake.tablas.v_enex_terreno_pendientes = []
+  fake.tablas.enex_pauta_items = [{ ...fake.tablas.enex_pauta_items[0], codigo: 'REG.PAPEL', bloque: '5. Registro de calibración en papel',
+    descripcion: 'Foto de la hoja de calibración en papel (completa, legible y firmada)', requiere_foto: true, obligatorio: true }]
+  fake.tablas.v_enex_terreno_instalaciones = [{
+    instalacion_id: 'i-com', instalacion: 'Camión por asignar', instalacion_tipo: 'camion', patente: null, linea: 'combustible', area: null,
+    es_comodin: true, faena_id: 'f-cam', faena_codigo: 'CAM', faena, pauta_mantencion_id: null, pauta_calibracion_id: PAUTA, pauta_ot_id: null,
+  }]
+  fake.tablas.camiones = []
+  fake.rpcs.rpc_enex_terreno_camion = (a, db) => { db.tablas.camiones.push(a); return { success: true } }
+  fake.tablas.omitidos = []
+  fake.rpcs.rpc_inicio_seguro_omitir = (a, db) => { db.tablas.omitidos.push(a); return null }
+  fake.rpcs.rpc_inicio_seguro_estado = () => null
+}
+
+const MOTIVO = 'ESM pidió calibrar otro camión y hoy no hay bloqueo'
+
+/** Sin motivo no pasa; con motivo abre la hoja sin pedir ni esperar visto bueno. */
+async function saltarConMotivo(page: Page) {
+  const salto = page.getByTestId('saltar-con-motivo')
+  await salto.getByRole('button', { name: /Saltar e ir a la pauta/ }).click()
+  await expect(salto.getByText(/Falta el motivo/)).toBeVisible()
+  await salto.getByLabel(/Por qué no se hace/).fill(MOTIVO)
+  await salto.getByRole('button', { name: /Saltar e ir a la pauta/ }).click()
+  await expect(page.getByTestId('calibracion-papel')).toBeVisible()
+}
+
+async function subirHojaYCerrar(page: Page) {
+  await page.getByTestId('papel-camara').setInputFiles(FOTO)
+  await firmar(page, 0)
+  await page.getByPlaceholder('Nombre de quien firma (ESM/ENEX)').fill('Encargado ESM')
+  await firmar(page, 0)
+  await page.getByRole('button', { name: /Cerrar \(cumplida\)/ }).click()
+}
+
+async function calibrarOtroCamion(page: Page) {
+  await page.goto('/m/enex/')
+  await page.getByRole('button', { name: /Combustible/ }).click()
+  await page.getByRole('button', { name: /Cambio de programa/ }).click()
+  await page.getByPlaceholder(/Patente \(ej/).fill('TEST11')
+  await page.getByRole('button', { name: /Empezar calibración/ }).click()
+  await expect(page).toHaveURL(/\/m\/enex\/servicio\/\?id=/, { timeout: 20_000 })
+  await expect(page.getByTestId('inicio-seguro')).toBeVisible({ timeout: 20_000 })
+}
+
+test('Cambio de programa en Lomas Bayas: salta el inicio seguro, sube la calibración del camión y cierra', async ({ page, conSesion, fake, erroresJs }) => {
+  servidorCamion(fake, 'Lomas Bayas — Combustibles')
+  await conSesion()
+  await calibrarOtroCamion(page)
+  await page.getByTestId('saltar-con-motivo').screenshot({ path: 'test-results/saltar-con-motivo.png' })
+  await saltarConMotivo(page)
+  await subirHojaYCerrar(page)
+  await expect.poll(() => fake.tablas.ejecuciones_enex.length, { timeout: 30_000 }).toBe(1)
+  // Queda el motivo y la hora (quién lo pone el servidor, por la sesión); a Hersaly no se le pide nada.
+  expect(fake.tablas.omitidos).toHaveLength(1)
+  expect(fake.tablas.omitidos[0]).toMatchObject({ p_motivo: MOTIVO, p_programacion_id: fake.tablas.camiones[0].p_programacion_id })
+  expect(Date.parse(String(fake.tablas.omitidos[0].p_omitido_at))).toBeGreaterThan(Date.now() - 120_000)
+  expect(fake.rpcLlamadas('rpc_inicio_seguro_solicitar')).toHaveLength(0)
+  expect(fake.tablas.camiones[0]).toMatchObject({ p_patente: 'TEST11' })
+  expect(erroresJs).toEqual([])
+})
+
+test('Cambio de programa en Centinela: el inicio seguro sigue siendo obligatorio', async ({ page, conSesion, fake }) => {
+  servidorCamion(fake, 'Centinela')
+  await conSesion()
+  await calibrarOtroCamion(page)
+  await expect(page.getByRole('button', { name: /Saltar/ })).toHaveCount(0)
+  await expect(page.getByTestId('calibracion-papel')).toHaveCount(0)
+})
+
+test('Cambio de programa SIN SEÑAL en Lomas Bayas: el motivo y la calibración quedan en el teléfono y suben una vez', async ({ page, modoAvion, conSesion, fake, erroresJs }) => {
+  test.slow()
+  servidorCamion(fake, 'Lomas Bayas — Combustibles')
+  await conSesion()
+  await prepararSinSenal(page, '/m/enex/')
+  await expect(page.getByText(/disponibles sin internet|listo para trabajar sin señal/)).toBeVisible({ timeout: 30_000 })
+  await modoAvion(true)
+  await calibrarOtroCamion(page)
+  await saltarConMotivo(page)
+  await subirHojaYCerrar(page)
+  await expect(page.getByText(/Guardado en el teléfono/).first()).toBeVisible()
+  expect(fake.tablas.omitidos).toHaveLength(0)
+
+  await modoAvion(false)
+  await expect.poll(() => fake.tablas.ejecuciones_enex.length, { timeout: 60_000 }).toBe(1)
+  expect(fake.tablas.camiones).toHaveLength(1)
+  expect(fake.tablas.omitidos).toHaveLength(1)
+  expect(fake.tablas.omitidos[0]).toMatchObject({ p_motivo: MOTIVO, p_programacion_id: fake.tablas.camiones[0].p_programacion_id })
+  expect(erroresJs).toEqual([])
+})
+
+test('Lomas Bayas: un planificado pide motivo solo si se abre desde «Cambio de programa»', async ({ page, conSesion, fake }) => {
+  servidorCamion(fake, 'Lomas Bayas — Combustibles')
+  const ahora = new Date()
+  const brazo = { instalacion_id: 'i-brazo', instalacion: 'Brazo de carga', instalacion_tipo: 'petrolera', patente: null, linea: 'combustible',
+    es_comodin: false, faena_id: 'f-cam', faena_codigo: 'CAM', faena: 'Lomas Bayas — Combustibles' }
+  fake.tablas.v_enex_terreno_instalaciones.push({ ...brazo, area: null, pauta_mantencion_id: PAUTA, pauta_calibracion_id: PAUTA, pauta_ot_id: null })
+  fake.tablas.v_enex_terreno_pendientes = [{ ...brazo, programacion_id: PROG, periodo_anio: ahora.getFullYear(), periodo_mes: ahora.getMonth() + 1,
+    tipo_servicio: 'mantencion', fecha_programada: null, pauta_id: PAUTA, pauta_nombre: 'Pauta', pauta_borrador: false, pauta_items: 1,
+    ejecucion_id: null, estado: 'pendiente', cumplida: false, es_recobro: false, origen: 'plan' }]
+  await conSesion()
+  await page.goto(`/m/enex/servicio/?id=${PROG}`)
+  await expect(page.getByRole('button', { name: /Saltar el inicio seguro e ir a la pauta/ })).toBeVisible({ timeout: 30_000 })
+  await expect(page.getByTestId('saltar-con-motivo')).toHaveCount(0)
+
+  await page.goto('/m/enex/')
+  await page.getByRole('button', { name: /Combustible/ }).click()
+  await page.getByRole('button', { name: /Cambio de programa/ }).click()
+  await page.locator('select').filter({ hasText: 'Elige el punto' }).selectOption('i-brazo')
+  await page.getByRole('button', { name: /Abrir servicio/ }).click()
+  await expect(page).toHaveURL(new RegExp(`id=${PROG}`), { timeout: 20_000 })
+  await expect(page.getByTestId('saltar-con-motivo')).toBeVisible({ timeout: 20_000 })
+})
+
+// Manuel, 31-12-2026: el salto con motivo vale para cualquier cambio de tarea, no solo calibrar un camión.
+for (const caso of [
+  { nombre: 'otra área en Lomas Combustibles', faena: 'Lomas Bayas — Combustibles', linea: 'combustible', tipo: 'petrolera' },
+  { nombre: 'otra zona en Lomas Lubricantes', faena: 'Lomas Bayas — Lubricantes', linea: 'lubricante', tipo: 'truck_shop' },
+  { nombre: 'otro punto en Spence', faena: 'Spence', linea: 'combustible', tipo: 'petrolera' },
+]) {
+  test(`Cambio de programa a ${caso.nombre}: salta el inicio seguro con motivo y queda registrado`, async ({ page, conSesion, fake }) => {
+    servidorCamion(fake, caso.faena)
+    const esLub = caso.linea === 'lubricante'
+    fake.tablas.v_enex_terreno_instalaciones = [{ ...fake.tablas.v_enex_terreno_instalaciones[0], instalacion_id: 'i-otro', instalacion: 'Otra área',
+      instalacion_tipo: caso.tipo, linea: caso.linea, es_comodin: false, pauta_mantencion_id: PAUTA }]
+    if (esLub) {
+      fake.tablas.v_enex_pauta_lugar_items = [{ lugar_item_id: 'li-1', lugar_id: 'lu-1', faena_id: 'f-cam', area: 'Truck Shop', lugar: 'Zona ficticia',
+        lugar_observacion: null, instalacion_ids: ['i-otro'], lugar_orden: 1, orden: 1, observacion: null, pauta_item_id: 'pi-1', codigo: 'REG.PAPEL',
+        descripcion: 'Actividad', bloque: 'B', periodicidad: 'mensual' }]
+    }
+    fake.tablas.servicios = []
+    fake.rpcs.rpc_enex_terreno_servicio = (a, db) => { db.tablas.servicios.push(a); return null }
+    fake.rpcs.rpc_enex_zona_terreno = () => null
+    await conSesion()
+    await page.goto('/m/enex/')
+    // Las zonas salen de lo descargado en el teléfono: se espera a que termine.
+    await expect(page.getByText(/disponibles sin internet|listo para trabajar sin señal/)).toBeVisible({ timeout: 30_000 })
+    await page.getByRole('button', { name: esLub ? /Lubricante/ : /Combustible/ }).click()
+    await page.getByRole('button', { name: /Cambio de programa/ }).click()
+    if (esLub) {
+      await page.getByRole('button', { name: /Hacer esta zona/ }).click()
+    } else {
+      await page.locator('select').filter({ hasText: 'Elige el punto' }).selectOption('i-otro')
+      await page.getByRole('button', { name: /Abrir servicio/ }).click()
+    }
+    await expect(page).toHaveURL(/\/m\/enex\/servicio\/\?id=/, { timeout: 20_000 })
+    const salto = page.getByTestId('saltar-con-motivo')
+    await salto.getByLabel(/Por qué no se hace/).fill(MOTIVO)
+    await salto.getByRole('button', { name: /Saltar e ir a la pauta/ }).click()
+    await expect(page.getByText(/Inicio seguro saltado hoy/)).toBeVisible()
+    await expect.poll(() => fake.tablas.omitidos.length, { timeout: 30_000 }).toBe(1)
+    expect(fake.tablas.omitidos[0]).toMatchObject({ p_motivo: MOTIVO, p_programacion_id: fake.tablas.servicios[0].p_programacion_id })
+    expect(fake.rpcLlamadas('rpc_inicio_seguro_solicitar')).toHaveLength(0)
+  })
+}

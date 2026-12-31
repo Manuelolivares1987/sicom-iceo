@@ -24,7 +24,7 @@ import { uuidV4 } from '@/lib/uuid'
 import { guardarFotoLocal, getFotoLocal } from '@/lib/offline/enex-offline'
 import { EDC_PSGCC, ENERGIAS, type EdcId } from '@/lib/inicio-seguro/psgcc'
 import { conId, faltantesBloqueos, type BloqueoLocal, type CampoBloqueo } from '@/lib/inicio-seguro/bloqueos'
-import { faltantesInicio } from '@/lib/inicio-seguro/faltantes'
+import { bloqueoYaDecidido, faltantesInicio, MOTIVOS_SIN_BLOQUEO } from '@/lib/inicio-seguro/faltantes'
 import {
   cerrarInicio, detenerInicio, getCuadrillaCalama, getEstadoInicio, pedirCorreo, solicitarInicio, subirFotoInicio,
   type InicioSeguro, type PersonaHabilitacion,
@@ -44,9 +44,11 @@ type Borrador = {
   art: string
   artAsistida: boolean
   edc: EdcId[]
+  edcNinguna?: boolean
   psgcc: Record<string, 'si' | 'no' | 'na'>
   bloqueos: BloqueoLocal[]
   sinBloqueo: boolean
+  bloqueoDecidido: boolean
   sinBloqueoMotivo: string
   /** [MIG790] Solo visita de verificación: no se interviene nada. */
   soloVisita?: boolean
@@ -55,7 +57,7 @@ type Borrador = {
 const nuevoBloqueo = (): BloqueoLocal => ({ id: uuidV4(), energia: 'electrica', punto: '' })
 const borradorVacio = (): Borrador => ({
   clientUuid: uuidV4(), tarea: '', cuadrilla: [], leyoArt: [], art: '', artAsistida: false, edc: [], psgcc: {},
-  bloqueos: [nuevoBloqueo()], sinBloqueo: false, sinBloqueoMotivo: '',
+  bloqueos: [nuevoBloqueo()], sinBloqueo: false, sinBloqueoMotivo: '', bloqueoDecidido: false,
 })
 
 /**
@@ -141,7 +143,9 @@ export function InicioSeguroPanel({ prog, inicio, onCambio }: {
   const [b, setB] = useState<Borrador>(() => {
     const guardado = leer<Borrador>(claveBorrador)
     // Los borradores de antes del 16-12-2026 no traen id por bloqueo.
-    return guardado ? { ...guardado, bloqueos: conId(guardado.bloqueos, uuidV4) } : borradorVacio()
+    if (!guardado) return borradorVacio()
+    const bloqueos = conId(guardado.bloqueos, uuidV4)
+    return { ...guardado, bloqueos, bloqueoDecidido: bloqueoYaDecidido({ ...guardado, bloqueos }) }
   })
   const set = useCallback((patch: Partial<Borrador>) => setB((p) => { const n = { ...p, ...patch }; escribir(claveBorrador, n); return n }), [claveBorrador])
   // Sobre el estado del momento, no el del render: la foto tarda en guardarse y,
@@ -172,11 +176,14 @@ export function InicioSeguroPanel({ prog, inicio, onCambio }: {
   const controles = useMemo(() => b.edc.flatMap((e) => EDC_PSGCC[e].controles.map((c) => ({ ...c, edc: e }))), [b.edc])
   // [MIG790] En solo visita no se responden controles: un «No» de antes no cuenta.
   const algunNo = !b.soloVisita && controles.some((c) => b.psgcc[c.id] === 'no')
+  // Un «No» guardado (aunque se desmarque su EDC) no se puede tapar con «Ninguna
+  // aplica»: primero se corrige la respuesta.
+  const hayNoGuardado = Object.values(b.psgcc).includes('no')
   const sinResponder = controles.filter((c) => !b.psgcc[c.id])
   const seleccion = personas.filter((p) => b.cuadrilla.includes(p.personal_id))
   const noHabilitados = seleccion.filter((p) => !p.habilitado)
   const solo = !!b.soloVisita
-  const faltanBloqueos = b.sinBloqueo || solo ? [] : faltantesBloqueos(b.bloqueos)
+  const faltanBloqueos = b.sinBloqueo || !b.bloqueoDecidido || solo ? [] : faltantesBloqueos(b.bloqueos)
 
   // Cada faltante sabe en qué sección está: el botón nunca queda mudo (02-12:
   // Roberto tocaba «Pedir visto bueno» apagado y no pasaba nada).
@@ -196,7 +203,7 @@ export function InicioSeguroPanel({ prog, inicio, onCambio }: {
       const { data: { session } } = await supabase.auth.getSession()
       const pregunta = `ART para: ${b.tarea.trim()}. Instalación: ${prog.instalacion} (${prog.faena}). ` +
         `Servicio de ${prog.tipo_servicio === 'calibracion' ? 'calibración' : prog.tipo_servicio === 'obra_civil' ? 'obra civil: pintado de piso con pintura epóxica' : prog.tipo_servicio === 'ot_emergencia' ? 'orden de trabajo de emergencia pedida por ESM' : 'mantención'}. ` +
-        `EDC que aplican: ${b.edc.map((e) => EDC_PSGCC[e].nombre).join(', ') || 'por definir'}. ` +
+        `EDC que aplican: ${b.edc.map((e) => EDC_PSGCC[e].nombre).join(', ') || (b.edcNinguna ? 'ninguna, según el supervisor' : 'por definir')}. ` +
         'Formato corto para leer en el teléfono: pasos, riesgo y control de cada paso, y las preguntas PSGCC.'
       const res = await fetch('/api/copiloto-sso/consulta', {
         method: 'POST',
@@ -295,7 +302,7 @@ export function InicioSeguroPanel({ prog, inicio, onCambio }: {
       <div className="rounded-xl border-2 border-amber-400 bg-amber-50 p-3">
         <p className="flex items-center gap-1.5 text-sm font-bold text-amber-900"><ShieldAlert className="h-5 w-5" aria-hidden="true" /> Inicio seguro</p>
         <p className="mt-1 text-xs text-amber-900">
-          Antes de tocar la pauta: cuadrilla, ART, controles críticos y bloqueos con foto. Sin el visto bueno de Hersaly <b>no se inicia</b>.
+          Antes de tocar la pauta: cuadrilla, ART, controles críticos y, si se bloqueó, los bloqueos con foto. Sin el visto bueno de Hersaly <b>no se inicia</b>.
         </p>
       </div>
 
@@ -356,12 +363,20 @@ export function InicioSeguroPanel({ prog, inicio, onCambio }: {
             return (
               <label key={e} className={`flex min-h-11 items-start gap-2 rounded-lg border px-2 py-2 text-sm ${sel ? 'border-blue-400 bg-blue-50' : 'border-gray-200'}`}>
                 <input type="checkbox" checked={sel} className="mt-0.5 h-5 w-5"
-                       onChange={() => set({ edc: sel ? b.edc.filter((x) => x !== e) : [...b.edc, e] })} />
+                       onChange={() => set({ edc: sel ? b.edc.filter((x) => x !== e) : [...b.edc, e], edcNinguna: false })} />
                 <span className="min-w-0"><span className="font-medium">{EDC_PSGCC[e].nombre}</span>
                   <span className="block text-[11px] text-gray-600">{EDC_PSGCC[e].cuando}</span></span>
               </label>
             )
           })}
+          <label className={`flex min-h-11 items-start gap-2 rounded-lg border px-2 py-2 text-sm ${b.edcNinguna ? 'border-blue-400 bg-blue-50' : 'border-gray-200'}`}>
+            <input type="checkbox" checked={!!b.edcNinguna} disabled={hayNoGuardado} className="mt-0.5 h-5 w-5" data-testid="edc-ninguna"
+                   onChange={(e) => set(e.target.checked ? { edcNinguna: true, edc: [] } : { edcNinguna: false })} />
+            <span className="min-w-0"><span className="font-medium">Ninguna aplica a esta tarea</span>
+              <span className="block text-[11px] text-gray-600">{hayNoGuardado
+                ? 'No se puede marcar: respondiste «No» en un control crítico. Vuelve a esa EDC y corrige la condición.'
+                : 'Hersaly lo ve y lo revisa antes de dar el visto bueno.'}</span></span>
+          </label>
         </div>
         {controles.length > 0 && (
           <ol className="mt-3 space-y-2">
@@ -422,15 +437,33 @@ export function InicioSeguroPanel({ prog, inicio, onCambio }: {
       {!solo && (
       <section id="inicio-seccion-5" className={cajaDe(5)}>
         <h2 className={`${titulo} flex items-center gap-1.5`}><Lock className="h-4 w-4" aria-hidden="true" /> 5. Bloqueos y energía cero</h2>
-        <label className="mt-2 flex min-h-11 items-center gap-2 text-sm">
-          <input type="checkbox" className="h-5 w-5" checked={b.sinBloqueo} onChange={(e) => set({ sinBloqueo: e.target.checked })} />
-          Esta tarea no interviene ninguna energía
-        </label>
-        {b.sinBloqueo ? (
+        <p id="pregunta-bloqueo" className="mt-1 text-sm text-gray-800">¿Se bloqueó alguna energía para esta tarea?</p>
+        <div className="mt-2 grid grid-cols-2 gap-2" role="radiogroup" aria-labelledby="pregunta-bloqueo">
+          {([[false, 'Se bloqueó'], [true, 'No se bloqueó']] as const).map(([sin, texto]) => {
+            const activo = b.bloqueoDecidido && b.sinBloqueo === sin
+            return (
+              <button key={texto} type="button" role="radio" aria-checked={activo}
+                      onClick={() => set({ sinBloqueo: sin, bloqueoDecidido: true })}
+                      className={`min-h-12 rounded-lg border-2 px-2 text-sm font-semibold ${activo ? 'border-blue-600 bg-blue-50 text-blue-900' : 'border-gray-300 bg-white text-gray-700'}`}>
+                {texto}
+              </button>
+            )
+          })}
+        </div>
+        {!b.bloqueoDecidido ? null : b.sinBloqueo ? (<>
+          <p className="mt-2 text-xs text-gray-700">¿Por qué? Toca un motivo o escríbelo:</p>
+          <div className="mt-1 space-y-1">
+            {MOTIVOS_SIN_BLOQUEO.map((m) => (
+              <button key={m} type="button" onClick={() => set({ sinBloqueoMotivo: m })} aria-pressed={b.sinBloqueoMotivo === m}
+                      className={`min-h-11 w-full rounded-lg border px-3 py-2 text-left text-sm ${b.sinBloqueoMotivo === m ? 'border-blue-600 bg-blue-50 text-blue-900' : 'border-gray-300 bg-white text-gray-700'}`}>
+                {m}
+              </button>
+            ))}
+          </div>
           <textarea value={b.sinBloqueoMotivo} onChange={(e) => set({ sinBloqueoMotivo: e.target.value })} rows={2}
                     aria-label="Motivo sin bloqueo" placeholder="Explica por qué no hay que bloquear (Hersaly lo revisa)…"
                     className="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2 text-sm" />
-        ) : (
+        </>) : (
           <div className="mt-2 space-y-3">
             {b.bloqueos.map((x, i) => (
               <div key={x.id} className="rounded-lg border border-gray-200 p-2">

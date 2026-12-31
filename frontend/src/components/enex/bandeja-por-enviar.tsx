@@ -42,7 +42,7 @@ function Fila({ r, onDescartado }: { r: EnexBandejaRow; onDescartado: () => void
       {r.estado === 'error' && r.motivo && (
         <p className="mt-0.5 text-[11px] text-red-700">{r.motivo} · intento {r.intentos}{rechazo ? ' — el sistema no lo aceptó' : ' — se reintenta solo'}</p>
       )}
-      {rechazo && (
+      {rechazo && !r.no_descartable && (
         <div className="mt-1 flex justify-end text-[11px]" onClick={(e) => { e.preventDefault(); e.stopPropagation() }}>
           {confirmar ? (
             <span className="flex items-center gap-2">

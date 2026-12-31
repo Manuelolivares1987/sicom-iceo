@@ -83,7 +83,9 @@ export async function POST(req: Request) {
       : f.bloqueos.length
       ? lista(f.bloqueos.map((b) => `${esc(nombreEnergia(b.energia))} · ${esc(b.punto)} — <a href="${esc(b.foto_bloqueo)}">foto bloqueo</a> · <a href="${esc(b.foto_energia_cero)}">foto energía cero</a>`))
       : `<p>Sin bloqueo: ${esc(f.sin_bloqueo_motivo)}</p>`,
-    `<p style="color:#555">${f.psgcc.length} controles críticos verificados.</p>`,
+    !f.solo_visita && f.psgcc.length === 0
+      ? '<p><b>El supervisor indicó que ninguna EDC aplica:</b> no hay controles críticos respondidos.</p>'
+      : `<p style="color:#555">${f.psgcc.length} controles críticos verificados.</p>`,
   ].join('')
 
   const asunto = tipo === 'solicitud' ? `Visto bueno pedido · ${lugar}`

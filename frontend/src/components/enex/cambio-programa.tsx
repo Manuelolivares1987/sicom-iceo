@@ -11,6 +11,7 @@ import { useRouter } from 'next/navigation'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { X, Truck, MapPin, Ban, Undo2, ChevronRight, Loader2, Siren } from 'lucide-react'
 import { OtEmergencia } from '@/components/enex/ot-emergencia'
+import { marcarCambioTarea } from '@/lib/inicio-seguro/cambio-tarea'
 import { useToast } from '@/contexts/toast-context'
 import {
   getPuntosOffline, getLugaresOffline, crearServicioTerreno, marcarNoSeHizo, marcarZonaTerreno, normalizarPatente,
@@ -107,6 +108,7 @@ export function CambioPrograma({ mundo, hoy, pend, planHoy, zonasDia, onClose }:
   async function abrirPunto(punto: EnexTerrenoInstalacion, tipo: TipoServicio, items?: string[]) {
     const ya = pend.find((p) => p.instalacion_id === punto.instalacion_id && p.tipo_servicio === tipo && !p.cumplida)
     const id = ya ? ya.programacion_id : await crearServicioTerreno({ punto, tipoServicio: tipo, motivo: motivo.trim() })
+    marcarCambioTarea(id)
     refrescar()
     router.push(`/m/enex/servicio/?id=${id}${items?.length ? `&items=${encodeURIComponent(items.join(','))}` : ''}`)
   }

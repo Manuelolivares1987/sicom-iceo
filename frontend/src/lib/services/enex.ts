@@ -589,6 +589,14 @@ export async function terrenoOt(p: {
   if (error) throw error
 }
 
+/** Inicio Seguro saltado tras un cambio de tarea: motivo, quién (sesión) y hora. Idempotente por id. */
+export async function omitirInicioSeguro(p: { id: string; programacionId: string; motivo: string; omitidoAt: string }): Promise<void> {
+  const { error } = await supabase.rpc('rpc_inicio_seguro_omitir', {
+    p_id: p.id, p_programacion_id: p.programacionId, p_motivo: p.motivo, p_omitido_at: p.omitidoAt,
+  })
+  if (error) throw error
+}
+
 /** «No se hizo»: queda por reprogramar con el motivo (o se deshace). */
 export async function porReprogramar(programacionId: string, motivo: string | null, deshacer = false) {
   const { error } = await supabase.rpc('rpc_enex_por_reprogramar', {

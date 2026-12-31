@@ -81,6 +81,7 @@ test('Inicio seguro: sin visto bueno no se ve la pauta; con visto bueno aparece 
   await leyo.getByRole('checkbox', { name: 'Técnico Uno' }).check()
   await leyo.getByRole('checkbox', { name: 'Técnico Dos' }).check()
 
+  await page.getByRole('radio', { name: 'Se bloqueó', exact: true }).click()
   await page.getByLabel('Energía', { exact: true }).selectOption('hidraulica')
   await page.getByLabel('Punto de bloqueo').fill('Válvula de bola bomba 1')
   await page.locator('label', { hasText: 'Candado y tarjeta' }).locator('input[type="file"]').setInputFiles(FOTO)
@@ -132,6 +133,7 @@ test('Inicio seguro: dos bloqueos en teléfono angosto — el punto se ve, dice 
   await page.getByPlaceholder(/Pasos de la tarea/).fill('1. Cortar y bloquear el tablero. 2. Medir energía cero. 3. Cambiar el contactor.')
   await page.locator('section', { hasText: 'Leyó y entendió la ART' }).getByRole('checkbox', { name: 'Técnico Uno' }).check()
 
+  await page.getByRole('radio', { name: 'Se bloqueó', exact: true }).click()
   await page.getByRole('button', { name: /Otro punto de bloqueo/ }).click()
   const puntos = page.getByLabel(/Punto de bloqueo/)
   await expect(puntos).toHaveCount(2)
@@ -175,6 +177,7 @@ test('Inicio seguro: quitar un bloqueo mientras se guarda la foto de otro no la 
   await conSesion()
   await page.goto(`/m/enex/servicio/?id=${PROG}`)
   await expect(page.getByTestId('inicio-seguro')).toBeVisible({ timeout: 30_000 })
+  await page.getByRole('radio', { name: 'Se bloqueó', exact: true }).click()
   const otro = page.getByRole('button', { name: /Otro punto de bloqueo/ })
   await otro.click()
   await otro.click()
@@ -196,4 +199,57 @@ test('Inicio seguro: quitar un bloqueo mientras se guarda la foto de otro no la 
   await expect(page.locator('#bloqueo-0-fotoBloqueo').getByAltText('Candado y tarjeta')).toBeVisible()
   await expect(puntos.nth(0)).toHaveValue('Tablero B')
   await expect(page.locator('#bloqueo-1-fotoBloqueo').getByAltText('Candado y tarjeta')).toHaveCount(0)
+})
+
+// Roberto (Lomas Bayas, 29 y 30-12-2026): le cambiaron el programa, ese día no se
+// bloqueó nada y la app no lo dejaba seguir sin elegir una energía o un peligro.
+test('Inicio seguro: sin bloqueo ese día se puede pedir el visto bueno sin elegir energía ni peligro', async ({ page, conSesion, fake, erroresJs }) => {
+  test.slow()
+  const srv = servidor(fake)
+  await page.route('**/api/inicio-seguro/correo/**', (r) => r.fulfill({ json: { ok: true } }))
+  await page.setViewportSize({ width: 360, height: 760 })
+  await conSesion()
+  await page.goto(`/m/enex/servicio/?id=${PROG}`)
+  await expect(page.getByTestId('inicio-seguro')).toBeVisible({ timeout: 30_000 })
+
+  // Nada viene premarcado: no aparece una energía que nadie eligió.
+  await expect(page.getByLabel('Energía', { exact: true })).toHaveCount(0)
+  await page.getByPlaceholder(/Cambio de filtro/).fill('Calibración de camión cero kilómetros')
+  await page.getByText('Técnico Uno', { exact: true }).click()
+  // Un «No» en un control crítico no se tapa con «Ninguna aplica», ni desmarcando la EDC.
+  const hidraulica = page.getByText('Interacción con Energía Hidráulica')
+  await hidraulica.click()
+  await page.getByRole('radio', { name: 'No', exact: true }).first().click()
+  await expect(page.getByTestId('edc-ninguna')).toBeDisabled()
+  await hidraulica.click()
+  await expect(page.getByTestId('edc-ninguna')).toBeDisabled()
+  await hidraulica.click()
+  await page.getByRole('radio', { name: 'No aplica' }).first().click()
+  await page.getByTestId('edc-ninguna').check()
+  await expect(page.getByRole('radio', { name: 'No aplica' })).toHaveCount(0)
+  await page.getByPlaceholder(/Pasos de la tarea/).fill('1. Delimitar el área. 2. Recircular. 3. Tres pasadas contra el patrón. 4. Sellar.')
+  await page.locator('section', { hasText: 'Leyó y entendió la ART' }).getByRole('checkbox', { name: 'Técnico Uno' }).check()
+
+  const pedir = page.getByRole('button', { name: /Pedir visto bueno/ })
+  await pedir.click()
+  await expect(page.getByText(/falta: indicar si se bloqueó o no$/i).first()).toBeVisible()
+  await page.getByRole('radio', { name: 'No se bloqueó' }).click()
+  await pedir.click()
+  await expect(page.getByText(/falta: el motivo de por qué no hay bloqueo/i).first()).toBeVisible()
+  expect(srv.fila()).toBeFalsy()
+
+  await page.getByRole('button', { name: 'Calibración: las bombas deben quedar funcionando' }).click()
+  await page.locator('#inicio-seccion-5').screenshot({ path: 'test-results/capturas-inicio-seguro/10-no-se-bloqueo.png' })
+  await page.locator('#inicio-seccion-3').screenshot({ path: 'test-results/capturas-inicio-seguro/11-ninguna-edc.png' })
+  await pedir.click()
+  await expect(page.getByTestId('inicio-seguro-esperando')).toBeVisible()
+  const f = srv.fila()!
+  expect(f.bloqueos).toEqual([])
+  expect(f.psgcc).toEqual([])
+  expect(f.sin_bloqueo_motivo).toBe('Calibración: las bombas deben quedar funcionando')
+
+  srv.aprobar()
+  await expect(page.getByRole('button', { name: /Detener tarea/ })).toBeVisible({ timeout: 25_000 })
+  await expect(page.getByTestId('retiro-bloqueos')).toHaveCount(0)
+  expect(erroresJs).toEqual([])
 })

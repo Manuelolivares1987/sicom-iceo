@@ -48,6 +48,7 @@ const guardarRepuestosEnex = vi.fn()
 const subirCertificadoFirmado = vi.fn()
 const cerrarConCertificado = vi.fn()
 const terrenoCamion = vi.fn()
+const omitirInicioSeguro = vi.fn()
 vi.mock('@/lib/services/enex', () => ({
   getTerrenoPendientes: vi.fn(), getPautaItems: vi.fn(), getEjecucionItems: vi.fn(),
   getPendientePorId: vi.fn(), getPlanTareasDia: vi.fn(), guardarRepuestosEnex: (...a: unknown[]) => guardarRepuestosEnex(...a),
@@ -57,6 +58,7 @@ vi.mock('@/lib/services/enex', () => ({
   subirCertificadoFirmado: (...a: unknown[]) => subirCertificadoFirmado(...a),
   cerrarConCertificado: (...a: unknown[]) => cerrarConCertificado(...a),
   terrenoCamion: (...a: unknown[]) => terrenoCamion(...a),
+  omitirInicioSeguro: (...a: unknown[]) => omitirInicioSeguro(...a),
 }))
 
 
@@ -127,6 +129,23 @@ describe('certificado firmado en la cola', () => {
     expect(db.cache.m.has('correo:prog-1')).toBe(true)
     await syncEnexPending()
     expect(cerrarConCertificado).toHaveBeenCalledTimes(1)
+  })
+
+  it('un motivo de inicio seguro rechazado no frena el certificado ni se puede descartar', async () => {
+    const { registrarInicioOmitido, syncEnexPending, getBandejaEnex, descartarEnex } = await import('@/lib/offline/enex-offline')
+    omitirInicioSeguro.mockRejectedValue(new Error('Sin permiso.'))
+    await registrarInicioOmitido(PROG, 'ESM pidió calibrar otro camión')
+    await encolar()
+    enLinea(true)
+    expect(await syncEnexPending()).toEqual({ ok: 1, failed: 1 })
+    expect(cerrarConCertificado).toHaveBeenCalledTimes(1)
+    const [fila] = await getBandejaEnex()
+    expect(fila).toMatchObject({ etiqueta: 'Inicio seguro saltado', estado: 'error', no_descartable: true })
+    await expect(descartarEnex(fila.local_id)).rejects.toThrow(/no se puede descartar/)
+    omitirInicioSeguro.mockResolvedValue(undefined)
+    await syncEnexPending()
+    expect(omitirInicioSeguro).toHaveBeenLastCalledWith(expect.objectContaining({ programacionId: 'prog-1', motivo: 'ESM pidió calibrar otro camión' }))
+    expect(ops()).toHaveLength(0)
   })
 
   it('si se corta después de subir el archivo, el reintento no lo vuelve a subir', async () => {

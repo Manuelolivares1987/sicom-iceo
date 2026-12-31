@@ -104,6 +104,9 @@ function Tarjeta({ s, puedeDecidir }: { s: InicioSeguro; puedeDecidir: boolean }
               ))}
           </div>
 
+          {!s.solo_visita && s.psgcc.length === 0 && (
+            <p className="rounded-lg bg-amber-50 p-2 text-amber-900">El supervisor indicó que ninguna EDC aplica: no hay controles críticos respondidos.</p>
+          )}
           <details>
             <summary className="min-h-11 cursor-pointer py-2 text-xs font-bold uppercase text-gray-600">
               Controles críticos ({s.psgcc.length}) {s.psgcc.some((p) => p.respuesta === 'no') && '· HAY UN NO'}

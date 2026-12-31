@@ -39,7 +39,7 @@ import {
   getPendienteOffline, getPautaItemsOffline, getEjecucionItemsOffline, queueEjecucion,
   guardarFotoLocal, getFotoLocalInfo, guardarDraft, getDraft, borrarDraft,
   asignarPatenteTerreno, getPuntosOffline,
-  queueCertificado,
+  queueCertificado, registrarInicioOmitido,
 } from '@/lib/offline/enex-offline'
 import { useNetworkStatus } from '@/hooks/use-calama-offline'
 import { useExigirSesion } from '@/hooks/use-exigir-sesion'
@@ -48,6 +48,8 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   InicioSeguroPanel, BarraDetener, RetiroBloqueos, retiroCapturado, useInicioSeguro, inicioSeguroOpcional, useOmitirInicio,
 } from '@/components/enex/inicio-seguro'
+import { SaltarConMotivo } from '@/components/enex/saltar-con-motivo'
+import { vieneDeCambioTarea } from '@/lib/inicio-seguro/cambio-tarea'
 import { esEstadoEquipo, soloHora } from '@/components/enex/informe/datos'
 import { EstadoEquipo } from '@/components/enex/estado-equipo'
 import { datosOtVacios } from '@/lib/enex-ot'
@@ -172,6 +174,8 @@ export function EjecutarServicio({ progId }: { progId: string }) {
   const requiereInicio = !!prog && !prog.cumplida
   // En Lomas Bayas y Spence el operador puede saltarlo con un clic (Manuel 02-12-2026).
   const inicioOpcional = !!prog && inicioSeguroOpcional(prog.faena)
+  // Tras un cambio de tarea el salto pide motivo y lo registra (Manuel 31-12-2026).
+  const cambioTarea = !!prog && vieneDeCambioTarea(prog)
   const [inicioOmitido, setInicioOmitido] = useOmitirInicio(prog?.programacion_id)
   const saltoInicio = inicioOpcional && inicioOmitido && inicio?.estado !== 'aprobado'
   const puedeTrabajar = !requiereInicio || inicio?.estado === 'aprobado' || inicio?.estado === 'cerrado' || (inicioOpcional && inicioOmitido)
@@ -850,7 +854,10 @@ export function EjecutarServicio({ progId }: { progId: string }) {
         buscandoInicio
           ? <div className="flex justify-center py-6"><Spinner /></div>
           : (<>
-            {inicioOpcional && (
+            {inicioOpcional && cambioTarea && (
+              <SaltarConMotivo onSaltar={async (motivo) => { await registrarInicioOmitido(prog, motivo); setInicioOmitido(true) }} />
+            )}
+            {inicioOpcional && !cambioTarea && (
               <button type="button" onClick={() => setInicioOmitido(true)}
                       className="min-h-[44px] w-full rounded-lg border-2 border-amber-400 bg-amber-50 px-3 py-2 text-sm font-semibold text-amber-800">
                 Saltar el inicio seguro e ir a la pauta

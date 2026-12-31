@@ -7,7 +7,7 @@ import { haySesionServidor } from '@/lib/supabase'
 import {
   getTerrenoPendientes, getPautaItems, ejecutarPauta, getEjecucionItems, getPendientePorId,
   subirEvidenciaEnex, subirFirmaEnex, getPlanTareasDia, guardarRepuestosEnex, subirCertificadoFirmado, cerrarConCertificado,
-  terrenoCamion, terrenoServicio, terrenoOt, porReprogramar, zonaTerreno, getTerrenoInstalaciones, getLugarItemsTodas,
+  terrenoCamion, terrenoServicio, terrenoOt, omitirInicioSeguro, porReprogramar, zonaTerreno, getTerrenoInstalaciones, getLugarItemsTodas,
   type EnexPendiente, type EnexPautaItem, type EnexItemResultado, type EnexPlanTarea,
   type EnexTerrenoInstalacion, type EnexLugarItem, type TipoServicio,
 } from '@/lib/services/enex'
@@ -592,6 +592,8 @@ export type EnexBandejaRow = {
   ultimo_intento_at: string | null
   /** [MIG651] Cambio de programa (patente, «no se hizo», servicio nuevo). */
   etiqueta?: string
+  /** Registro obligatorio: no se ofrece «Descartar». */
+  no_descartable?: boolean
 }
 
 /** [22-11-2026] Descarta de «Por enviar» algo que el sistema rechazó (no la
@@ -608,6 +610,8 @@ export async function descartarEnex(localId: string): Promise<void> {
   for (const c of ops) {
     const o = c.value as EnexOp
     if (o.id !== localId) continue
+    // Es la única constancia de por qué se saltó el inicio seguro.
+    if (o.tipo === 'inicio_omitido') throw new Error('El motivo del inicio seguro no se puede descartar')
     for (const b of o.blob_ids ?? []) await db.blobs.delete(b).catch(() => undefined)
     await db.cache.delete(c.key)
     // Descartado el certificado, el servicio deja de verse cumplido.
@@ -623,6 +627,7 @@ export async function getBandejaEnex(): Promise<EnexBandejaRow[]> {
     local_id: o.id, programacion_id: o.programacion_id ?? '', instalacion: o.titulo, con_mandante: false,
     estado: o.error ? 'error' : 'en_espera', fotos_total: 0, fotos_subidas: 0, intentos: o.intentos ?? 0,
     motivo: o.error ?? null, guardado_at: o.created_at, ultimo_intento_at: null, etiqueta: ETIQUETA_OP[o.tipo],
+    no_descartable: o.tipo === 'inicio_omitido',
   }))
   if (rows.length === 0) return filasOps
   // El nombre de la instalación sale de lo descargado.
@@ -703,7 +708,7 @@ export async function pantallasDisponiblesOffline(): Promise<boolean> {
 
 export type EnexOp = {
   id: string
-  tipo: 'camion' | 'servicio' | 'ot' | 'por_reprogramar' | 'zona' | 'certificado'
+  tipo: 'camion' | 'servicio' | 'ot' | 'por_reprogramar' | 'zona' | 'certificado' | 'inicio_omitido'
   titulo: string
   programacion_id?: string
   patente?: string
@@ -731,7 +736,7 @@ export type EnexOp = {
 
 const ETIQUETA_OP: Record<EnexOp['tipo'], string> = {
   camion: 'Patente', servicio: 'Servicio nuevo', ot: 'OT emergencia', por_reprogramar: 'No se hizo', zona: 'Zona',
-  certificado: 'Certificado',
+  certificado: 'Certificado', inicio_omitido: 'Inicio seguro saltado',
 }
 const keyLocal = (progId: string) => `local:${progId}`
 const keyPatch = (progId: string) => `patch:${progId}`
@@ -794,6 +799,9 @@ async function enviarCambiosTerreno(): Promise<SyncResult> {
       } else if (o.tipo === 'ot') {
         await withTimeout(terrenoOt({ programacionId: o.programacion_id!, instalacionId: o.instalacion_id!,
           faenaId: o.faena_id!, lugar: o.lugar ?? null, fecha: o.fecha!, motivo: o.motivo ?? '' }), REGISTRO_MS, 'orden de trabajo')
+      } else if (o.tipo === 'inicio_omitido') {
+        await withTimeout(omitirInicioSeguro({ id: o.id, programacionId: o.programacion_id!, motivo: o.motivo ?? '',
+          omitidoAt: o.created_at }), REGISTRO_MS, 'motivo del inicio seguro')
       } else if (o.tipo === 'por_reprogramar') {
         await withTimeout(porReprogramar(o.programacion_id!, o.motivo ?? null, o.hacer === false), REGISTRO_MS, 'reprogramar')
       } else {
@@ -881,7 +889,8 @@ async function enviarCertificados(): Promise<SyncResult> {
     // Espera su turno: la patente, el servicio nuevo o el avance van primero.
     if (pendientes.has(progId) || ops.some((r) => {
       const x = r.value as EnexOp
-      return x.tipo !== 'certificado' && x.programacion_id === progId
+      // El motivo del inicio seguro es solo un registro: no frena el certificado.
+      return x.tipo !== 'certificado' && x.tipo !== 'inicio_omitido' && x.programacion_id === progId
     })) continue
     try {
       if (!o.url) {
@@ -1007,6 +1016,11 @@ export async function asignarPatenteTerreno(prog: EnexPendiente, patente: string
   }
   await parchar(prog.programacion_id, { patente: pat, instalacion: `Aljibe ${pat}`, es_comodin: false })
   return pat
+}
+
+/** Cambio de tarea: deja anotado por qué se saltó el Inicio Seguro (viaja por la cola, después del servicio nuevo). */
+export async function registrarInicioOmitido(prog: EnexPendiente, motivo: string): Promise<void> {
+  await encolarOp({ tipo: 'inicio_omitido', titulo: `${prog.instalacion} · ${prog.faena}`, programacion_id: prog.programacion_id, motivo })
 }
 
 /** «No se hizo»: queda por reprogramar con el motivo (deshacer = volver atrás). */
