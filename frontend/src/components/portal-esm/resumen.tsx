@@ -3,8 +3,8 @@
 import { CalendarClock, CalendarDays, CheckCircle2, ClipboardCheck, PenLine, type LucideIcon } from 'lucide-react'
 import { labelServicio } from '@/lib/enex-servicio'
 import { contarPor, labelDia, labelMes, mesDe, type ConteoEsm, type FiltroEsm } from '@/lib/portal-esm'
-import type { DatosPortalEsm } from '@/lib/services/portal-esm'
-import { CumplimientoEsmPanel } from './cumplimiento'
+import type { AvanceContratoEsm, DatosPortalEsm } from '@/lib/services/portal-esm'
+import { AvanceFaenasEsm, AvanceGeneralEsm } from './cumplimiento'
 import { FilaServicio } from './informes'
 
 function Cifra({ valor, titulo, bajada, Icono, tono, onClick }: {
@@ -55,14 +55,15 @@ function TablaConteo({ titulo, filas, etiqueta, onFila }: {
   )
 }
 
-export function ResumenEsm({ datos, token, onInformes, onAgenda }: {
-  datos: DatosPortalEsm; token: string; onInformes: (filtro: Partial<FiltroEsm>) => void; onAgenda: () => void
+export function ResumenEsm({ datos, avance, token, onInformes, onAgenda }: {
+  datos: DatosPortalEsm; avance: AvanceContratoEsm[]; token: string; onInformes: (filtro: Partial<FiltroEsm>) => void; onAgenda: () => void
 }) {
   const { servicios, agenda } = datos
   const porFirmar = servicios.filter((s) => !s.firmado).length
   const proximo = agenda[0]
   return (
     <div className="space-y-6">
+      <AvanceGeneralEsm filas={avance} />
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Cifra valor={servicios.length} titulo="Realizados" Icono={ClipboardCheck} tono="bg-pillado-green-50 text-pillado-green-700" bajada="Todos los servicios" onClick={() => onInformes({})} />
         <Cifra valor={servicios.length - porFirmar} titulo="Firmados" Icono={CheckCircle2} tono="bg-pillado-green-50 text-pillado-green-700" bajada="Cerrados con su firma" onClick={() => onInformes({ estado: 'firmado' })} />
@@ -72,18 +73,17 @@ export function ResumenEsm({ datos, token, onInformes, onAgenda }: {
 
       {proximo && (
         <button type="button" onClick={onAgenda}
-                className="flex w-full items-center gap-4 rounded-2xl bg-pillado-ink px-5 py-4 text-left text-white shadow-sm hover:bg-black">
-          <CalendarClock className="h-7 w-7 shrink-0 text-pillado-orange-400" aria-hidden="true" />
+                className="flex w-full items-center gap-4 rounded-2xl bg-white px-5 py-4 text-left text-slate-900 shadow-sm ring-1 ring-slate-200 hover:ring-slate-400">
+          <CalendarClock className="h-7 w-7 shrink-0 text-pillado-orange-600" aria-hidden="true" />
           <span className="min-w-0 text-sm">
-            <span className="block text-xs text-slate-300">Próximo servicio</span>{' '}
+            <span className="block text-sm text-slate-600">Próximo servicio</span>{' '}
             <b className="block text-base">{labelDia(proximo.fecha)}</b>{' '}
             {labelServicio(proximo.tipo)} en {proximo.instalacion}, {proximo.faena}
           </span>
         </button>
       )}
 
-      <CumplimientoEsmPanel filas={datos.cumplimiento ?? []} />
-
+      <AvanceFaenasEsm filas={avance} />
 
       <div className="grid items-start gap-4 lg:grid-cols-2">
         <TablaConteo titulo="Por faena" filas={contarPor(servicios, (s) => s.faena).sort((a, b) => a.clave.localeCompare(b.clave))}

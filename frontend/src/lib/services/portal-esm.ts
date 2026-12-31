@@ -3,7 +3,8 @@
 // ----------------------------------------------------------------------------
 // Mismo acceso que el Portal de Flota (cuenta propia, token, nunca sesión de
 // Supabase). La base decide qué se entrega: lo realizado, la agenda desde hoy y el
-// cumplimiento del trimestre (MIG787); atrasos, montos y notas internas no salen del servidor.
+// cumplimiento del trimestre (MIG787). El programa trae el avance por
+// trimestre, los puntos del contrato, las visitas y la Gantt; montos, motivos y notas internas no salen del servidor.
 // ============================================================================
 
 import { supabase } from '@/lib/supabase'
@@ -52,6 +53,32 @@ export type DatosPortalEsm = {
   cumplimiento?: CumplimientoEsm[]
 }
 
+export type EstadoProgramaEsm = 'firmado' | 'por_firmar' | 'programado' | 'por_reprogramar' | 'justificado' | 'sin_registro'
+
+/** Un servicio de la Gantt: qué día estaba planificado y qué día se hizo de verdad. */
+export type ProgramaEsm = Pick<ServicioEsm, 'id' | 'faena' | 'instalacion' | 'tipo'> & {
+  fecha_plan: string
+  fecha_real: string | null
+  estado: EstadoProgramaEsm
+}
+
+/** Días con trabajo realizado en una faena, contados en la base. */
+export type VisitasEsm = { faena: string; visitas: number }
+
+/** Avance de un trimestre del contrato en una faena; `inicio` es su primer día. */
+export type AvanceContratoEsm = CumplimientoEsm & { inicio: string; patentes: string[]; vigencia: string | null }
+
+/** Instalación de combustible que nombra el contrato: lleva mantención y calibración. */
+export type PuntoEsm = { faena: string; instalacion: string }
+
+/** Lomas Lubricantes: actividades de la pauta en cada lugar; las reprogramadas por la faena no se exigen. */
+export type LugarEsm = { faena: string; inicio: string; lugar: string; total: number; hechas: number; reprogramadas: number }
+
+export type DatosProgramaEsm = {
+  hoy: string; desde: string
+  visitas: VisitasEsm[]; avance: AvanceContratoEsm[]; puntos: PuntoEsm[]; lugares: LugarEsm[]; servicios: ProgramaEsm[]
+}
+
 export type CuentaPortalEsm = {
   id: string; email: string; nombre: string; activo: boolean; debe_cambiar: boolean; bloqueado: boolean
   ultimo_acceso_at: string | null; n_ingresos: number; n_descargas: number
@@ -64,6 +91,8 @@ async function rpc<T>(fn: string, args: Record<string, unknown> = {}): Promise<T
 }
 
 export const cargarPortalEsm = (token: string) => rpc<DatosPortalEsm>('rpc_portal_esm_datos', { p_token: token })
+
+export const cargarProgramaEsm = (token: string) => rpc<DatosProgramaEsm>('rpc_portal_esm_programa', { p_token: token })
 
 export const registrarDescargaEsm = (token: string, detalle: string) =>
   rpc<void>('rpc_portal_esm_registrar_descarga', { p_token: token, p_detalle: detalle })
