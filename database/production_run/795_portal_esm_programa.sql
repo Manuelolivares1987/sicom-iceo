@@ -1,5 +1,5 @@
 -- ============================================================================
--- PROPUESTA (NO APLICADA) — Portal ESM: avance del contrato, visitas y carta Gantt
+-- MIG795 — Portal ESM: avance del contrato, visitas y carta Gantt
 -- ----------------------------------------------------------------------------
 -- Manuel, 31-12-2026: que ESM vea la Gantt de planificación y «que indique la cantidad
 -- de visitas y listo» (reemplaza el cuadro de subidas planificadas contra ejecutadas), y
@@ -14,7 +14,7 @@
 -- «la pauta SICOM manda».
 --
 -- Agrega una función de lectura y reemplaza fn_portal_esm_cumplimiento. No cambia tablas ni datos.
--- Al aplicarla, el Resumen ya publicado cambia de inmediato a estos porcentajes.
+-- Aplicar ANTES de publicar la app: el Resumen anterior también pasa a estos porcentajes.
 -- Entrega: avance y patentes calibradas por faena y trimestre, puntos del contrato, visitas y,
 -- para la Gantt, instalación, tipo, fechas y estado.
 -- NO entrega: montos, observaciones, motivos, personas, números de servicio,
