@@ -71,7 +71,7 @@ export type AvanceContratoEsm = CumplimientoEsm & { inicio: string; patentes: st
 /** Instalación de combustible que nombra el contrato: lleva mantención y calibración. */
 export type PuntoEsm = { faena: string; instalacion: string }
 
-/** Lomas Lubricantes: tareas trimestrales del contrato en cada lugar; las reprogramadas por la faena no se exigen. */
+/** Lomas Lubricantes: actividades de la pauta en cada lugar; las reprogramadas por la faena no se exigen. */
 export type LugarEsm = { faena: string; inicio: string; lugar: string; total: number; hechas: number; reprogramadas: number }
 
 export type DatosProgramaEsm = {

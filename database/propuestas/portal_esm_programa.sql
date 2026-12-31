@@ -10,9 +10,10 @@
 -- todo lo referente al contrato»: el avance es el de fn_portal_esm_cumplimiento, sin
 -- otro cálculo, con el trimestre vigente y el anterior.
 --
--- «Calculemos como lo pide el contrato, lo mismo para lubricantes» · «en Centinela Truck Shop afuera».
+-- «Calculemos como lo pide el contrato» · «en Centinela Truck Shop afuera» · en lubricantes
+-- «la pauta SICOM manda».
 --
--- Agrega dos funciones de lectura y reemplaza fn_portal_esm_cumplimiento. No cambia tablas ni datos.
+-- Agrega una función de lectura y reemplaza fn_portal_esm_cumplimiento. No cambia tablas ni datos.
 -- Al aplicarla, el Resumen ya publicado cambia de inmediato a estos porcentajes.
 -- Entrega: avance y patentes calibradas por faena y trimestre, puntos del contrato, visitas y,
 -- para la Gantt, instalación, tipo, fechas y estado.
@@ -20,35 +21,13 @@
 -- origen, cupos «camión por asignar» ni registros de terreno a medio llenar.
 --
 -- Decidido (Manuel, 31-12-2026): la Gantt «va con todo», con lo planificado sin registro en gris.
--- Revertir: volver a crear fn_portal_esm_cumplimiento de MIG793 y luego
---   DROP FUNCTION rpc_portal_esm_programa(TEXT); DROP FUNCTION fn_portal_esm_tareas_lubricantes(UUID, DATE);
+-- Revertir: volver a crear fn_portal_esm_cumplimiento de MIG793 y DROP FUNCTION rpc_portal_esm_programa(TEXT);
 -- ============================================================================
 
--- Lubricantes: tareas trimestrales del «Plan de mantenimiento de instalaciones lubricantes»
--- (anexo ENEX–Pillado 30-10-2025, última página), una por cada lugar donde aplica.
--- Lo que ese plan deja «a requerimiento» o anual no entra. 4.2 y 4.3 (voltaje y amperaje) están en
--- el plan pero apagadas en la pauta de SICOM: se exigen en los mismos tableros que 4.4.
-CREATE OR REPLACE FUNCTION fn_portal_esm_tareas_lubricantes(p_faena UUID, p_inicio DATE)
-RETURNS TABLE (lugar TEXT, orden INTEGER, codigo TEXT, hecha BOOLEAN, justificada BOOLEAN)
-LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, pg_temp AS $$
-  WITH l AS (
-    SELECT i.lugar_item_id, i.codigo::text AS codigo, concat_ws(' · ', i.area, i.lugar) AS lugar, i.lugar_orden::int AS orden
-      FROM v_enex_pauta_lugar_items i WHERE i.faena_id = p_faena
-  )
-  SELECT l.lugar, l.orden, l.codigo, COALESCE(a.estado = 'ejecutada', false), COALESCE(a.causa_mandante, false)
-    FROM l LEFT JOIN enex_trimestre_actividades a ON a.lugar_item_id = l.lugar_item_id AND a.trimestre_inicio = p_inicio
-   WHERE l.codigo = ANY (ARRAY['1.1','1.2','1.3','1.4', '2.4','2.5','2.6','2.7', '3.2','3.3','3.6','3.7','3.8','3.9',
-                               '4.2','4.3','4.4','4.5','4.6','4.7', '5.1','5.3','5.4'])
-  UNION ALL
-  SELECT l.lugar, l.orden, c.codigo, false, false
-    FROM l CROSS JOIN (VALUES ('4.2'), ('4.3')) c(codigo)
-   WHERE l.codigo = '4.4' AND NOT EXISTS (SELECT 1 FROM l x WHERE x.lugar = l.lugar AND x.codigo = c.codigo)
-$$;
-REVOKE ALL ON FUNCTION fn_portal_esm_tareas_lubricantes(UUID, DATE) FROM PUBLIC, anon, authenticated;
-
--- Igual a la de MIG793, salvo: los Truck Shop de Centinela no cuentan (Manuel, 31-12-2026) y
--- Lubricantes usa las tareas del contrato. Es la fórmula del KPI de Mantenimiento V8 del
--- contrato: tareas ejecutadas / tareas exigidas x 100, por faena y trimestre.
+-- Igual a la de MIG793, salvo que los Truck Shop de Centinela no cuentan (Manuel, 31-12-2026).
+-- Combustibles es la fórmula del KPI de Mantenimiento V8 del contrato: tareas ejecutadas /
+-- tareas exigidas x 100, por faena y trimestre. Lubricantes sigue la pauta de SICOM
+-- («la pauta SICOM manda», Manuel, 31-12-2026).
 CREATE OR REPLACE FUNCTION public.fn_portal_esm_cumplimiento(p_hoy date)
  RETURNS jsonb
  LANGUAGE sql
@@ -84,9 +63,10 @@ AS $function$
            sum(LEAST(firmados, base))::int AS firmados
       FROM c GROUP BY 1, 2, 3
     UNION ALL
-    SELECT f.id, 'actividades', 'instalaciones', (count(*) FILTER (WHERE NOT t.justificada))::int,
-           (count(*) FILTER (WHERE t.hecha))::int, NULL::int
-      FROM f CROSS JOIN LATERAL fn_portal_esm_tareas_lubricantes(f.id, f.ini) t
+    SELECT f.id, 'actividades', 'instalaciones', (count(*) FILTER (WHERE NOT COALESCE(a.causa_mandante, false)))::int,
+           count(*) FILTER (WHERE a.estado = 'ejecutada')::int, NULL::int
+      FROM f JOIN v_enex_pauta_lugar_items i ON i.faena_id = f.id
+      LEFT JOIN enex_trimestre_actividades a ON a.lugar_item_id = i.lugar_item_id AND a.trimestre_inicio = f.ini
      WHERE NOT f.definido GROUP BY f.id
   ), s AS (
     SELECT id, unidad, sum(comprometidos)::int AS comprometidos, sum(realizados)::int AS realizados,
@@ -154,13 +134,15 @@ BEGIN
         FROM enex_instalaciones i JOIN enex_faenas f ON f.id = i.faena_id
        WHERE i.activo AND i.tipo <> 'camion' AND i.linea IS DISTINCT FROM 'lubricante' AND NOT COALESCE(i.es_comodin, false) AND f.contrato_inst_combustible IS NOT NULL
     ), lugares AS (
-      -- Lubricantes: tareas del contrato por lugar. Lo que la faena no permitió no se exige.
-      SELECT f.nombre AS faena, a.inicio, t.lugar, min(t.orden) AS orden,
-             (count(*) FILTER (WHERE NOT t.justificada))::int AS total, (count(*) FILTER (WHERE t.hecha))::int AS hechas,
-             (count(*) FILTER (WHERE t.justificada))::int AS reprogramadas
+      -- Lubricantes: actividades de la pauta por lugar. Lo que la faena no permitió no se exige.
+      SELECT f.nombre AS faena, a.inicio, concat_ws(' · ', l.area, l.lugar) AS lugar, min(l.lugar_orden) AS orden,
+             (count(*) FILTER (WHERE NOT COALESCE(t.causa_mandante, false)))::int AS total,
+             (count(*) FILTER (WHERE t.estado = 'ejecutada'))::int AS hechas,
+             (count(*) FILTER (WHERE t.causa_mandante))::int AS reprogramadas
         FROM avance a JOIN enex_faenas f ON f.id = a.id AND f.contrato_inst_combustible IS NULL
-       CROSS JOIN LATERAL fn_portal_esm_tareas_lubricantes(f.id, a.inicio) t
-       GROUP BY f.nombre, a.inicio, t.lugar
+        JOIN v_enex_pauta_lugar_items l ON l.faena_id = f.id
+        LEFT JOIN enex_trimestre_actividades t ON t.lugar_item_id = l.lugar_item_id AND t.trimestre_inicio = a.inicio
+       GROUP BY f.nombre, a.inicio, l.area, l.lugar
     ), gantt AS (
       SELECT * FROM base
        WHERE fecha_programada IS NOT NULL AND truck_shop_centinela IS NOT TRUE

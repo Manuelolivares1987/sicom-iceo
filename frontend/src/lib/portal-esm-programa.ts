@@ -70,8 +70,8 @@ const sumar = (filas: { realizados: number; comprometidos: number }[]): TotalAva
 }
 
 /**
- * Fórmula del KPI del contrato (V8): tareas ejecutadas / tareas exigidas. Combustibles y
- * lubricantes van por separado, porque son contratos de faena distintos.
+ * Combustibles: fórmula del KPI del contrato (V8), tareas ejecutadas / tareas exigidas.
+ * Lubricantes va por separado: se mide en actividades de la pauta.
  */
 export function avanceGeneral(filas: AvanceContratoEsm[]) {
   const servicios = filas.filter((f) => f.unidad === 'servicios')

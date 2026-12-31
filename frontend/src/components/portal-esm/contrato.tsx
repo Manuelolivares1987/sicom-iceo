@@ -41,7 +41,7 @@ function FaenaContrato({ a, datos, abierta }: { a: AvanceContratoEsm; datos: Dat
         <ChevronDown className="h-5 w-5 shrink-0 text-slate-500 group-open:rotate-180" aria-hidden="true" />
       </summary>
       <dl className="grid grid-cols-2 gap-3 border-t border-slate-200 bg-slate-50 px-4 py-3">
-        <Dato titulo={puntos.length ? 'Instalaciones' : 'Lugares del plan'} valor={String(puntos.length || lugares.length)} />
+        <Dato titulo={puntos.length ? 'Instalaciones' : 'Lugares con pauta'} valor={String(puntos.length || lugares.length)} />
         <Dato titulo="Camiones por trimestre" valor={a.camiones ? String(a.camiones.comprometidos) : 'No incluye'} />
         <Dato titulo="Frecuencia" valor="Trimestral" />
         {a.vigencia && <Dato titulo="Vigente hasta" valor={formatDate(a.vigencia)} />}
@@ -71,7 +71,7 @@ function FaenaContrato({ a, datos, abierta }: { a: AvanceContratoEsm; datos: Dat
           <li key={l.lugar} className="space-y-1 px-4 py-3 text-sm">
             <h3 className="font-bold text-slate-900">{l.lugar}</h3>
             <p className="text-slate-700">
-              {l.hechas} de {l.total} tareas{l.reprogramadas > 0 && ` · ${l.reprogramadas} ${l.reprogramadas === 1 ? 'reprogramada' : 'reprogramadas'} por condiciones de la faena`}
+              {l.hechas} de {l.total} {l.total === 1 ? 'actividad' : 'actividades'}{l.reprogramadas > 0 && ` · ${l.reprogramadas} ${l.reprogramadas === 1 ? 'reprogramada' : 'reprogramadas'} por condiciones de la faena`}
             </p>
           </li>
         ))}

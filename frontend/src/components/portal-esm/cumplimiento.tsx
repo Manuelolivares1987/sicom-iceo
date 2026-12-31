@@ -28,13 +28,13 @@ export function SelectorPeriodo({ avance, anterior, onCambio }: { avance: Avance
   )
 }
 
-function Parte({ titulo, Icono, t }: { titulo: string; Icono: LucideIcon; t: TotalAvance }) {
+function Parte({ titulo, Icono, t, unidad = '' }: { titulo: string; Icono: LucideIcon; t: TotalAvance; unidad?: string }) {
   return (
     <div role="group" aria-label={titulo} className="space-y-2">
       <p className="flex items-center gap-2 text-sm text-slate-200"><Icono className="h-4 w-4" aria-hidden="true" /> {titulo}</p>
       <p className="text-2xl font-bold leading-none">{pct(t.pct)}</p>
       <Barra valor={t.pct} clara />
-      <p className="text-sm text-slate-300">{t.hechos} de {t.exigidos}</p>
+      <p className="text-sm text-slate-300">{t.hechos} de {t.exigidos}{unidad}</p>
     </div>
   )
 }
@@ -58,7 +58,7 @@ export function AvanceGeneralEsm({ filas }: { filas: AvanceContratoEsm[] }) {
         </div>
       )}
       {lubricantes && (
-        <div className="mt-5 border-t border-white/15 pt-5"><Parte titulo="Lubricantes · Lomas Bayas" Icono={Droplets} t={lubricantes} /></div>
+        <div className="mt-5 border-t border-white/15 pt-5"><Parte titulo="Lubricantes · Lomas Bayas" Icono={Droplets} t={lubricantes} unidad=" actividades de la pauta" /></div>
       )}
     </section>
   )
@@ -86,7 +86,7 @@ export function AvanceFaenasEsm({ filas }: { filas: AvanceContratoEsm[] }) {
       <ul className="grid gap-4 lg:grid-cols-2">
         {filas.map((f) => {
           const adicionales = camionesAdicionales(f)
-          const unidad = f.unidad === 'actividades' ? 'tareas del plan de lubricantes' : 'tareas'
+          const unidad = f.unidad === 'actividades' ? 'actividades de la pauta' : 'tareas'
           return (
             <li key={f.faena} className="rounded-2xl bg-white p-5 shadow-sm ring-1 ring-slate-200">
               <div className="flex items-start justify-between gap-3">
@@ -108,8 +108,8 @@ export function AvanceFaenasEsm({ filas }: { filas: AvanceContratoEsm[] }) {
         })}
       </ul>
       <p className="text-sm text-slate-600">
-        Fórmula del contrato: tareas ejecutadas sobre tareas exigidas en el trimestre. Cada mantención y cada calibración es una tarea. Cada camión
-        cuenta una vez; los adicionales superan la cantidad del contrato y no suben el avance. No cuenta lo reprogramado por condiciones de la faena.
+        Combustibles usa la fórmula del contrato: tareas ejecutadas sobre tareas exigidas en el trimestre. Cada mantención y cada calibración es una tarea. Cada camión
+        cuenta una vez; los adicionales superan la cantidad del contrato y no suben el avance. Lubricantes: actividades realizadas de la pauta. No cuenta lo reprogramado por condiciones de la faena.
       </p>
     </section>
   )
