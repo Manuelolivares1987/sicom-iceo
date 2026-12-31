@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { diasDelMes, filasGantt, mesesPrograma } from '@/lib/portal-esm-programa'
+import { diasDelMes, filasGantt, mesesPrograma, nombreTrimestre, camionesAdicionales } from '@/lib/portal-esm-programa'
 import type { ProgramaEsm } from '@/lib/services/portal-esm'
 
 const HOY = '2026-12-31'
@@ -21,4 +21,15 @@ test('días y meses, cruzando el año', () => {
   expect(diasDelMes('2026-02')).toHaveLength(28)
   expect(diasDelMes('2026-12')[0]).toEqual({ fecha: '2026-12-01', dia: 1, letra: 'M', finde: false })
   expect(mesesPrograma([p({ fecha_plan: '2027-01-06' })], '2026-11-01', HOY)).toEqual(['2026-11', '2026-12', '2027-01'])
+})
+
+test('el trimestre se nombra con sus dos años cuando cruza de año', () => {
+  expect(nombreTrimestre('2026-11-01')).toBe('Nov 2026 – Ene 2027')
+  expect(nombreTrimestre('2026-10-01')).toBe('Oct 2026 – Dic 2026')
+})
+
+test('adicionales: solo lo que supera el contrato', () => {
+  expect(camionesAdicionales({ calibrados: 22, contrato: 20 })).toBe(2)
+  expect(camionesAdicionales({ calibrados: 20, contrato: 20 })).toBe(0)
+  expect(camionesAdicionales({ calibrados: 6, contrato: 20 })).toBe(0)
 })

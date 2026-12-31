@@ -38,3 +38,16 @@ export function mesesPrograma(servicios: ProgramaEsm[], desde: string, hoy: stri
     return `${y + Math.floor(n / 12)}-${String((n % 12) + 1).padStart(2, '0')}`
   })
 }
+
+/** «Nov 2026 – Ene 2027» a partir del primer día del trimestre. */
+export function nombreTrimestre(inicio: string): string {
+  const [anio, mes] = inicio.split('-').map(Number)
+  const nombre = (m: number) => {
+    const texto = new Date(anio, m, 1).toLocaleDateString('es-CL', { month: 'short' }).replace('.', '').slice(0, 3)
+    return `${texto.charAt(0).toUpperCase()}${texto.slice(1)} ${new Date(anio, m, 1).getFullYear()}`
+  }
+  return `${nombre(mes - 1)} – ${nombre(mes + 1)}`
+}
+
+/** Camiones calibrados por sobre los que incluye el contrato; nunca negativo. */
+export const camionesAdicionales = (c: { calibrados: number; contrato: number }): number => Math.max(0, c.calibrados - c.contrato)

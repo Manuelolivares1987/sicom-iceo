@@ -146,8 +146,8 @@ test('Portal ESM: visitas por faena y Gantt de solo lectura', async ({ page, fak
     cuenta: { nombre: 'ESM', empresa: 'ESM', email: 'x@x.cl', debe_cambiar: false }, generado_at: new Date().toISOString(), servicios: [], agenda: [],
   })
   fake.rpcs.rpc_portal_esm_programa = () => ({ hoy: '2026-12-31', desde: '2026-10-01',
-    visitas: [{ faena: 'Centinela', visitas: 12, camiones: 20 }, { faena: 'Lomas Bayas — Lubricantes', visitas: 4, camiones: null },
-      { faena: 'Spence', visitas: 3, camiones: 8 }],
+    visitas: [{ faena: 'Centinela', visitas: 12 }, { faena: 'Spence', visitas: 3 }],
+    camiones: [{ faena: 'Centinela', trimestre: '2026-11-01', calibrados: 22, contrato: 20 }, { faena: 'Spence', trimestre: '2026-10-01', calibrados: 5, contrato: 8 }],
     servicios: [
       fila('1'), fila('2', { fecha_plan: '2026-12-09', fecha_real: '2026-12-15', estado: 'firmado' }),
       fila('3', { faena: 'Spence', instalacion: 'Petrolera P1', fecha_plan: '2026-12-22', fecha_real: '2026-12-22', estado: 'por_firmar' }),
@@ -158,14 +158,22 @@ test('Portal ESM: visitas por faena y Gantt de solo lectura', async ({ page, fak
   await page.goto('/portal-esm/')
   await page.getByRole('button', { name: 'Planificación', exact: true }).click()
   const visitas = page.getByRole('region', { name: 'Visitas realizadas' })
-  await expect(visitas.getByRole('cell')).toHaveText(['12', '20', '4', 'No aplica', '3', '8', '19', '28'])
-  await expect(visitas).toContainText('Visitas desde el 01-10-2026')
+  await expect(visitas.getByRole('definition')).toHaveText(['12', '3', '15'])
+  const camiones = page.getByRole('region', { name: 'Camiones calibrados y contrato' })
+  await expect(camiones.getByRole('definition')).toHaveText(['22', '20', '2', '5', '8', '0'])
+  await expect(camiones).toContainText('Nov 2026 – Ene 2027')
+
+  // En un teléfono angosto ninguna cifra queda cortada.
+  await page.setViewportSize({ width: 320, height: 700 })
+  expect(await camiones.evaluate((e) => e.scrollWidth - e.clientWidth)).toBe(0)
+  await expect(visitas).toContainText('Desde el 01-10-2026')
   const gantt = page.getByRole('region', { name: 'Carta Gantt · Diciembre de 2026' })
   await expect(gantt.getByRole('rowheader', { name: 'EESS Óxido' })).toBeVisible()
   await expect(gantt.getByText('Mantención · Realizado y firmado')).toHaveCount(1)
   await expect(gantt.getByRole('button')).toHaveCount(0) // solo lectura
   await page.getByRole('combobox', { name: 'Faena', exact: true }).selectOption('Spence')
-  await expect(visitas.getByRole('cell')).toHaveText(['3', '8'])
+  await expect(visitas.getByRole('definition')).toHaveText(['3'])
+  await expect(camiones.getByRole('definition')).toHaveText(['5', '8', '0'])
   await page.getByLabel('Mes de la carta Gantt').selectOption('2027-01')
   await expect(page.getByText('Mantención · Planificado')).toHaveCount(1)
   // La Gantt se corre por dentro; la pantalla no.
