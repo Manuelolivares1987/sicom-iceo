@@ -1,4 +1,4 @@
--- PROPUESTA — NO APLICADA. Va ANTES de publicar la app que la usa.
+-- APLICADA en producción el 31-12-2026, antes de publicar la app que la usa.
 -- Inicio Seguro saltado tras un cambio de tarea (Manuel, 31-12-2026): con motivo
 -- y sin visto bueno. Guarda el motivo, quién lo hizo y la hora. Solo agrega.
 BEGIN;
