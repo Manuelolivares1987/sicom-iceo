@@ -1,94 +1,110 @@
 import { Building2, Truck, type LucideIcon } from 'lucide-react'
-import type { AvanceEsm, CumplimientoEsm } from '@/lib/services/portal-esm'
+import { avanceGeneral, camionesAdicionales, nombreTrimestre, type TotalAvance } from '@/lib/portal-esm-programa'
+import type { AvanceContratoEsm, AvanceEsm } from '@/lib/services/portal-esm'
 
-const pct = (n: number) => `${n.toLocaleString('es-CL', { maximumFractionDigits: 1 })} %`
+export const pct = (n: number) => `${n.toLocaleString('es-CL', { maximumFractionDigits: 1 })} %`
 const tope = (n: number) => Math.max(0, Math.min(100, n))
 
-/** Barra única: lo firmado es parte de lo realizado, así que va dentro y no en otra barra. */
-function Medidor({ avance }: { avance: AvanceEsm }) {
-  const firmado = tope(avance.pct_firmado ?? 0)
-  // Sin firma por actividad (Lubricantes) todo lo realizado va en un solo tono.
-  const conFirma = avance.pct_firmado != null
-  const resto = tope(avance.pct_realizado) - (conFirma ? firmado : 0)
+function Barra({ valor, clara }: { valor: number; clara?: boolean }) {
   return (
-    <div className="flex h-3 gap-0.5 overflow-hidden rounded-full bg-slate-200" aria-hidden="true">
-      {conFirma && firmado > 0 && <div className="h-full bg-pillado-green-700" style={{ width: `${firmado}%` }} />}
-      {resto > 0 && <div className={`h-full ${conFirma ? 'bg-pillado-green-300' : 'bg-pillado-green-500'}`} style={{ width: `${resto}%` }} />}
+    <div className={`h-2.5 overflow-hidden rounded-full ${clara ? 'bg-white/20' : 'bg-slate-200'}`} aria-hidden="true">
+      <div className={`h-full rounded-full ${clara ? 'bg-pillado-green-400' : 'bg-pillado-green-600'}`} style={{ width: `${tope(valor)}%` }} />
     </div>
   )
 }
 
-function Grupo({ titulo, Icono, avance, unidad }: { titulo: string; Icono?: LucideIcon; avance: AvanceEsm; unidad: string }) {
+/** Trimestre actual o anterior; aparece solo cuando hay un anterior que mostrar. */
+export function SelectorPeriodo({ avance, anterior, onCambio }: { avance: AvanceContratoEsm[]; anterior: boolean; onCambio: (v: boolean) => void }) {
+  if (new Set(avance.map((a) => a.faena)).size === avance.length) return null
   return (
-    <div role="group" aria-label={titulo} className="space-y-2.5">
-      <div className="flex items-end justify-between gap-3">
-        <p className="flex items-center gap-2 text-sm font-semibold text-slate-800">
-          {Icono && (
-            <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-pillado-green-50 text-pillado-green-700">
-              <Icono className="h-5 w-5" aria-hidden="true" />
-            </span>
-          )}
-          {titulo}
-        </p>
-        <p className="text-3xl font-bold leading-none tracking-tight text-slate-900">{pct(avance.pct_realizado)}</p>
+    <div role="group" aria-label="Trimestre" className="grid grid-cols-2 gap-1 rounded-xl bg-slate-200 p-1 sm:w-80">
+      {([[false, 'Actual'], [true, 'Anterior']] as const).map(([v, texto]) => (
+        <button key={texto} type="button" aria-pressed={anterior === v} onClick={() => onCambio(v)}
+                className={`min-h-11 rounded-lg text-sm font-semibold ${anterior === v ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-700'}`}>
+          Trimestre {texto.toLowerCase()}
+        </button>
+      ))}
+    </div>
+  )
+}
+
+function Parte({ titulo, Icono, t }: { titulo: string; Icono: LucideIcon; t: TotalAvance }) {
+  return (
+    <div role="group" aria-label={titulo} className="space-y-2">
+      <p className="flex items-center gap-2 text-sm text-slate-200"><Icono className="h-4 w-4" aria-hidden="true" /> {titulo}</p>
+      <p className="text-2xl font-bold leading-none">{pct(t.pct)}</p>
+      <Barra valor={t.pct} clara />
+      <p className="text-sm text-slate-300">{t.hechos} de {t.exigidos}</p>
+    </div>
+  )
+}
+
+/** Avance de todo el contrato: camiones, instalaciones y total. */
+export function AvanceGeneralEsm({ filas }: { filas: AvanceContratoEsm[] }) {
+  const { camiones, instalaciones, total } = avanceGeneral(filas)
+  if (!total) return null
+  return (
+    <section aria-labelledby="avance-esm" className="rounded-2xl bg-pillado-ink p-5 text-white shadow-sm sm:p-6">
+      <h2 id="avance-esm" className="text-base font-bold">Avance del contrato en el trimestre</h2>
+      <p className="mt-3 text-5xl font-bold leading-none tracking-tight">{pct(total.pct)}</p>
+      <p className="mt-2 text-sm text-slate-300">{total.hechos} de {total.exigidos} servicios que exige el contrato</p>
+      <div className="mt-5 grid grid-cols-2 gap-5 border-t border-white/15 pt-5">
+        {camiones && <Parte titulo="Camiones" Icono={Truck} t={camiones} />}
+        {instalaciones && <Parte titulo="Instalaciones" Icono={Building2} t={instalaciones} />}
       </div>
-      <Medidor avance={avance} />
-      <p className="text-xs text-slate-600">
-        <b className="text-slate-900">{avance.realizados} de {avance.comprometidos}</b> {unidad}
-        {avance.pct_firmado != null && <> · <b className="text-slate-900">{avance.firmados}</b> con su firma ({pct(avance.pct_firmado)})</>}
-      </p>
+      {filas.some((f) => f.unidad === 'actividades') && (
+        <p className="mt-5 text-sm text-slate-300">Lomas Bayas — Lubricantes se mide por actividad y se muestra aparte, más abajo.</p>
+      )}
+    </section>
+  )
+}
+
+function Linea({ titulo, avance, detalle }: { titulo: string; avance: AvanceEsm; detalle: string }) {
+  return (
+    <div role="group" aria-label={titulo} className="space-y-1.5">
+      <div className="flex items-baseline justify-between gap-3">
+        <p className="text-sm font-semibold text-slate-800">{titulo}</p>
+        <p className="text-lg font-bold tabular-nums text-slate-900">{pct(avance.pct_realizado)}</p>
+      </div>
+      <Barra valor={avance.pct_realizado} />
+      <p className="text-sm text-slate-600">{detalle}</p>
     </div>
   )
 }
 
-function Leyenda({ color, texto }: { color: string; texto: string }) {
-  return <li className="flex items-center gap-1.5"><span className={`h-2.5 w-2.5 rounded-sm ${color}`} aria-hidden="true" /> {texto}</li>
-}
-
-/** % de cumplimiento del trimestre vigente de cada faena (MIG787), en instalaciones y camiones (MIG793). */
-export function CumplimientoEsmPanel({ filas }: { filas: CumplimientoEsm[] }) {
+/** Avance de cada faena en su trimestre: total arriba, camiones e instalaciones abajo. */
+export function AvanceFaenasEsm({ filas }: { filas: AvanceContratoEsm[] }) {
   if (filas.length === 0) return null
   return (
-    <section aria-labelledby="cumplimiento-esm" className="space-y-3">
-      <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-2">
-        <div>
-          <h2 id="cumplimiento-esm" className="text-lg font-bold text-slate-900">Cumplimiento del trimestre</h2>
-          <p className="text-sm text-slate-600">Avance a la fecha sobre lo que exige el contrato en todo el trimestre.</p>
-        </div>
-        <ul className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-700">
-          <Leyenda color="bg-pillado-green-700" texto="Realizado y firmado" />
-          <Leyenda color="bg-pillado-green-300" texto="Realizado, falta firma" />
-          {filas.some((f) => f.pct_firmado == null) && <Leyenda color="bg-pillado-green-500" texto="Realizado (Lubricantes, por actividad)" />}
-          <Leyenda color="bg-slate-300" texto="Por realizar" />
-        </ul>
-      </div>
+    <section aria-labelledby="faenas-esm" className="space-y-3">
+      <h2 id="faenas-esm" className="text-lg font-bold text-slate-900">Avance por faena</h2>
       <ul className="grid gap-4 lg:grid-cols-2">
         {filas.map((f) => {
+          const adicionales = camionesAdicionales(f)
           const unidad = f.unidad === 'actividades' ? 'actividades de la pauta' : 'servicios'
           return (
-            <li key={f.faena} className="flex flex-col overflow-hidden rounded-2xl bg-white shadow-sm ring-1 ring-slate-200">
-              <div className="flex items-start justify-between gap-3 border-b border-slate-100 px-5 py-4">
-                <h3 className="text-base font-bold leading-tight text-slate-900">{f.faena}</h3>
-                <span className="shrink-0 rounded-full bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-700">{f.trimestre}</span>
+            <li key={f.faena} className="rounded-2xl bg-white p-5 shadow-sm ring-1 ring-slate-200">
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <h3 className="text-base font-bold leading-tight text-slate-900">{f.faena}</h3>
+                  <p className="mt-1 text-sm text-slate-600">{nombreTrimestre(f.inicio)}</p>
+                </div>
+                <p className="shrink-0 text-3xl font-bold leading-none tracking-tight text-pillado-green-800">{pct(f.pct_realizado)}</p>
               </div>
-              <div className="flex-1 space-y-6 px-5 py-5">
-                {f.instalaciones && <Grupo titulo="Instalaciones" Icono={Building2} avance={f.instalaciones} unidad={unidad} />}
-                {f.camiones && <Grupo titulo="Camiones" Icono={Truck} avance={f.camiones} unidad="calibraciones" />}
-                {!f.instalaciones && !f.camiones && <Grupo titulo="Total" avance={f} unidad={unidad} />}
-                {f.instalaciones && !f.camiones && <p className="text-xs text-slate-600">El contrato de esta faena no incluye camiones.</p>}
+              <div className="mt-5 space-y-4 border-t border-slate-100 pt-4">
+                {f.camiones && (
+                  <Linea titulo="Camiones" avance={f.camiones}
+                         detalle={`${f.patentes.length} calibrados · ${f.camiones.comprometidos} por contrato · ${adicionales} ${adicionales === 1 ? 'adicional' : 'adicionales'}`} />
+                )}
+                {f.instalaciones && <Linea titulo="Instalaciones" avance={f.instalaciones} detalle={`${f.instalaciones.realizados} de ${f.instalaciones.comprometidos} ${unidad}`} />}
               </div>
-              {f.instalaciones && f.camiones && (
-                <p className="border-t border-slate-100 bg-slate-50 px-5 py-3 text-xs text-slate-600">
-                  Total de la faena: <b className="text-slate-900">{pct(f.pct_realizado)}</b> realizado ({f.realizados} de {f.comprometidos})
-                  {f.pct_firmado != null && <> · <b className="text-slate-900">{pct(f.pct_firmado)}</b> firmado</>}
-                </p>
-              )}
             </li>
           )
         })}
       </ul>
-      <p className="text-xs text-slate-600">
-        Instalaciones: mantención y calibración. Camiones: calibración. No cuenta lo reprogramado por condiciones de la faena.
+      <p className="text-sm text-slate-600">
+        Total: servicios realizados sobre los que exige el contrato. Cada camión cuenta una vez por trimestre; los adicionales superan la cantidad
+        del contrato y no suben el avance. No cuenta lo reprogramado por condiciones de la faena.
       </p>
     </section>
   )

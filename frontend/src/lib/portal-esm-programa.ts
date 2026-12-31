@@ -1,5 +1,5 @@
 // Gantt del portal ESM: cálculos puros, sin pantalla ni red.
-import type { EstadoProgramaEsm, ProgramaEsm } from '@/lib/services/portal-esm'
+import type { AvanceContratoEsm, EstadoProgramaEsm, ProgramaEsm } from '@/lib/services/portal-esm'
 
 export type MarcaGantt = { s: ProgramaEsm; clase: EstadoProgramaEsm | 'movido' }
 export type FilaGanttEsm = { faena: string; instalacion: string; dias: Map<string, MarcaGantt[]> }
@@ -50,4 +50,49 @@ export function nombreTrimestre(inicio: string): string {
 }
 
 /** Camiones calibrados por sobre los que incluye el contrato; nunca negativo. */
-export const camionesAdicionales = (c: { calibrados: number; contrato: number }): number => Math.max(0, c.calibrados - c.contrato)
+export const camionesAdicionales = (a: Pick<AvanceContratoEsm, 'patentes' | 'camiones'>): number =>
+  a.camiones ? Math.max(0, a.patentes.length - a.camiones.comprometidos) : 0
+
+/** El trimestre vigente de cada faena, o el anterior si se pide. */
+export function avancePeriodo(avance: AvanceContratoEsm[], anterior: boolean): AvanceContratoEsm[] {
+  const faenas = Array.from(new Set(avance.map((a) => a.faena)))
+  return faenas.flatMap((f) => {
+    const propios = avance.filter((a) => a.faena === f).sort((a, b) => b.inicio.localeCompare(a.inicio))
+    return propios.slice(anterior ? 1 : 0, anterior ? 2 : 1)
+  })
+}
+
+export type TotalAvance = { hechos: number; exigidos: number; pct: number }
+const sumar = (filas: { realizados: number; comprometidos: number }[]): TotalAvance | null => {
+  const hechos = filas.reduce((n, f) => n + f.realizados, 0)
+  const exigidos = filas.reduce((n, f) => n + f.comprometidos, 0)
+  return exigidos > 0 ? { hechos, exigidos, pct: (100 * hechos) / exigidos } : null
+}
+
+/**
+ * Avance de todas las faenas: hecho sobre exigido, así cada servicio pesa lo mismo.
+ * Lubricantes queda aparte: se mide en actividades de pauta y no se suma con servicios.
+ */
+export function avanceGeneral(filas: AvanceContratoEsm[]) {
+  const servicios = filas.filter((f) => f.unidad === 'servicios')
+  return {
+    camiones: sumar(servicios.flatMap((f) => f.camiones ?? [])),
+    instalaciones: sumar(servicios.flatMap((f) => f.instalaciones ?? [])),
+    total: sumar(servicios),
+  }
+}
+
+export type EstadoPunto = { clase: 'firmado' | 'realizado' | 'planificado' | 'pendiente'; fecha: string | null }
+
+/** Estado de un punto del contrato en el trimestre, ubicado por fecha planificada como el avance. */
+export function estadoPunto(servicios: ProgramaEsm[], punto: { faena: string; instalacion: string }, tipo: string, inicio: string, hoy: string): EstadoPunto {
+  const [anio, mes] = inicio.split('-').map(Number)
+  const fin = new Date(Date.UTC(anio, mes + 2, 1)).toISOString().slice(0, 10)
+  const propios = servicios
+    .filter((s) => s.faena === punto.faena && s.instalacion === punto.instalacion && s.tipo === tipo && s.fecha_plan >= inicio && s.fecha_plan < fin)
+    .sort((a, b) => a.fecha_plan.localeCompare(b.fecha_plan))
+  const hecho = propios.find((s) => s.estado === 'firmado') ?? propios.find((s) => s.estado === 'por_firmar')
+  if (hecho) return { clase: hecho.estado === 'firmado' ? 'firmado' : 'realizado', fecha: hecho.fecha_real }
+  const proximo = propios.find((s) => s.fecha_plan >= hoy && s.estado === 'programado')
+  return proximo ? { clase: 'planificado', fecha: proximo.fecha_plan } : { clase: 'pendiente', fecha: null }
+}

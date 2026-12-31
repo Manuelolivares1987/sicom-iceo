@@ -1,34 +1,19 @@
 'use client'
 
 import { useState } from 'react'
-import { useQuery } from '@tanstack/react-query'
 import { inputCls } from '@/components/portal-externo/acceso'
-import { Spinner } from '@/components/ui/spinner'
 import { labelMes } from '@/lib/portal-esm'
 import { mesesPrograma } from '@/lib/portal-esm-programa'
-import { cargarProgramaEsm } from '@/lib/services/portal-esm'
+import type { CitaEsm, DatosProgramaEsm } from '@/lib/services/portal-esm'
 import { formatDate } from '@/lib/utils'
+import { AgendaEsm } from './agenda'
 import { GanttEsm } from './gantt'
 import { VisitasEsmPanel } from './visitas'
-import { CamionesEsmPanel } from './camiones'
 
-/** Planificación de solo lectura: visitas realizadas y carta Gantt del mes. */
-export function PlanificacionEsm({ token }: { token: string }) {
+/** Planificación de solo lectura: visitas realizadas, carta Gantt del mes y próximos servicios. */
+export function PlanificacionEsm({ data, agenda }: { data: DatosProgramaEsm; agenda: CitaEsm[] }) {
   const [faena, setFaena] = useState('')
   const [mesSel, setMes] = useState<string | null>(null)
-  const { data, isLoading, refetch } = useQuery({
-    queryKey: ['portal-esm', token, 'programa'], queryFn: () => cargarProgramaEsm(token), staleTime: 60_000, retry: false,
-  })
-
-  if (isLoading) return <div className="flex justify-center py-20"><Spinner className="h-7 w-7" /></div>
-  if (!data) {
-    return (
-      <div role="alert" className="mx-auto max-w-sm rounded-xl bg-white px-6 py-8 text-center ring-1 ring-slate-200">
-        <p className="text-sm font-semibold text-slate-900">No se pudo cargar la planificación</p>
-        <button type="button" onClick={() => void refetch()} className="mt-4 min-h-11 rounded-lg bg-slate-900 px-4 text-sm font-semibold text-white">Reintentar</button>
-      </div>
-    )
-  }
 
   const faenas = Array.from(new Set(data.servicios.map((s) => s.faena))).sort()
   const visibles = data.servicios.filter((s) => !faena || s.faena === faena)
@@ -51,8 +36,11 @@ export function PlanificacionEsm({ token }: { token: string }) {
         </label>
       </div>
       <VisitasEsmPanel filas={data.visitas.filter((v) => !faena || v.faena === faena)} desde={formatDate(data.desde)} />
-      <CamionesEsmPanel filas={data.camiones.filter((c) => !faena || c.faena === faena)} />
       <GanttEsm servicios={visibles} mes={mes} hoy={data.hoy} />
+      <section aria-labelledby="agenda-esm" className="space-y-3">
+        <h2 id="agenda-esm" className="text-lg font-bold text-slate-900">Próximos servicios</h2>
+        <AgendaEsm agenda={agenda.filter((a) => !faena || a.faena === faena)} />
+      </section>
     </div>
   )
 }

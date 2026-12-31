@@ -3,8 +3,8 @@
 // ----------------------------------------------------------------------------
 // Mismo acceso que el Portal de Flota (cuenta propia, token, nunca sesión de
 // Supabase). La base decide qué se entrega: lo realizado, la agenda desde hoy y el
-// cumplimiento del trimestre (MIG787). El programa trae las visitas, los camiones
-// calibrados contra el contrato y la Gantt; montos, motivos y notas internas no salen del servidor.
+// cumplimiento del trimestre (MIG787). El programa trae el avance por
+// trimestre, los puntos del contrato, las visitas y la Gantt; montos, motivos y notas internas no salen del servidor.
 // ============================================================================
 
 import { supabase } from '@/lib/supabase'
@@ -65,10 +65,19 @@ export type ProgramaEsm = Pick<ServicioEsm, 'id' | 'faena' | 'instalacion' | 'ti
 /** Días con trabajo realizado en una faena, contados en la base. */
 export type VisitasEsm = { faena: string; visitas: number }
 
-/** Camiones distintos calibrados en un trimestre del contrato (`trimestre` = su primer día). */
-export type CamionesEsm = { faena: string; trimestre: string; calibrados: number; contrato: number }
+/** Avance de un trimestre del contrato en una faena; `inicio` es su primer día. */
+export type AvanceContratoEsm = CumplimientoEsm & { inicio: string; patentes: string[]; vigencia: string | null }
 
-export type DatosProgramaEsm = { hoy: string; desde: string; visitas: VisitasEsm[]; camiones: CamionesEsm[]; servicios: ProgramaEsm[] }
+/** Instalación que nombra el contrato. La de lubricante lleva solo mantención. */
+export type PuntoEsm = { faena: string; instalacion: string; lubricante: boolean }
+
+/** Lomas Lubricantes: actividades de la pauta hechas en cada lugar. */
+export type LugarEsm = { faena: string; inicio: string; lugar: string; total: number; hechas: number }
+
+export type DatosProgramaEsm = {
+  hoy: string; desde: string
+  visitas: VisitasEsm[]; avance: AvanceContratoEsm[]; puntos: PuntoEsm[]; lugares: LugarEsm[]; servicios: ProgramaEsm[]
+}
 
 export type CuentaPortalEsm = {
   id: string; email: string; nombre: string; activo: boolean; debe_cambiar: boolean; bloqueado: boolean
