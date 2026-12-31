@@ -4,8 +4,8 @@
 // Portal del mandante ESM (MIG781)
 // ----------------------------------------------------------------------------
 // ESM entra con la cuenta del contrato y ve, de todas las faenas, los servicios
-// realizados con su informe, el cumplimiento del trimestre, la planificación (Gantt y
-// subidas) y la agenda desde hoy. Lo que no ve (montos, motivos, notas internas) no sale de la base: no se oculta acá.
+// realizados con su informe, el cumplimiento del trimestre, la planificación (visitas
+// y Gantt) y la agenda desde hoy. Lo que no ve (montos, motivos, notas internas) no sale de la base: no se oculta acá.
 // ============================================================================
 
 import { useEffect, useState } from 'react'

@@ -1,64 +1,6 @@
-// Gantt y subidas del portal ESM: cálculos puros, sin pantalla ni red.
-//
-// Una SUBIDA es un día en que se va a una faena, tenga uno o varios servicios.
-//   · Planificada: día con al menos un servicio del programa en esa faena.
-//   · Ejecutada: día con al menos un servicio realizado (con firma o informe).
-// SICOM no lleva un registro aparte de ingresos a faena: lo ejecutado se prueba con informes.
+// Gantt del portal ESM: cálculos puros, sin pantalla ni red.
 import type { EstadoProgramaEsm, ProgramaEsm } from '@/lib/services/portal-esm'
 
-export type EstadoSubida = 'en_fecha' | 'otro_dia' | 'por_reprogramar' | 'sin_registro' | 'por_venir' | 'fuera_de_plan'
-export type SubidaEsm = {
-  faena: string; fecha: string; estado: EstadoSubida
-  /** Días en que se hizo de verdad lo planificado para esta fecha. */
-  reales: string[]
-  servicios: ProgramaEsm[]
-}
-
-const unicos = <T,>(xs: T[]) => Array.from(new Set(xs))
-const esPlan = (s: ProgramaEsm) => !s.fuera_de_plan
-
-export function subidas(servicios: ProgramaEsm[], hoy: string): SubidaEsm[] {
-  return unicos(servicios.map((s) => s.faena)).flatMap((faena) => {
-    const filas = servicios.filter((s) => s.faena === faena)
-    const planificadas = unicos(filas.filter(esPlan).map((s) => s.fecha_plan))
-    const ejecutadas = unicos(filas.flatMap((s) => (s.fecha_real ? [s.fecha_real] : [])))
-    const delPlan = planificadas.map((fecha): SubidaEsm => {
-      const propios = filas.filter((s) => esPlan(s) && s.fecha_plan === fecha)
-      const reales = unicos(propios.flatMap((s) => (s.fecha_real ? [s.fecha_real] : []))).sort()
-      const estado: EstadoSubida = ejecutadas.includes(fecha) ? 'en_fecha'
-        : reales.length > 0 ? 'otro_dia'
-        : fecha >= hoy ? 'por_venir'
-        : propios.every((s) => s.estado === 'por_reprogramar' || s.estado === 'justificado') ? 'por_reprogramar'
-        : 'sin_registro'
-      return { faena, fecha, estado, reales, servicios: filas.filter((s) => s.fecha_real === fecha || (esPlan(s) && s.fecha_plan === fecha)) }
-    })
-    const extra = ejecutadas.filter((f) => !planificadas.includes(f)).map((fecha): SubidaEsm => ({
-      faena, fecha, estado: 'fuera_de_plan', reales: [fecha], servicios: filas.filter((s) => s.fecha_real === fecha),
-    }))
-    return [...delPlan, ...extra]
-  }).sort((a, b) => a.fecha.localeCompare(b.fecha) || a.faena.localeCompare(b.faena))
-}
-
-export type ResumenSubidas = {
-  faena: string
-  planificadas: number   // con fecha hasta ayer, o de hoy si ya se hizo
-  enFecha: number; otroDia: number; porReprogramar: number; sinRegistro: number
-  fueraDePlan: number    // días ejecutados que no estaban en el programa
-  ejecutadas: number     // enFecha + fueraDePlan: días reales en faena
-  porVenir: number
-}
-
-export function resumirSubidas(lista: SubidaEsm[], faena: string): ResumenSubidas {
-  const n = (e: EstadoSubida) => lista.filter((s) => s.estado === e).length
-  const enFecha = n('en_fecha'), otroDia = n('otro_dia'), porReprogramar = n('por_reprogramar'), sinRegistro = n('sin_registro')
-  return {
-    faena, enFecha, otroDia, porReprogramar, sinRegistro,
-    planificadas: enFecha + otroDia + porReprogramar + sinRegistro,
-    fueraDePlan: n('fuera_de_plan'), ejecutadas: enFecha + n('fuera_de_plan'), porVenir: n('por_venir'),
-  }
-}
-
-// ── Gantt ────────────────────────────────────────────────────────────────────
 export type MarcaGantt = { s: ProgramaEsm; clase: EstadoProgramaEsm | 'movido' }
 export type FilaGanttEsm = { faena: string; instalacion: string; dias: Map<string, MarcaGantt[]> }
 

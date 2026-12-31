@@ -9,9 +9,9 @@ import { mesesPrograma } from '@/lib/portal-esm-programa'
 import { cargarProgramaEsm } from '@/lib/services/portal-esm'
 import { formatDate } from '@/lib/utils'
 import { GanttEsm } from './gantt'
-import { SubidasEsm } from './subidas'
+import { VisitasEsmPanel } from './visitas'
 
-/** Planificación de solo lectura: carta Gantt del mes y subidas planificadas contra ejecutadas. */
+/** Planificación de solo lectura: visitas realizadas y carta Gantt del mes. */
 export function PlanificacionEsm({ token }: { token: string }) {
   const [faena, setFaena] = useState('')
   const [mesSel, setMes] = useState<string | null>(null)
@@ -49,8 +49,8 @@ export function PlanificacionEsm({ token }: { token: string }) {
           </select>
         </label>
       </div>
+      <VisitasEsmPanel filas={data.visitas.filter((v) => !faena || v.faena === faena)} desde={formatDate(data.desde)} />
       <GanttEsm servicios={visibles} mes={mes} hoy={data.hoy} />
-      <SubidasEsm servicios={visibles} hoy={data.hoy} desde={formatDate(data.desde)} />
     </div>
   )
 }

@@ -3,8 +3,7 @@
 // ----------------------------------------------------------------------------
 // Mismo acceso que el Portal de Flota (cuenta propia, token, nunca sesión de
 // Supabase). La base decide qué se entrega: lo realizado, la agenda desde hoy y el
-// cumplimiento del trimestre (MIG787). El programa (Gantt y subidas) incluye lo planificado
-// que no tiene registro; montos, motivos y notas internas no salen del servidor.
+// cumplimiento del trimestre (MIG787). El programa trae las visitas por faena y la Gantt; montos, motivos y notas internas no salen del servidor.
 // ============================================================================
 
 import { supabase } from '@/lib/supabase'
@@ -55,16 +54,17 @@ export type DatosPortalEsm = {
 
 export type EstadoProgramaEsm = 'firmado' | 'por_firmar' | 'programado' | 'por_reprogramar' | 'justificado' | 'sin_registro'
 
-/** Un servicio del programa: qué día estaba planificado y qué día se hizo de verdad. */
-export type ProgramaEsm = Pick<ServicioEsm, 'id' | 'faena' | 'instalacion' | 'patente' | 'tipo' | 'numero'> & {
+/** Un servicio de la Gantt: qué día estaba planificado y qué día se hizo de verdad. */
+export type ProgramaEsm = Pick<ServicioEsm, 'id' | 'faena' | 'instalacion' | 'tipo'> & {
   fecha_plan: string
   fecha_real: string | null
-  /** Se hizo sin estar en el programa (pedido de ESM o trabajo surgido en terreno). */
-  fuera_de_plan: boolean
   estado: EstadoProgramaEsm
 }
 
-export type DatosProgramaEsm = { hoy: string; desde: string; servicios: ProgramaEsm[] }
+/** Días con trabajo realizado en una faena, contados en la base. */
+export type VisitasEsm = { faena: string; visitas: number }
+
+export type DatosProgramaEsm = { hoy: string; desde: string; visitas: VisitasEsm[]; servicios: ProgramaEsm[] }
 
 export type CuentaPortalEsm = {
   id: string; email: string; nombre: string; activo: boolean; debe_cambiar: boolean; bloqueado: boolean

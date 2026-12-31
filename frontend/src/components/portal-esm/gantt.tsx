@@ -9,7 +9,7 @@ import type { ProgramaEsm } from '@/lib/services/portal-esm'
 const ESTADO: Record<MarcaGantt['clase'], { texto: string; color: string }> = {
   firmado: { texto: 'Realizado y firmado', color: 'bg-pillado-green-700 text-white' },
   por_firmar: { texto: 'Realizado, falta firma', color: 'bg-pillado-green-200 text-pillado-green-900 ring-1 ring-inset ring-pillado-green-600' },
-  programado: { texto: 'Programado', color: 'bg-white text-slate-900 ring-2 ring-inset ring-slate-600' },
+  programado: { texto: 'Planificado', color: 'bg-white text-slate-900 ring-2 ring-inset ring-slate-600' },
   por_reprogramar: { texto: 'Por reprogramar', color: 'bg-pillado-orange-100 text-pillado-orange-900 ring-1 ring-inset ring-pillado-orange-600' },
   justificado: { texto: 'Justificado con ESM', color: 'bg-slate-200 text-slate-700' },
   sin_registro: { texto: 'Planificado, sin registro de ejecución', color: 'bg-slate-600 text-white' },
@@ -43,16 +43,16 @@ export function GanttEsm({ servicios, mes, hoy }: { servicios: ProgramaEsm[]; me
         </ul>
       </div>
       {filas.length === 0 ? (
-        <p className="border-t border-slate-100 px-4 py-10 text-center text-sm text-slate-600">No hay servicios programados ni realizados en este mes.</p>
+        <p className="border-t border-slate-100 px-4 py-10 text-center text-sm text-slate-600">No hay servicios planificados ni realizados en este mes.</p>
       ) : (
         <div ref={caja} tabIndex={0} role="region" aria-label="Carta Gantt, se desplaza hacia el lado" className="relative overflow-x-auto border-t border-slate-200">
           <table className="border-separate border-spacing-0 text-xs">
             <thead>
               <tr>
-                <th scope="col" className="sticky left-0 z-10 w-36 min-w-36 border-b border-r border-slate-200 bg-slate-50 px-3 py-2 text-left font-semibold text-slate-700 sm:w-60 sm:min-w-60">Instalación</th>
+                <th scope="col" className="sticky left-0 z-10 w-[88px] min-w-[88px] border-b border-r border-slate-200 bg-slate-50 px-1.5 py-2 text-left text-[11px] font-semibold text-slate-700 sm:w-60 sm:min-w-60 sm:px-3 sm:text-xs">Instalación</th>
                 {dias.map((d) => (
                   <th key={d.fecha} scope="col" data-hoy={d.fecha === hoy || undefined} aria-label={labelDia(d.fecha)}
-                      className={`w-7 min-w-7 border-b border-slate-200 py-1 text-center font-medium ${d.fecha === hoy ? 'bg-pillado-orange-500 text-pillado-ink' : d.finde ? 'bg-slate-200 text-slate-600' : 'bg-slate-50 text-slate-700'}`}>
+                      className={`w-[17px] min-w-[17px] border-b sm:w-7 sm:min-w-7 border-slate-200 py-1 text-center text-[11px] font-medium sm:text-xs ${d.fecha === hoy ? 'bg-pillado-orange-500 text-pillado-ink' : d.finde ? 'bg-slate-200 text-slate-600' : 'bg-slate-50 text-slate-700'}`}>
                     <span className="block text-[10px] leading-tight">{d.letra}</span>{d.dia}
                   </th>
                 ))}
@@ -69,14 +69,14 @@ export function GanttEsm({ servicios, mes, hoy }: { servicios: ProgramaEsm[]; me
                     </tr>
                   )}
                   <tr>
-                    <th scope="row" className="sticky left-0 z-10 w-36 min-w-36 border-b border-r border-slate-200 bg-white px-3 py-1.5 text-left font-medium text-slate-900 sm:w-60 sm:min-w-60">{f.instalacion}</th>
+                    <th scope="row" className="sticky left-0 z-10 w-[88px] min-w-[88px] border-b border-r border-slate-200 bg-white px-1.5 py-1.5 text-left text-[11px] leading-tight font-medium text-slate-900 sm:w-60 sm:min-w-60 sm:px-3 sm:text-xs">{f.instalacion}</th>
                     {dias.map((d) => (
-                      <td key={d.fecha} className={`border-b border-slate-100 p-0.5 align-middle ${d.fecha === hoy ? 'bg-pillado-orange-50' : d.finde ? 'bg-slate-100' : ''}`}>
+                      <td key={d.fecha} className={`border-b border-slate-100 px-px py-0.5 align-middle sm:px-0.5 ${d.fecha === hoy ? 'bg-pillado-orange-50' : d.finde ? 'bg-slate-100' : ''}`}>
                         {(f.dias.get(d.fecha) ?? []).map((m) => {
-                          const texto = [labelServicio(m.s.tipo), ESTADO[m.clase].texto, m.s.numero,
-                            m.clase === 'movido' && m.s.fecha_real && labelDia(m.s.fecha_real), m.s.fuera_de_plan && 'fuera del programa'].filter(Boolean).join(' · ')
+                          const texto = [labelServicio(m.s.tipo), ESTADO[m.clase].texto,
+                            m.clase === 'movido' && m.s.fecha_real && labelDia(m.s.fecha_real)].filter(Boolean).join(' · ')
                           return (
-                            <span key={`${m.s.id}-${m.clase}`} title={texto} className={`mb-0.5 flex h-6 w-6 items-center justify-center rounded text-[11px] font-bold last:mb-0 ${ESTADO[m.clase].color}`}>
+                            <span key={`${m.s.id}-${m.clase}`} title={texto} className={`mb-0.5 flex h-6 w-[15px] items-center sm:w-6 justify-center rounded text-[11px] font-bold last:mb-0 ${ESTADO[m.clase].color}`}>
                               <span aria-hidden="true">{LETRA[m.s.tipo] ?? 'M'}</span><span className="sr-only">{texto}</span>
                             </span>
                           )
