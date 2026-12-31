@@ -3,7 +3,8 @@
 // ----------------------------------------------------------------------------
 // Mismo acceso que el Portal de Flota (cuenta propia, token, nunca sesión de
 // Supabase). La base decide qué se entrega: lo realizado, la agenda desde hoy y el
-// cumplimiento del trimestre (MIG787); atrasos, montos y notas internas no salen del servidor.
+// cumplimiento del trimestre (MIG787). El programa (Gantt y subidas) incluye lo planificado
+// que no tiene registro; montos, motivos y notas internas no salen del servidor.
 // ============================================================================
 
 import { supabase } from '@/lib/supabase'
@@ -52,6 +53,19 @@ export type DatosPortalEsm = {
   cumplimiento?: CumplimientoEsm[]
 }
 
+export type EstadoProgramaEsm = 'firmado' | 'por_firmar' | 'programado' | 'por_reprogramar' | 'justificado' | 'sin_registro'
+
+/** Un servicio del programa: qué día estaba planificado y qué día se hizo de verdad. */
+export type ProgramaEsm = Pick<ServicioEsm, 'id' | 'faena' | 'instalacion' | 'patente' | 'tipo' | 'numero'> & {
+  fecha_plan: string
+  fecha_real: string | null
+  /** Se hizo sin estar en el programa (pedido de ESM o trabajo surgido en terreno). */
+  fuera_de_plan: boolean
+  estado: EstadoProgramaEsm
+}
+
+export type DatosProgramaEsm = { hoy: string; desde: string; servicios: ProgramaEsm[] }
+
 export type CuentaPortalEsm = {
   id: string; email: string; nombre: string; activo: boolean; debe_cambiar: boolean; bloqueado: boolean
   ultimo_acceso_at: string | null; n_ingresos: number; n_descargas: number
@@ -64,6 +78,8 @@ async function rpc<T>(fn: string, args: Record<string, unknown> = {}): Promise<T
 }
 
 export const cargarPortalEsm = (token: string) => rpc<DatosPortalEsm>('rpc_portal_esm_datos', { p_token: token })
+
+export const cargarProgramaEsm = (token: string) => rpc<DatosProgramaEsm>('rpc_portal_esm_programa', { p_token: token })
 
 export const registrarDescargaEsm = (token: string, detalle: string) =>
   rpc<void>('rpc_portal_esm_registrar_descarga', { p_token: token, p_detalle: detalle })

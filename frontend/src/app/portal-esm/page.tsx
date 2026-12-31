@@ -4,8 +4,8 @@
 // Portal del mandante ESM (MIG781)
 // ----------------------------------------------------------------------------
 // ESM entra con la cuenta del contrato y ve, de todas las faenas, los servicios
-// realizados con su informe, el cumplimiento del trimestre y la agenda desde hoy. Lo que
-// no ve (atrasos, montos, notas internas) no sale de la base: no se oculta acá.
+// realizados con su informe, el cumplimiento del trimestre, la planificación (Gantt y
+// subidas) y la agenda desde hoy. Lo que no ve (montos, motivos, notas internas) no sale de la base: no se oculta acá.
 // ============================================================================
 
 import { useEffect, useState } from 'react'
@@ -13,6 +13,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { KeyRound, LogOut } from 'lucide-react'
 import { AgendaEsm } from '@/components/portal-esm/agenda'
 import { InformesEsm } from '@/components/portal-esm/informes'
+import { PlanificacionEsm } from '@/components/portal-esm/planificacion'
 import { ResumenEsm } from '@/components/portal-esm/resumen'
 import { CambiarPassword, Ingreso } from '@/components/portal-externo/acceso'
 import { Spinner } from '@/components/ui/spinner'
@@ -21,7 +22,7 @@ import { cargarPortalEsm, CLAVE_SESION_ESM } from '@/lib/services/portal-esm'
 import { esSesionExpirada, guardarSesion, leerSesion, salir, type SesionPortalFlota } from '@/lib/services/portal-flota'
 import { formatDateTime } from '@/lib/utils'
 
-const PESTANAS = [['resumen', 'Resumen'], ['informes', 'Informes'], ['agenda', 'Agenda']] as const
+const PESTANAS = [['resumen', 'Resumen'], ['planificacion', 'Planificación'], ['informes', 'Informes'], ['agenda', 'Agenda']] as const
 type Pestana = (typeof PESTANAS)[number][0]
 
 export default function PortalEsmPage() {
@@ -100,10 +101,10 @@ export default function PortalEsmPage() {
             <LogOut className="h-4 w-4" aria-hidden="true" /> Salir
           </button>
         </div>
-        <nav aria-label="Secciones" className="mx-auto flex max-w-6xl gap-1 px-4 sm:px-6">
+        <nav aria-label="Secciones" className="mx-auto flex max-w-6xl gap-1 px-2 sm:px-6">
           {PESTANAS.map(([clave, texto]) => (
             <button key={clave} type="button" onClick={() => ir(clave)} aria-current={pestana === clave ? 'page' : undefined}
-                    className={`min-h-11 flex-1 border-b-4 px-3 text-sm font-semibold sm:flex-none ${pestana === clave ? 'border-pillado-green-500 text-pillado-green-800' : 'border-transparent text-slate-600 hover:text-slate-900'}`}>
+                    className={`min-h-11 flex-1 border-b-4 px-1 text-[13px] font-semibold sm:flex-none sm:px-3 sm:text-sm ${pestana === clave ? 'border-pillado-green-500 text-pillado-green-800' : 'border-transparent text-slate-600 hover:text-slate-900'}`}>
               {texto}
             </button>
           ))}
@@ -123,6 +124,7 @@ export default function PortalEsmPage() {
           <>
             {pestana === 'resumen' && <ResumenEsm datos={datos.data} token={sesion.token} onAgenda={() => ir('agenda')}
                                                   onInformes={(f) => { setFiltro({ ...FILTRO_VACIO, ...f }); ir('informes') }} />}
+            {pestana === 'planificacion' && <PlanificacionEsm token={sesion.token} />}
             {pestana === 'informes' && <InformesEsm servicios={datos.data.servicios} token={sesion.token} filtro={filtro} onFiltro={setFiltro} />}
             {pestana === 'agenda' && <AgendaEsm agenda={datos.data.agenda} />}
             <footer className="mt-8 border-t border-slate-300 pt-4 text-xs text-slate-600">

@@ -137,3 +137,36 @@ test('Portal ESM: ZIP de lo filtrado con índice', async ({ page, fake }) => {
   expect((await bajada).suggestedFilename()).toBe('Informes ESM Spence.zip')
   await expect(page.getByText('Listo: 1 informe.')).toBeVisible()
 })
+
+test('Portal ESM: Gantt de solo lectura y subidas planificadas contra ejecutadas', async ({ page, fake }) => {
+  const fila = (id: string, extra = {}) => ({
+    id, faena: 'Centinela', instalacion: 'EESS Óxido', patente: null, tipo: 'mantencion', numero: null,
+    fecha_plan: '2026-12-10', fecha_real: null, fuera_de_plan: false, estado: 'sin_registro', ...extra,
+  })
+  fake.rpcs.rpc_portal_esm_datos = () => ({
+    cuenta: { nombre: 'ESM', empresa: 'ESM', email: 'x@x.cl', debe_cambiar: false }, generado_at: new Date().toISOString(), servicios: [], agenda: [],
+  })
+  fake.rpcs.rpc_portal_esm_programa = () => ({ hoy: '2026-12-31', desde: '2026-10-01', servicios: [
+    fila('1'), fila('2', { fecha_plan: '2026-12-09', fecha_real: '2026-12-15', estado: 'firmado', numero: 'MAN-1' }),
+    fila('3', { faena: 'Spence', instalacion: 'Petrolera P1', fecha_plan: '2026-12-22', fecha_real: '2026-12-22', estado: 'por_firmar', numero: 'MAN-2' }),
+    fila('4', { faena: 'Spence', instalacion: 'Petrolera P1', fecha_plan: '2027-01-06', estado: 'programado' }),
+  ] })
+  await page.addInitScript(() => localStorage.setItem('portal-esm-sesion', JSON.stringify({
+    token: 'pf_x', expira_at: new Date(Date.now() + 3_600_000).toISOString(), nombre: 'ESM', empresa: 'ESM', email: 'x@x.cl', debe_cambiar: false })))
+  await page.goto('/portal-esm/')
+  await page.getByRole('button', { name: 'Planificación', exact: true }).click()
+  const gantt = page.getByRole('region', { name: 'Carta Gantt · Diciembre de 2026' })
+  await expect(gantt.getByRole('rowheader', { name: 'EESS Óxido' })).toBeVisible()
+  await expect(gantt.getByText('Mantención · Realizado y firmado · MAN-1')).toHaveCount(1)
+  await expect(gantt.getByRole('button')).toHaveCount(0) // solo lectura
+  const subidas = page.getByRole('region', { name: 'Subidas planificadas y ejecutadas' })
+  const cifras = subidas.getByRole('definition')
+  await expect(cifras).toHaveText(['3', '2', '1'])
+  await expect(subidas).toContainText('1 en otro día')
+  await page.getByRole('combobox', { name: 'Faena', exact: true }).selectOption('Spence')
+  await expect(cifras).toHaveText(['1', '1', '0'])
+  await page.getByLabel('Mes de la carta Gantt').selectOption('2027-01')
+  await expect(page.getByText('Mantención · Programado')).toHaveCount(1)
+  // La tabla y la Gantt se corren por dentro; la pantalla no.
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0)
+})
