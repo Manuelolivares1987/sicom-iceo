@@ -3,7 +3,8 @@
 // ----------------------------------------------------------------------------
 // Mismo acceso que el Portal de Flota (cuenta propia, token, nunca sesión de
 // Supabase). La base decide qué se entrega: lo realizado, la agenda desde hoy y el
-// cumplimiento del trimestre (MIG787). El programa trae las visitas por faena y la Gantt; montos, motivos y notas internas no salen del servidor.
+// cumplimiento del trimestre (MIG787). El programa trae las visitas, los camiones
+// del contrato y la Gantt; montos, motivos y notas internas no salen del servidor.
 // ============================================================================
 
 import { supabase } from '@/lib/supabase'
@@ -61,8 +62,8 @@ export type ProgramaEsm = Pick<ServicioEsm, 'id' | 'faena' | 'instalacion' | 'ti
   estado: EstadoProgramaEsm
 }
 
-/** Días con trabajo realizado en una faena, contados en la base. */
-export type VisitasEsm = { faena: string; visitas: number }
+/** Días con trabajo realizado en una faena y camiones que pide el contrato (null: el contrato no pide). */
+export type VisitasEsm = { faena: string; visitas: number; camiones: number | null }
 
 export type DatosProgramaEsm = { hoy: string; desde: string; visitas: VisitasEsm[]; servicios: ProgramaEsm[] }
 

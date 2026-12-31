@@ -2,10 +2,12 @@
 -- PROPUESTA (NO APLICADA) — Portal ESM: visitas realizadas y carta Gantt
 -- ----------------------------------------------------------------------------
 -- Manuel, 31-12-2026: que ESM vea la Gantt de planificación y «que indique la cantidad
--- de visitas y listo» (reemplaza el cuadro de subidas planificadas contra ejecutadas).
+-- de visitas y listo» (reemplaza el cuadro de subidas planificadas contra ejecutadas), y
+-- «la cantidad de camiones debe ser lo que pide el contrato»: contrato ENEX–Pillado del
+-- 18-12-2024, cláusula Primero, camiones con servicio de calibración. No es el catálogo de SICOM.
 --
 -- Solo agrega una función de lectura: no cambia tablas, datos ni funciones existentes.
--- Entrega lo justo: visitas por faena y, para la Gantt, instalación, tipo, fechas y estado.
+-- Entrega lo justo: visitas y camiones del contrato por faena y, para la Gantt, instalación, tipo, fechas y estado.
 -- NO entrega: montos, observaciones, motivos, personas, patentes, números de servicio,
 -- origen, cupos «camión por asignar» ni registros de terreno a medio llenar.
 --
@@ -46,6 +48,12 @@ BEGIN
       -- Una visita = un día en una faena, aunque ese día se hagan varios servicios.
       SELECT faena, count(DISTINCT fecha_ejecucion)::int AS n
         FROM base WHERE hecho AND fecha_ejecucion >= v_desde GROUP BY faena
+    ), contrato AS (
+      SELECT f.nombre AS faena, c.camiones
+        FROM (VALUES ('CENTINELA', 20), ('SPENCE', 8), ('LB_COMB', 4)) AS c(codigo, camiones)
+        JOIN enex_faenas f ON f.codigo = c.codigo
+    ), resumen AS (
+      SELECT faena, COALESCE(v.n, 0) AS n, c.camiones FROM visitas v FULL JOIN contrato c USING (faena)
     ), gantt AS (
       SELECT * FROM base
        WHERE fecha_programada IS NOT NULL
@@ -55,7 +63,7 @@ BEGIN
     )
     SELECT jsonb_build_object(
       'hoy', v_hoy, 'desde', v_desde,
-      'visitas', COALESCE((SELECT jsonb_agg(jsonb_build_object('faena', faena, 'visitas', n) ORDER BY faena) FROM visitas), '[]'::jsonb),
+      'visitas', COALESCE((SELECT jsonb_agg(jsonb_build_object('faena', faena, 'visitas', n, 'camiones', camiones) ORDER BY faena) FROM resumen), '[]'::jsonb),
       'servicios', COALESCE((SELECT jsonb_agg(jsonb_build_object(
           'id',          programacion_id,
           'faena',       faena,
