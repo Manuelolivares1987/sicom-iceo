@@ -78,7 +78,7 @@ async function llenarFormulario(page: Page) {
   for (let i = 0; i < await si.count(); i++) await si.nth(i).click()
   await page.getByPlaceholder(/Pasos de la tarea/).fill('1. Delimitar el área. 2. Inspeccionar sin abrir líneas. 3. Registrar hallazgos.')
   await page.locator('section', { hasText: 'Leyó y entendió la ART' }).getByRole('checkbox', { name: 'Técnico Uno' }).check()
-  await page.getByText('Esta tarea no interviene ninguna energía').click()
+  await page.getByRole('radio', { name: 'No se bloqueó' }).click()
   await page.getByPlaceholder(/Explica por qué no hay que bloquear/).fill('Solo inspección visual, no se abren líneas ni tableros')
 }
 
