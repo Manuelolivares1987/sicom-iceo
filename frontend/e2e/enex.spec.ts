@@ -712,3 +712,45 @@ test('Lomas Bayas: un planificado pide motivo solo si se abre desde «Cambio de 
   await expect(page).toHaveURL(new RegExp(`id=${PROG}`), { timeout: 20_000 })
   await expect(page.getByTestId('saltar-con-motivo')).toBeVisible({ timeout: 20_000 })
 })
+
+// Manuel, 31-12-2026: el salto con motivo vale para cualquier cambio de tarea, no solo calibrar un camión.
+for (const caso of [
+  { nombre: 'otra área en Lomas Combustibles', faena: 'Lomas Bayas — Combustibles', linea: 'combustible', tipo: 'petrolera' },
+  { nombre: 'otra zona en Lomas Lubricantes', faena: 'Lomas Bayas — Lubricantes', linea: 'lubricante', tipo: 'truck_shop' },
+  { nombre: 'otro punto en Spence', faena: 'Spence', linea: 'combustible', tipo: 'petrolera' },
+]) {
+  test(`Cambio de programa a ${caso.nombre}: salta el inicio seguro con motivo y queda registrado`, async ({ page, conSesion, fake }) => {
+    servidorCamion(fake, caso.faena)
+    const esLub = caso.linea === 'lubricante'
+    fake.tablas.v_enex_terreno_instalaciones = [{ ...fake.tablas.v_enex_terreno_instalaciones[0], instalacion_id: 'i-otro', instalacion: 'Otra área',
+      instalacion_tipo: caso.tipo, linea: caso.linea, es_comodin: false, pauta_mantencion_id: PAUTA }]
+    if (esLub) {
+      fake.tablas.v_enex_pauta_lugar_items = [{ lugar_item_id: 'li-1', lugar_id: 'lu-1', faena_id: 'f-cam', area: 'Truck Shop', lugar: 'Zona ficticia',
+        lugar_observacion: null, instalacion_ids: ['i-otro'], lugar_orden: 1, orden: 1, observacion: null, pauta_item_id: 'pi-1', codigo: 'REG.PAPEL',
+        descripcion: 'Actividad', bloque: 'B', periodicidad: 'mensual' }]
+    }
+    fake.tablas.servicios = []
+    fake.rpcs.rpc_enex_terreno_servicio = (a, db) => { db.tablas.servicios.push(a); return null }
+    fake.rpcs.rpc_enex_zona_terreno = () => null
+    await conSesion()
+    await page.goto('/m/enex/')
+    // Las zonas salen de lo descargado en el teléfono: se espera a que termine.
+    await expect(page.getByText(/disponibles sin internet|listo para trabajar sin señal/)).toBeVisible({ timeout: 30_000 })
+    await page.getByRole('button', { name: esLub ? /Lubricante/ : /Combustible/ }).click()
+    await page.getByRole('button', { name: /Cambio de programa/ }).click()
+    if (esLub) {
+      await page.getByRole('button', { name: /Hacer esta zona/ }).click()
+    } else {
+      await page.locator('select').filter({ hasText: 'Elige el punto' }).selectOption('i-otro')
+      await page.getByRole('button', { name: /Abrir servicio/ }).click()
+    }
+    await expect(page).toHaveURL(/\/m\/enex\/servicio\/\?id=/, { timeout: 20_000 })
+    const salto = page.getByTestId('saltar-con-motivo')
+    await salto.getByLabel(/Por qué no se hace/).fill(MOTIVO)
+    await salto.getByRole('button', { name: /Saltar e ir a la pauta/ }).click()
+    await expect(page.getByText(/Inicio seguro saltado hoy/)).toBeVisible()
+    await expect.poll(() => fake.tablas.omitidos.length, { timeout: 30_000 }).toBe(1)
+    expect(fake.tablas.omitidos[0]).toMatchObject({ p_motivo: MOTIVO, p_programacion_id: fake.tablas.servicios[0].p_programacion_id })
+    expect(fake.rpcLlamadas('rpc_inicio_seguro_solicitar')).toHaveLength(0)
+  })
+}
