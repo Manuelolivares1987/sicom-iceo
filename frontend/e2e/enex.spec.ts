@@ -609,7 +609,29 @@ function servidorCamion(fake: FakeSupabase, faena: string) {
   }]
   fake.tablas.camiones = []
   fake.rpcs.rpc_enex_terreno_camion = (a, db) => { db.tablas.camiones.push(a); return { success: true } }
+  fake.tablas.omitidos = []
+  fake.rpcs.rpc_inicio_seguro_omitir = (a, db) => { db.tablas.omitidos.push(a); return null }
   fake.rpcs.rpc_inicio_seguro_estado = () => null
+}
+
+const MOTIVO = 'ESM pidió calibrar otro camión y hoy no hay bloqueo'
+
+/** Sin motivo no pasa; con motivo abre la hoja sin pedir ni esperar visto bueno. */
+async function saltarConMotivo(page: Page) {
+  const salto = page.getByTestId('saltar-con-motivo')
+  await salto.getByRole('button', { name: /Saltar e ir a la pauta/ }).click()
+  await expect(salto.getByText(/Falta el motivo/)).toBeVisible()
+  await salto.getByLabel(/Por qué no se hace/).fill(MOTIVO)
+  await salto.getByRole('button', { name: /Saltar e ir a la pauta/ }).click()
+  await expect(page.getByTestId('calibracion-papel')).toBeVisible()
+}
+
+async function subirHojaYCerrar(page: Page) {
+  await page.getByTestId('papel-camara').setInputFiles(FOTO)
+  await firmar(page, 0)
+  await page.getByPlaceholder('Nombre de quien firma (ESM/ENEX)').fill('Encargado ESM')
+  await firmar(page, 0)
+  await page.getByRole('button', { name: /Cerrar \(cumplida\)/ }).click()
 }
 
 async function calibrarOtroCamion(page: Page) {
@@ -626,14 +648,15 @@ test('Cambio de programa en Lomas Bayas: salta el inicio seguro, sube la calibra
   servidorCamion(fake, 'Lomas Bayas — Combustibles')
   await conSesion()
   await calibrarOtroCamion(page)
-  await page.getByRole('button', { name: /Saltar el inicio seguro/ }).click()
-  await expect(page.getByTestId('calibracion-papel')).toBeVisible()
-  await page.getByTestId('papel-camara').setInputFiles(FOTO)
-  await firmar(page, 0)
-  await page.getByPlaceholder('Nombre de quien firma (ESM/ENEX)').fill('Encargado ESM')
-  await firmar(page, 0)
-  await page.getByRole('button', { name: /Cerrar \(cumplida\)/ }).click()
+  await page.getByTestId('saltar-con-motivo').screenshot({ path: 'test-results/saltar-con-motivo.png' })
+  await saltarConMotivo(page)
+  await subirHojaYCerrar(page)
   await expect.poll(() => fake.tablas.ejecuciones_enex.length, { timeout: 30_000 }).toBe(1)
+  // Queda el motivo y la hora (quién lo pone el servidor, por la sesión); a Hersaly no se le pide nada.
+  expect(fake.tablas.omitidos).toHaveLength(1)
+  expect(fake.tablas.omitidos[0]).toMatchObject({ p_motivo: MOTIVO, p_programacion_id: fake.tablas.camiones[0].p_programacion_id })
+  expect(Date.parse(String(fake.tablas.omitidos[0].p_omitido_at))).toBeGreaterThan(Date.now() - 120_000)
+  expect(fake.rpcLlamadas('rpc_inicio_seguro_solicitar')).toHaveLength(0)
   expect(fake.tablas.camiones[0]).toMatchObject({ p_patente: 'TEST11' })
   expect(erroresJs).toEqual([])
 })
@@ -642,6 +665,50 @@ test('Cambio de programa en Centinela: el inicio seguro sigue siendo obligatorio
   servidorCamion(fake, 'Centinela')
   await conSesion()
   await calibrarOtroCamion(page)
-  await expect(page.getByRole('button', { name: /Saltar el inicio seguro/ })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: /Saltar/ })).toHaveCount(0)
   await expect(page.getByTestId('calibracion-papel')).toHaveCount(0)
+})
+
+test('Cambio de programa SIN SEÑAL en Lomas Bayas: el motivo y la calibración quedan en el teléfono y suben una vez', async ({ page, modoAvion, conSesion, fake, erroresJs }) => {
+  test.slow()
+  servidorCamion(fake, 'Lomas Bayas — Combustibles')
+  await conSesion()
+  await prepararSinSenal(page, '/m/enex/')
+  await expect(page.getByText(/disponibles sin internet|listo para trabajar sin señal/)).toBeVisible({ timeout: 30_000 })
+  await modoAvion(true)
+  await calibrarOtroCamion(page)
+  await saltarConMotivo(page)
+  await subirHojaYCerrar(page)
+  await expect(page.getByText(/Guardado en el teléfono/).first()).toBeVisible()
+  expect(fake.tablas.omitidos).toHaveLength(0)
+
+  await modoAvion(false)
+  await expect.poll(() => fake.tablas.ejecuciones_enex.length, { timeout: 60_000 }).toBe(1)
+  expect(fake.tablas.camiones).toHaveLength(1)
+  expect(fake.tablas.omitidos).toHaveLength(1)
+  expect(fake.tablas.omitidos[0]).toMatchObject({ p_motivo: MOTIVO, p_programacion_id: fake.tablas.camiones[0].p_programacion_id })
+  expect(erroresJs).toEqual([])
+})
+
+test('Lomas Bayas: un planificado pide motivo solo si se abre desde «Cambio de programa»', async ({ page, conSesion, fake }) => {
+  servidorCamion(fake, 'Lomas Bayas — Combustibles')
+  const ahora = new Date()
+  const brazo = { instalacion_id: 'i-brazo', instalacion: 'Brazo de carga', instalacion_tipo: 'petrolera', patente: null, linea: 'combustible',
+    es_comodin: false, faena_id: 'f-cam', faena_codigo: 'CAM', faena: 'Lomas Bayas — Combustibles' }
+  fake.tablas.v_enex_terreno_instalaciones.push({ ...brazo, area: null, pauta_mantencion_id: PAUTA, pauta_calibracion_id: PAUTA, pauta_ot_id: null })
+  fake.tablas.v_enex_terreno_pendientes = [{ ...brazo, programacion_id: PROG, periodo_anio: ahora.getFullYear(), periodo_mes: ahora.getMonth() + 1,
+    tipo_servicio: 'mantencion', fecha_programada: null, pauta_id: PAUTA, pauta_nombre: 'Pauta', pauta_borrador: false, pauta_items: 1,
+    ejecucion_id: null, estado: 'pendiente', cumplida: false, es_recobro: false, origen: 'plan' }]
+  await conSesion()
+  await page.goto(`/m/enex/servicio/?id=${PROG}`)
+  await expect(page.getByRole('button', { name: /Saltar el inicio seguro e ir a la pauta/ })).toBeVisible({ timeout: 30_000 })
+  await expect(page.getByTestId('saltar-con-motivo')).toHaveCount(0)
+
+  await page.goto('/m/enex/')
+  await page.getByRole('button', { name: /Combustible/ }).click()
+  await page.getByRole('button', { name: /Cambio de programa/ }).click()
+  await page.locator('select').filter({ hasText: 'Elige el punto' }).selectOption('i-brazo')
+  await page.getByRole('button', { name: /Abrir servicio/ }).click()
+  await expect(page).toHaveURL(new RegExp(`id=${PROG}`), { timeout: 20_000 })
+  await expect(page.getByTestId('saltar-con-motivo')).toBeVisible({ timeout: 20_000 })
 })
