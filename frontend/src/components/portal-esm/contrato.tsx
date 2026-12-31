@@ -41,7 +41,7 @@ function FaenaContrato({ a, datos, abierta }: { a: AvanceContratoEsm; datos: Dat
         <ChevronDown className="h-5 w-5 shrink-0 text-slate-500 group-open:rotate-180" aria-hidden="true" />
       </summary>
       <dl className="grid grid-cols-2 gap-3 border-t border-slate-200 bg-slate-50 px-4 py-3">
-        <Dato titulo={puntos.length ? 'Instalaciones' : 'Lugares con pauta'} valor={String(puntos.length || lugares.length)} />
+        <Dato titulo={puntos.length ? 'Instalaciones' : 'Lugares del plan'} valor={String(puntos.length || lugares.length)} />
         <Dato titulo="Camiones por trimestre" valor={a.camiones ? String(a.camiones.comprometidos) : 'No incluye'} />
         <Dato titulo="Frecuencia" valor="Trimestral" />
         {a.vigencia && <Dato titulo="Vigente hasta" valor={formatDate(a.vigencia)} />}
@@ -63,14 +63,16 @@ function FaenaContrato({ a, datos, abierta }: { a: AvanceContratoEsm; datos: Dat
             <h3 className="text-sm font-bold text-slate-900">{p.instalacion}</h3>
             <dl className="space-y-1.5">
               <Servicio nombre="Mantención" e={estadoPunto(datos.servicios, p, 'mantencion', a.inicio, datos.hoy)} />
-              {!p.lubricante && <Servicio nombre="Calibración" e={estadoPunto(datos.servicios, p, 'calibracion', a.inicio, datos.hoy)} />}
+              <Servicio nombre="Calibración" e={estadoPunto(datos.servicios, p, 'calibracion', a.inicio, datos.hoy)} />
             </dl>
           </li>
         ))}
         {lugares.map((l) => (
-          <li key={l.lugar} className="flex items-baseline justify-between gap-4 px-4 py-3 text-sm">
-            <span className="font-semibold text-slate-900">{l.lugar}</span>
-            <span className="shrink-0 text-slate-700">{l.hechas} de {l.total} actividades</span>
+          <li key={l.lugar} className="space-y-1 px-4 py-3 text-sm">
+            <h3 className="font-bold text-slate-900">{l.lugar}</h3>
+            <p className="text-slate-700">
+              {l.hechas} de {l.total} tareas{l.reprogramadas > 0 && ` · ${l.reprogramadas} ${l.reprogramadas === 1 ? 'reprogramada' : 'reprogramadas'} por condiciones de la faena`}
+            </p>
           </li>
         ))}
       </ul>

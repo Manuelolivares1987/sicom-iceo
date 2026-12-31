@@ -20,8 +20,8 @@ const avance = [
 ]
 const programa = {
   hoy: '2026-12-31', desde: '2026-10-01', visitas: [{ faena: 'Centinela', visitas: 12 }, { faena: 'Spence', visitas: 3 }], avance,
-  puntos: [{ faena: 'Centinela', instalacion: 'EESS Óxido', lubricante: false }, { faena: 'Centinela', instalacion: 'Truck Shop Óxido', lubricante: true }],
-  lugares: [{ faena: 'Lomas Bayas — Lubricantes', inicio: '2027-01-01', lugar: 'Rack 1', total: 60, hechas: 30 }], servicios: [] as Record<string, unknown>[],
+  puntos: [{ faena: 'Centinela', instalacion: 'EESS Óxido' }],
+  lugares: [{ faena: 'Lomas Bayas — Lubricantes', inicio: '2027-01-01', lugar: 'Rack 1', total: 60, hechas: 30, reprogramadas: 2 }], servicios: [] as Record<string, unknown>[],
 }
 const sinDesborde = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)
 
@@ -61,16 +61,17 @@ test('Portal ESM: clave temporal → resumen, por firmar, filtros, agenda y sali
   await page.getByRole('button', { name: 'Guardar' }).click()
 
   await expect(page.getByText(/Petrolera P1, Spence/)).toBeVisible()
-  // General: hecho sobre exigido, sin las actividades de Lubricantes (30 de 45 + 0 de 16).
+  // General: hecho sobre exigido, con Lubricantes aparte (30 de 45 + 0 de 16).
   const general = page.getByRole('region', { name: 'Avance del contrato en el trimestre' })
-  await expect(general).toContainText('30 de 61 servicios')
+  await expect(general).toContainText('30 de 61 tareas')
   await expect(general).toContainText('49,2 %')
   await expect(general.getByRole('group', { name: 'Camiones' })).toContainText('71,4 %')
   await expect(general.getByRole('group', { name: 'Instalaciones' })).toContainText('30,3 %')
+  await expect(general.getByRole('group', { name: 'Lubricantes · Lomas Bayas' })).toContainText('50 %')
   const faenas = page.getByRole('region', { name: 'Avance por faena' })
   await expect(faenas.getByRole('group', { name: 'Camiones' })).toHaveCount(2) // Lubricantes no tiene camiones
   await expect(faenas).toContainText('22 calibrados · 20 por contrato · 2 adicionales')
-  await expect(faenas).toContainText('30 de 60 actividades de la pauta')
+  await expect(faenas).toContainText('30 de 60 tareas del plan de lubricantes')
   await page.getByRole('button', { name: 'Trimestre anterior' }).click()
   await expect(faenas.getByRole('listitem')).toHaveCount(1)
   await expect(faenas).toContainText('43,8 %')
@@ -174,11 +175,10 @@ test('Portal ESM: puntos del contrato, visitas y Gantt de solo lectura', async (
   await page.getByRole('button', { name: 'Contrato', exact: true }).click()
   const puntos = page.getByRole('list', { name: 'Puntos de Centinela' })
   await expect(puntos.getByRole('listitem').filter({ hasText: 'EESS Óxido' }).getByRole('definition')).toHaveText(['Realizado y firmado · 15-12-2026', 'Pendiente'])
-  await expect(puntos.getByRole('listitem').filter({ hasText: 'Truck Shop' }).getByRole('definition')).toHaveText(['Pendiente']) // lubricante: solo mantención
   await expect(page.getByText('2 por sobre el contrato.')).toBeVisible()
   await expect(page.getByRole('list', { name: 'Camiones calibrados en Centinela' }).getByRole('listitem')).toHaveCount(22)
   await page.getByText('Lomas Bayas — Lubricantes').click()
-  await expect(page.getByText('30 de 60 actividades')).toBeVisible()
+  await expect(page.getByText('30 de 60 tareas · 2 reprogramadas por condiciones de la faena')).toBeVisible()
   await page.setViewportSize({ width: 320, height: 700 })
   expect(await sinDesborde(page)).toBeLessThanOrEqual(0)
   await page.getByRole('button', { name: 'Resumen', exact: true }).click()

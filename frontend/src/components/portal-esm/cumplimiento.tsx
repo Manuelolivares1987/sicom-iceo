@@ -1,4 +1,4 @@
-import { Building2, Truck, type LucideIcon } from 'lucide-react'
+import { Building2, Droplets, Truck, type LucideIcon } from 'lucide-react'
 import { avanceGeneral, camionesAdicionales, nombreTrimestre, type TotalAvance } from '@/lib/portal-esm-programa'
 import type { AvanceContratoEsm, AvanceEsm } from '@/lib/services/portal-esm'
 
@@ -39,21 +39,26 @@ function Parte({ titulo, Icono, t }: { titulo: string; Icono: LucideIcon; t: Tot
   )
 }
 
-/** Avance de todo el contrato: camiones, instalaciones y total. */
+/** Avance de todo el contrato: combustibles (camiones e instalaciones) y lubricantes. */
 export function AvanceGeneralEsm({ filas }: { filas: AvanceContratoEsm[] }) {
-  const { camiones, instalaciones, total } = avanceGeneral(filas)
-  if (!total) return null
+  const { camiones, instalaciones, combustibles, lubricantes } = avanceGeneral(filas)
+  if (!combustibles && !lubricantes) return null
   return (
     <section aria-labelledby="avance-esm" className="rounded-2xl bg-pillado-ink p-5 text-white shadow-sm sm:p-6">
       <h2 id="avance-esm" className="text-base font-bold">Avance del contrato en el trimestre</h2>
-      <p className="mt-3 text-5xl font-bold leading-none tracking-tight">{pct(total.pct)}</p>
-      <p className="mt-2 text-sm text-slate-300">{total.hechos} de {total.exigidos} servicios que exige el contrato</p>
-      <div className="mt-5 grid grid-cols-2 gap-5 border-t border-white/15 pt-5">
-        {camiones && <Parte titulo="Camiones" Icono={Truck} t={camiones} />}
-        {instalaciones && <Parte titulo="Instalaciones" Icono={Building2} t={instalaciones} />}
-      </div>
-      {filas.some((f) => f.unidad === 'actividades') && (
-        <p className="mt-5 text-sm text-slate-300">Lomas Bayas — Lubricantes se mide por actividad y se muestra aparte, más abajo.</p>
+      {combustibles && (
+        <div role="group" aria-label="Combustibles" className="mt-4">
+          <p className="text-sm text-slate-200">Combustibles</p>
+          <p className="mt-1 text-5xl font-bold leading-none tracking-tight">{pct(combustibles.pct)}</p>
+          <p className="mt-2 text-sm text-slate-300">{combustibles.hechos} de {combustibles.exigidos} tareas que exige el contrato</p>
+          <div className="mt-5 grid grid-cols-2 gap-5">
+            {camiones && <Parte titulo="Camiones" Icono={Truck} t={camiones} />}
+            {instalaciones && <Parte titulo="Instalaciones" Icono={Building2} t={instalaciones} />}
+          </div>
+        </div>
+      )}
+      {lubricantes && (
+        <div className="mt-5 border-t border-white/15 pt-5"><Parte titulo="Lubricantes · Lomas Bayas" Icono={Droplets} t={lubricantes} /></div>
       )}
     </section>
   )
@@ -81,7 +86,7 @@ export function AvanceFaenasEsm({ filas }: { filas: AvanceContratoEsm[] }) {
       <ul className="grid gap-4 lg:grid-cols-2">
         {filas.map((f) => {
           const adicionales = camionesAdicionales(f)
-          const unidad = f.unidad === 'actividades' ? 'actividades de la pauta' : 'servicios'
+          const unidad = f.unidad === 'actividades' ? 'tareas del plan de lubricantes' : 'tareas'
           return (
             <li key={f.faena} className="rounded-2xl bg-white p-5 shadow-sm ring-1 ring-slate-200">
               <div className="flex items-start justify-between gap-3">
@@ -103,8 +108,8 @@ export function AvanceFaenasEsm({ filas }: { filas: AvanceContratoEsm[] }) {
         })}
       </ul>
       <p className="text-sm text-slate-600">
-        Total: servicios realizados sobre los que exige el contrato. Cada camión cuenta una vez por trimestre; los adicionales superan la cantidad
-        del contrato y no suben el avance. No cuenta lo reprogramado por condiciones de la faena.
+        Fórmula del contrato: tareas ejecutadas sobre tareas exigidas en el trimestre. Cada mantención y cada calibración es una tarea. Cada camión
+        cuenta una vez; los adicionales superan la cantidad del contrato y no suben el avance. No cuenta lo reprogramado por condiciones de la faena.
       </p>
     </section>
   )

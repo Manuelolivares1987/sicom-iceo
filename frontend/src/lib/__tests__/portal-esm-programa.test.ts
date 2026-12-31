@@ -41,13 +41,14 @@ test('adicionales: solo los camiones que superan el contrato', () => {
   expect(camionesAdicionales({ patentes: ['A'], camiones: null })).toBe(0)
 })
 
-test('el avance general suma hecho sobre exigido y deja fuera las actividades de Lubricantes', () => {
+test('el avance general es ejecutado sobre exigido, con combustibles y lubricantes por separado', () => {
   const g = avanceGeneral([avance('C', '2026-11-01', [12, 25], [6, 20]), avance('S', '2026-10-01', [2, 8], [5, 8]),
     avance('L', '2026-10-01', [37, 38], null, { unidad: 'actividades' })])
   expect(g.camiones).toEqual({ hechos: 11, exigidos: 28, pct: (100 * 11) / 28 })
   expect(g.instalaciones).toMatchObject({ hechos: 14, exigidos: 33 })
-  expect(g.total).toMatchObject({ hechos: 25, exigidos: 61 })
-  expect(avanceGeneral([]).total).toBeNull()
+  expect(g.combustibles).toMatchObject({ hechos: 25, exigidos: 61 })
+  expect(g.lubricantes).toMatchObject({ hechos: 37, exigidos: 38 })
+  expect(avanceGeneral([]).combustibles).toBeNull()
 })
 
 test('periodo: vigente y anterior por faena', () => {

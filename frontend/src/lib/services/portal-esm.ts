@@ -68,11 +68,11 @@ export type VisitasEsm = { faena: string; visitas: number }
 /** Avance de un trimestre del contrato en una faena; `inicio` es su primer día. */
 export type AvanceContratoEsm = CumplimientoEsm & { inicio: string; patentes: string[]; vigencia: string | null }
 
-/** Instalación que nombra el contrato. La de lubricante lleva solo mantención. */
-export type PuntoEsm = { faena: string; instalacion: string; lubricante: boolean }
+/** Instalación de combustible que nombra el contrato: lleva mantención y calibración. */
+export type PuntoEsm = { faena: string; instalacion: string }
 
-/** Lomas Lubricantes: actividades de la pauta hechas en cada lugar. */
-export type LugarEsm = { faena: string; inicio: string; lugar: string; total: number; hechas: number }
+/** Lomas Lubricantes: tareas trimestrales del contrato en cada lugar; las reprogramadas por la faena no se exigen. */
+export type LugarEsm = { faena: string; inicio: string; lugar: string; total: number; hechas: number; reprogramadas: number }
 
 export type DatosProgramaEsm = {
   hoy: string; desde: string
