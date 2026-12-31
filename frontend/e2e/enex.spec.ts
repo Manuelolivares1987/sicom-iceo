@@ -595,3 +595,53 @@ test('OT emergencia desde «Cambio de programa»: se crea y queda guardada en el
   await sinPantallaDeError(page)
   expect(erroresJs).toEqual([])
 })
+
+// Roberto (Lomas Bayas, 29-12-2026): ESM cambia el programa y pide calibrar un
+// camión. Cambio de programa → calibrar → saltar el inicio seguro → hoja → cerrar.
+function servidorCamion(fake: FakeSupabase, faena: string) {
+  servidorEnex(fake)
+  fake.tablas.v_enex_terreno_pendientes = []
+  fake.tablas.enex_pauta_items = [{ ...fake.tablas.enex_pauta_items[0], codigo: 'REG.PAPEL', bloque: '5. Registro de calibración en papel',
+    descripcion: 'Foto de la hoja de calibración en papel (completa, legible y firmada)', requiere_foto: true, obligatorio: true }]
+  fake.tablas.v_enex_terreno_instalaciones = [{
+    instalacion_id: 'i-com', instalacion: 'Camión por asignar', instalacion_tipo: 'camion', patente: null, linea: 'combustible', area: null,
+    es_comodin: true, faena_id: 'f-cam', faena_codigo: 'CAM', faena, pauta_mantencion_id: null, pauta_calibracion_id: PAUTA, pauta_ot_id: null,
+  }]
+  fake.tablas.camiones = []
+  fake.rpcs.rpc_enex_terreno_camion = (a, db) => { db.tablas.camiones.push(a); return { success: true } }
+  fake.rpcs.rpc_inicio_seguro_estado = () => null
+}
+
+async function calibrarOtroCamion(page: Page) {
+  await page.goto('/m/enex/')
+  await page.getByRole('button', { name: /Combustible/ }).click()
+  await page.getByRole('button', { name: /Cambio de programa/ }).click()
+  await page.getByPlaceholder(/Patente \(ej/).fill('TEST11')
+  await page.getByRole('button', { name: /Empezar calibración/ }).click()
+  await expect(page).toHaveURL(/\/m\/enex\/servicio\/\?id=/, { timeout: 20_000 })
+  await expect(page.getByTestId('inicio-seguro')).toBeVisible({ timeout: 20_000 })
+}
+
+test('Cambio de programa en Lomas Bayas: salta el inicio seguro, sube la calibración del camión y cierra', async ({ page, conSesion, fake, erroresJs }) => {
+  servidorCamion(fake, 'Lomas Bayas — Combustibles')
+  await conSesion()
+  await calibrarOtroCamion(page)
+  await page.getByRole('button', { name: /Saltar el inicio seguro/ }).click()
+  await expect(page.getByTestId('calibracion-papel')).toBeVisible()
+  await page.getByTestId('papel-camara').setInputFiles(FOTO)
+  await firmar(page, 0)
+  await page.getByPlaceholder('Nombre de quien firma (ESM/ENEX)').fill('Encargado ESM')
+  await firmar(page, 0)
+  await page.getByRole('button', { name: /Cerrar \(cumplida\)/ }).click()
+  await expect.poll(() => fake.tablas.ejecuciones_enex.length, { timeout: 30_000 }).toBe(1)
+  expect(fake.tablas.camiones[0]).toMatchObject({ p_patente: 'TEST11' })
+  expect(erroresJs).toEqual([])
+})
+
+test('Cambio de programa en Centinela: el inicio seguro sigue siendo obligatorio', async ({ page, conSesion, fake }) => {
+  servidorCamion(fake, 'Centinela')
+  await conSesion()
+  await calibrarOtroCamion(page)
+  await expect(page.getByRole('button', { name: /Saltar el inicio seguro/ })).toHaveCount(0)
+  await expect(page.getByTestId('calibracion-papel')).toHaveCount(0)
+})
